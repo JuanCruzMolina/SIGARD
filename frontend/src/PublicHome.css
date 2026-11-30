@@ -12,7 +12,7 @@
 .page-intro.home-intro { margin: 0; }
 .public-home .home-intro h1 { margin: 0; color: var(--navy-deep); font-size: 2rem; line-height: 1.1; letter-spacing: -.03em; }
 .public-home .home-intro > p { max-width: 60ch; margin: 8px 0 0; color: var(--ink-soft); font-size: 1.0625rem; }
-.home-actions { margin: 14px 0 0; display: grid; gap: 8px; }
+.home-actions { margin: 10px 0 0; display: grid; gap: 6px; }
 .public-home .home-actions a { min-height: 48px; padding: 8px 16px; display: flex; align-items: center; gap: 12px; color: var(--navy-deep); background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-low); font-size: 1.0625rem; font-weight: 700; text-decoration: none; }
 .public-home .home-actions a:first-child { color: #fff; background: var(--teal-deep); border-color: var(--teal-deep); }
 .public-home .home-actions a:hover { border-color: var(--teal); }
@@ -26,7 +26,7 @@
 .home-subblock + .home-subblock { margin-top: 26px; padding-top: 4px; border-top: 1px solid var(--line-strong); }
 
 /* Alarm strip right under the accesses: published alarm signs and the published emergency call. */
-.home-alarm { margin: 14px 0 0; padding: 12px 14px; display: grid; gap: 8px; color: var(--ink); background: #fdeeec; border: 1px solid var(--red-deep); border-left-width: 6px; border-radius: var(--radius-sm); }
+.home-alarm { margin: 10px 0 0; padding: 10px 14px; display: grid; gap: 6px; color: var(--ink); background: #fdeeec; border: 1px solid var(--red-deep); border-left-width: 6px; border-radius: var(--radius-sm); }
 .home-alarm p { margin: 0; display: flex; gap: 10px; align-items: flex-start; line-height: 1.45; }
 .home-alarm strong { color: var(--red-deep); }
 .home-alarm .home-icon { margin-top: 1px; color: var(--red-deep); }
@@ -87,6 +87,27 @@
 .home-privacy p { margin: 0; }
 .home-privacy .home-icon { color: var(--teal-deep); }
 
+/* Photos (src/assets/portada, credits in CREDITOS.md): same corner radius everywhere, one aspect ratio
+   per block, and a subtle tint with the site's main color so different photos read as one set. */
+.home-photo { display: block; overflow: hidden; background: var(--teal-deep); border-radius: var(--radius-sm); }
+.home-photo img { width: 100%; height: 100%; display: block; object-fit: cover; opacity: .92; filter: saturate(.85); }
+/* On a phone the header photo is a low band under the buttons, so the alarm strip and the emergency
+   call still fit in the first screen. */
+.home-intro .home-photo-header { margin: 8px 0 0; aspect-ratio: 7 / 1; }
+.home-intro .home-photo-header img { object-position: 50% 47%; }
+.home-photo-report { margin: 0 0 14px; aspect-ratio: 4 / 3; }
+
+.home-places { margin: 0 0 18px; }
+.home-places h3 { margin-top: 0; }
+.home-places ul, .home-protection ul { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; list-style: none; }
+.home-places li, .home-protection li { display: grid; gap: 6px; align-content: start; }
+.home-places .home-photo, .home-protection .home-photo { aspect-ratio: 1; }
+.home-places li > span:last-child, .home-protection li > span:last-child { color: var(--navy-deep); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.home-protection { margin: 14px 0 0; padding: 16px; background: var(--canvas); border-radius: var(--radius-sm); }
+.home-protection h3 { margin-top: 0; }
+.home-protection > p { margin: 0 0 12px; }
+.home-protection ul { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 420px; }
+
 .home-urgent { margin: 0; padding: 0; display: grid; gap: 10px; list-style: none; }
 .home-urgent li { padding: 14px; display: grid; gap: 6px; justify-items: start; background: #fdeeec; border: 1px solid var(--red-deep); border-radius: var(--radius-sm); }
 .home-urgent strong { color: var(--red-deep); font-size: 1.125rem; }
@@ -114,7 +135,18 @@
   .home-cards { grid-template-columns: repeat(2, 1fr); }
   .home-cards.care article.alarm { grid-column: 1 / -1; }
   .home-urgent { grid-template-columns: repeat(2, 1fr); }
-  .home-alarm { grid-template-columns: 1fr auto; align-items: center; gap: 16px; padding: 14px 18px; }
+  /* Header: text and accesses on the left, photo on the right; on a phone it goes under the buttons. */
+  .page-intro.home-intro { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: auto 1fr auto; grid-template-areas: "title photo" "text photo" "nav nav"; column-gap: 28px; align-items: start; }
+  .home-intro h1 { grid-area: title; }
+  .home-intro > p { grid-area: text; }
+  .home-intro .home-actions { grid-area: nav; }
+  .home-intro .home-photo-header { grid-area: photo; margin: 0; aspect-ratio: 3 / 2; align-self: center; }
+  .home-intro .home-photo-header img { object-position: 50% 50%; }
+  .home-places ul { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
+  .home-photo-report { float: right; width: min(42%, 340px); margin: 0 0 14px 24px; }
+  #reporte::after { content: ""; display: block; clear: both; }
+  .home-alarm { margin-top: 14px; grid-template-columns: 1fr auto; align-items: center; gap: 16px; padding: 14px 18px; }
+  .home-actions { margin-top: 14px; gap: 8px; }
   .home-bars li { grid-template-columns: minmax(230px, 1.2fr) 2fr minmax(120px, auto); }
   .home-bars .bar-track { grid-column: auto; grid-row: 1; grid-column-start: 2; }
 }

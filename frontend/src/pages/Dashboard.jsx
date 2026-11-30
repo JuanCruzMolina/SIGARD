@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import RestrictedMarkdown, { SectionSource } from '../components/RestrictedMarkdown'
 import { AlertIcon, ChartIcon, HealthIcon, HomeIcon, InfoIcon, MapIcon, PhoneIcon, PinIcon, ShieldIcon } from '../components/InfoIcons'
+import { HeaderPhoto, PlacesStrip, ProtectionCard, ReportPhoto } from '../components/HomePhotos'
 import { loadPreventionData } from '../services/preventionData'
 import { sectionsBySlug } from '../services/preventionContent.mjs'
 import { EXCLUDED_YEAR_TEXT, loadActivity } from '../services/publicActivity.mjs'
 import { REPORT_PRIVACY, REPORT_SCOPE } from '../services/citizenReportValidation.mjs'
 import { activityState, ALARM_SLUG, alarmLine, barWidth, calendarPeaks, CARE_SLUGS, contactGroups, emergencyContact, EMPTY, FICTIONAL_NOTICE,
-  isFictional, longDate, pickSections, PREVENTION_SLUGS, previewLimit, recentWeeks, seasonCalendar, weeklyTrend } from '../services/publicHome.mjs'
+  isFictional, longDate, pickSections, PREVENTION_SLUG, PREVENTION_SLUGS, previewLimit, recentWeeks, seasonCalendar, weeklyTrend } from '../services/publicHome.mjs'
 import '../PublicHome.css'
 
 // Public home page (Situación actual): prevention, care, citizen report and observed aggregates only.
@@ -158,6 +159,7 @@ function Contacts({ prevention }) {
 
 export function HomeView({ prevention, activity }) {
   const withData = activity.status === 'ready'
+  const preventionSection = prevention.status === 'ready' ? sectionsBySlug(prevention.data.sections)[PREVENTION_SLUG] : null
   return <div className="content-wrap public-home">
     <header className="page-intro home-intro">
       <h1>Dengue en La Rioja Capital</h1>
@@ -169,13 +171,16 @@ export function HomeView({ prevention, activity }) {
         <Link to="/prevencion#reportar"><PinIcon className="home-icon" />Reportar un posible criadero</Link>
         <Link to="/mapa"><MapIcon className="home-icon" />Ver el mapa</Link>
       </nav>
+      <HeaderPhoto />
     </header>
 
     <AlarmStrip prevention={prevention} />
 
     <section className="home-section" id="hoy" aria-labelledby="home-today-title">
       <SectionTitle id="home-today-title" icon={HomeIcon}>Qué podés hacer hoy</SectionTitle>
+      <PlacesStrip section={preventionSection} />
       <PublishedSections prevention={prevention} slugs={PREVENTION_SLUGS} />
+      <ProtectionCard section={preventionSection} />
       <Link className="home-more" data-testid="see-all" to="/prevencion#prevenir" aria-describedby="home-today-title">Ver todo</Link>
     </section>
 
@@ -191,6 +196,7 @@ export function HomeView({ prevention, activity }) {
 
     <section className="home-section" id="reporte" aria-labelledby="home-report-title">
       <SectionTitle id="home-report-title" icon={PinIcon}>Cómo funciona el reporte ciudadano</SectionTitle>
+      <ReportPhoto />
       <p>Podés avisar sobre agua acumulada, chatarra, microbasurales u otros lugares donde se puede criar el mosquito.</p>
       <ol className="home-steps">
         <li><strong>Contá qué viste.</strong> Elegí una categoría y describilo en pocas palabras, sin datos personales.</li>

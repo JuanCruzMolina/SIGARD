@@ -140,6 +140,34 @@ export function alarmLine(section) {
   return { title: section.title, text: items.join(' ') }
 }
 
+// Photo strip "Revisá estos lugares": each place is shown only when its word appears in an item of
+// the published prevention section, so the images illustrate that text and never add advice.
+// Tires and vases are left out until the published content (with its official source) mentions them.
+export const PREVENTION_SLUG = 'prevencion'
+export const HOME_PLACES = [
+  { id: 'balde', label: 'Baldes', term: 'baldes' },
+  { id: 'tambor', label: 'Tambores', term: 'tambores' },
+  { id: 'bebedero', label: 'Bebederos de animales', term: 'bebederos de animales' },
+  { id: 'canaleta', label: 'Canaletas', term: 'canaletas' },
+  { id: 'tanque', label: 'Tanques', term: 'tanques' },
+  { id: 'pileta', label: 'Piletas', term: 'piletas' },
+]
+export const PROTECTION_TERMS = ['repelente', 'mosquiteros']
+
+const hasWord = (text, term) => new RegExp(`(^|[^\\p{L}])${term}([^\\p{L}]|$)`, 'iu').test(text)
+const itemsOf = section => (section && section.source_url ? blockItemTexts(parseRestrictedMarkdown(section.body)) : [])
+
+// Places backed by the published section (which must carry its source), in HOME_PLACES order.
+export function publishedPlaces(section, places = HOME_PLACES) {
+  const items = itemsOf(section)
+  return places.filter(place => items.some(item => hasWord(item, place.term)))
+}
+
+// The published personal-protection item, verbatim, or null if the section no longer mentions it.
+export function protectionItem(section) {
+  return itemsOf(section).find(item => PROTECTION_TERMS.every(term => hasWord(item, term))) || null
+}
+
 // Contacts marked as emergency in the content are highlighted with a call button; the remaining
 // published contacts are grouped by name in a compact list. Same publication rule for both.
 export function contactGroups(content) {
