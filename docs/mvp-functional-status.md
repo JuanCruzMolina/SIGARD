@@ -88,8 +88,8 @@ en períodos de 4 semanas; y sobre SIGARD, privacidad y canales oficiales.
 - **Fotos de la portada (30/11/2026):** 10 fotos con licencia libre (Unsplash License y Pexels
   License, verificadas en la página de cada foto) en `frontend/src/assets/portada/`, empaquetadas por
   Vite en WebP de menos de 150 KB (497 KB en total). Se recortaron con el Chrome de Puppeteer, sin
-  dependencias nuevas, y los créditos están en `CREDITOS.md`. Encabezado (decorativa; en 390 px es
-  una franja baja debajo de los botones), franja «Revisá estos 6 lugares», tarjeta «Protección
+  dependencias nuevas, y los créditos están en `CREDITOS.md`. Encabezado (decorativa; oculta hasta
+  600 px y con carga diferida, así el celular no la descarga), franja «Revisá estos 6 lugares», tarjeta «Protección
   personal» y reporte ciudadano (decorativa); los signos de alarma no llevan imagen. Cada lugar de la
   franja y la tarjeta se muestran sólo si su palabra figura en la sección `prevencion` publicada con
   fuente (`publishedPlaces`, `protectionItem`). Mismo radio y proporción por bloque, y un tinte sutil
@@ -98,6 +98,13 @@ en períodos de 4 semanas; y sobre SIGARD, privacidad y canales oficiales.
   (franja de alarma y 107 sin scroll a 390×844, alt o decorativa, carga diferida, imágenes sólo del
   propio sitio, peso informado). **Pendiente:** neumáticos y floreros; primero hay que sumarlos al
   contenido publicado con su fuente oficial.
+- **Portada compacta en celular (30/11/2026):** hasta 600 px no se muestran la foto del encabezado
+  ni el subtítulo, que queda sólo para lectores de pantalla porque los tres accesos dicen lo mismo.
+  El título baja a 24 px y entra en una línea, los accesos pasan a 44 px de alto y se achican los
+  márgenes de la franja de alarma; los textos sanitarios y los tres accesos no cambian.
+  `test:public-home:browser` comprueba la franja de alarma y el 107 sin scroll también a 360×740
+  y 375×667, y 24 px libres a 390×844. Medido con el paquete ficticio (el caso más alto): la franja
+  termina en 621 px a 390×844, en 644 px a 360×740 y en 644 px a 375×667 (23 px libres).
 - **Pendiente:** cargar esas tres secciones con su fuente; el panel de emergencia del encabezado de
   `/prevencion` (`pages/Prevencion.jsx`: «Ante signos de alarma», «No esperes. Buscá atención
   urgente.») sigue escrito en el código y no formó parte de esta etapa.

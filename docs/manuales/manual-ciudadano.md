@@ -45,7 +45,9 @@ El sitio funciona en computadora y en celular, y se puede recorrer con el teclad
 La portada reúne lo más útil en una sola página, en este orden:
 
 1. **Título y tres accesos**: **Cómo prevenir**, **Reportar un posible criadero** y **Ver el mapa**,
-   con una foto de un patio con tanques de agua (en el celular, una franja baja debajo de los botones).
+   con una foto de un patio con tanques de agua. En el celular la portada es más compacta: no muestra
+   esa foto ni el subtítulo, para que la franja de alarma y el botón de emergencia se vean sin
+   desplazarse.
 2. **Franja de signos de alarma**: justo debajo de los accesos, visible sin desplazarse en el
    celular. Muestra los signos de alarma publicados por el equipo de salud y un botón para llamar
    al número de emergencia, sólo si ese teléfono está confirmado; si no lo está, un enlace a
