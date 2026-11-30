@@ -786,3 +786,29 @@ de `data/interim/official/` se entregó en el chat (sólo lectura; no se borró 
     Ctrl+C (SQLite y escuchas propias eliminadas). Además, para las capturas: layout de alertas,
     reportes, contenido, cuentas y auditoría, `test:alerts:browser`, `test:citizen:browser` y
     `test:public-activity:browser` (11), todas con código 0.
+
+## Contenedor fluido de Administración
+
+Implementado en `entrenamiento-ML` (29/11/2026). Sólo presentación; sin cambios en el sitio público,
+el backend ni `data/` (salvo la evidencia privada de la corrida final).
+
+- **Marco común** (`AdminLayout.css`): `.admin-content .admin-page` ocupa todo el ancho a la derecha
+  del menú, con márgenes `clamp(16px, 3vw, 48px)`; el contenido se limita a 1600 px y se centra sólo
+  al superarlos. La barra superior sigue de lado a lado. Se quitaron los `max-width: 1240px; margin: 0`
+  de cada pantalla (Inicio, visor, alertas, reportes, contenido, cuentas y auditoría).
+- **Lectura**: los párrafos de Administración se limitan a 75ch (también los avisos del visor, que
+  antes tenían `max-width: none`). Tablas, mapa, tarjetas y cuadrículas usan todo el ancho.
+- **Puntos de quiebre**: las candidatas de alertas pasan a dos columnas cuando la lista mide
+  ≥ 1136 px (≈ pantallas de 1700 px); el mapa del visor crece con el ancho
+  (`clamp(560px, 34vw, 780px)` con un mapa, `clamp(460px, 26vw, 640px)` al comparar; igual que antes
+  hasta 1440 px). Las columnas laterales conservan su ancho fijo (320–400 px).
+- **Inicio**: la celda «Recibido» de «Pendientes» heredaba el fondo menta de `.home-date` de la
+  portada pública; ahora usa `.home-received` y se ve igual que las demás columnas.
+- **Pruebas**: `test:admin:browser` recorre las 7 pantallas a 390, 1280, 1366, 1440, 1920 y 2560 px
+  (sin scroll horizontal, márgenes parejos, a 1920 px diferencia ≤ 48 px, tope de 1600 px, barra de
+  lado a lado, párrafos ≤ 75ch); a 1920 px el contenido mide 1568 px con márgenes 48/48 y a 2560 px
+  1600 px centrado (352/352). `test:admin:home:browser` comprueba la columna «Recibido» y
+  `test:alerts:layout:browser` las 2 columnas a 1920 px (1 a 1366 y 390). Evidencia:
+  `data/interim/official/ux-admin-v2-f4/ancho-fluido/ancho-<pantalla>-<ancho>.private.png`.
+- **Capturas de manuales**: las 13 imágenes de Administración se regeneraron desde corridas con
+  fixtures ficticias (`SIGARD_DIAG_PHASE=admin-ancho`), a 1440 px como antes.
