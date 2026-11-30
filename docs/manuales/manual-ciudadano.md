@@ -44,16 +44,22 @@ El sitio funciona en computadora y en celular, y se puede recorrer con el teclad
 
 La portada reúne lo más útil en una sola página, en este orden:
 
-1. **Título y tres accesos**: **Cómo prevenir**, **Reportar un posible criadero** y **Ver el mapa**.
+1. **Título y tres accesos**: **Cómo prevenir**, **Reportar un posible criadero** y **Ver el mapa**,
+   con una foto de un patio con tanques de agua (en el celular, una franja baja debajo de los botones).
 2. **Franja de signos de alarma**: justo debajo de los accesos, visible sin desplazarse en el
    celular. Muestra los signos de alarma publicados por el equipo de salud y un botón para llamar
    al número de emergencia, sólo si ese teléfono está confirmado; si no lo está, un enlace a
    Síntomas.
-3. **Qué podés hacer hoy**: los 3 primeros puntos de cada tema de prevención y el enlace **Ver
-   todo**, que lleva a la guía completa en Prevención y ayuda.
+3. **Qué podés hacer hoy**: la franja con fotos **Revisá estos 6 lugares** (baldes, tambores,
+   bebederos de animales, canaletas, tanques y piletas, todos nombrados en la guía publicada), los 3
+   primeros puntos de cada tema de prevención, la tarjeta **Protección personal** (repelente y
+   mosquitero, con el texto publicado) y el enlace **Ver todo**, que lleva a la guía completa en
+   Prevención y ayuda. Las fotos sólo ilustran el texto publicado: no son lugares de La Rioja ni
+   agregan recomendaciones.
 4. **Síntomas y cuándo consultar**: los 3 primeros puntos de cada tema y **Ver todo**. Los **signos
    de alarma** se muestran siempre completos, en un recuadro rojo claro.
-5. **Cómo funciona el reporte ciudadano**: los pasos y qué datos se guardan.
+5. **Cómo funciona el reporte ciudadano**: los pasos y qué datos se guardan, con una foto ilustrativa
+   de una persona usando el celular.
 6. **Datos de la ciudad**: los registros de las últimas 8 semanas con datos y el calendario de
    temporada, juntos, con la fecha del último dato. **Es una reconstrucción histórica: no muestra
    la situación actual.** Las semanas con menos de 5 registros aparecen como «Menos de 5»; si

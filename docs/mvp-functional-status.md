@@ -85,6 +85,19 @@ en períodos de 4 semanas; y sobre SIGARD, privacidad y canales oficiales.
   desde Administración, se ve «Contenido pendiente de publicación por el equipo de salud.» (y el
   título «Síntomas»). Una prueba (`test:prevention`) falla si vuelven a aparecer textos sanitarios
   en esos componentes.
+- **Fotos de la portada (30/11/2026):** 10 fotos con licencia libre (Unsplash License y Pexels
+  License, verificadas en la página de cada foto) en `frontend/src/assets/portada/`, empaquetadas por
+  Vite en WebP de menos de 150 KB (497 KB en total). Se recortaron con el Chrome de Puppeteer, sin
+  dependencias nuevas, y los créditos están en `CREDITOS.md`. Encabezado (decorativa; en 390 px es
+  una franja baja debajo de los botones), franja «Revisá estos 6 lugares», tarjeta «Protección
+  personal» y reporte ciudadano (decorativa); los signos de alarma no llevan imagen. Cada lugar de la
+  franja y la tarjeta se muestran sólo si su palabra figura en la sección `prevencion` publicada con
+  fuente (`publishedPlaces`, `protectionItem`). Mismo radio y proporción por bloque, y un tinte sutil
+  con el color principal por CSS. La distribución admite `.webp` en `assets/`
+  (`security/public-assets.mjs`). Pruebas: `test:public-home` (18) y `test:public-home:browser`
+  (franja de alarma y 107 sin scroll a 390×844, alt o decorativa, carga diferida, imágenes sólo del
+  propio sitio, peso informado). **Pendiente:** neumáticos y floreros; primero hay que sumarlos al
+  contenido publicado con su fuente oficial.
 - **Pendiente:** cargar esas tres secciones con su fuente; el panel de emergencia del encabezado de
   `/prevencion` (`pages/Prevencion.jsx`: «Ante signos de alarma», «No esperes. Buscá atención
   urgente.») sigue escrito en el código y no formó parte de esta etapa.
