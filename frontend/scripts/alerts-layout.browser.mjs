@@ -164,7 +164,12 @@ try {
   const ring = await page.evaluate(() => { const s = getComputedStyle(document.activeElement); return { style: s.outlineStyle, width: parseFloat(s.outlineWidth) } })
   assert.ok(ring.style !== 'none' && ring.width >= 2, `foco visible: ${JSON.stringify(ring)}`)
   await page.evaluate(() => document.activeElement?.blur())
-  await shoot('con-candidatas')
+  await shoot('con-candidatas', [['desktop', 1440], ['ancho', 1920], ['notebook', 1280], ['mobile', 390]])
+  // Wide screens: the candidate cards add a column; notebooks and phones keep one.
+  const columns = async width => { await page.setViewport({ width, height: 1000 }); await settle()
+    return page.$eval('.alerts-list', e => getComputedStyle(e).gridTemplateColumns.split(' ').length) }
+  assert.deepEqual([await columns(1920), await columns(1366), await columns(390)], [2, 1, 1], 'candidatas en 2 columnas a 1920 px y en 1 en notebook y móvil')
+  await page.setViewport({ width: 1440, height: 1000 })
   await mobileChecks('con candidatas')
   checkpoint(`con candidatas (${pending.length}): título, insignia con ícono, ficha (regla, condición, modelo, SE ${se.week}/${se.year}), evidencia, «Ver en el mapa», AA y teclado`)
 

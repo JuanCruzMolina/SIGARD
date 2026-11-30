@@ -210,6 +210,49 @@ try {
     await page.setViewport({ width: 1440, height: 1000 })
     checkpoint('subtítulo de las pantallas con el mismo estilo (≥ 14 px en móvil)')
 
+    // Fluid container: every screen at 390, 1280, 1366, 1440, 1920 and 2560 px. The content uses the
+    // whole frame (right of the menu) with equal side margins; past 1600 px it stops and is centred.
+    // At 1920 px the left and right margins differ by ≤ 48 px. Prose stays ≤ 75ch a line.
+    const WIDTHS = [390, 1280, 1366, 1440, 1920, 2560], widthReport = []
+    const measure = () => page.evaluate(() => {
+      const frame = document.querySelector('.admin-frame').getBoundingClientRect(), main = document.querySelector('.admin-content .admin-page')
+      const box = main.getBoundingClientRect(), style = getComputedStyle(main)
+      const left = box.left + parseFloat(style.paddingLeft), right = box.right - parseFloat(style.paddingRight)
+      // The widest block of the screen reaches the right edge of the content (no dead strip).
+      const reach = Math.max(...[...main.children].filter(e => e.getClientRects().length).map(e => e.getBoundingClientRect().right))
+      const topbar = document.querySelector('.admin-topbar').getBoundingClientRect()
+      // .pv-context is a row of facts (model, period, …), not prose.
+      const prose = [...main.querySelectorAll('p:not(.pv-context)')].filter(p => p.getClientRects().length && p.textContent.trim().length > 80).map(p => {
+        const probe = document.createElement('span'); probe.style.cssText = 'position:absolute;visibility:hidden;width:76ch'; p.append(probe)
+        const limit = probe.getBoundingClientRect().width; probe.remove()
+        return { text: p.textContent.trim().slice(0, 40), width: Math.round(p.getBoundingClientRect().width), limit: Math.round(limit) }
+      }).filter(p => p.width > p.limit)
+      return { content: Math.round(right - left), marginLeft: Math.round(left - frame.left), marginRight: Math.round(frame.right - right),
+        reachGap: Math.round(right - reach), topbar: [Math.round(topbar.left - frame.left), Math.round(frame.right - topbar.right)], prose,
+        scroll: document.documentElement.scrollWidth <= innerWidth + 1 }
+    })
+    for (const width of WIDTHS) {
+      await page.setViewport({ width, height: 1000 }); await settle()
+      for (const [path, title, name] of SECTIONS) {
+        await page.goto(`${origin}${path}`, { waitUntil: 'domcontentloaded' }); await ready(path, title); await settle()
+        const m = await measure()
+        widthReport.push({ width, screen: name, ...m })
+        assert.ok(m.scroll, `${name} ${width}: sin scroll horizontal`)
+        assert.ok(Math.abs(m.marginLeft - m.marginRight) <= 2, `${name} ${width}: márgenes laterales parejos ${JSON.stringify(m)}`)
+        if (width === 1920) assert.ok(Math.abs(m.marginLeft - m.marginRight) <= 48, `${name} 1920: márgenes a ≤ 48 px ${JSON.stringify(m)}`)
+        assert.ok(m.content <= 1601, `${name} ${width}: contenido con tope de 1600 px (${m.content})`)
+        if (width >= 1280) assert.ok(m.marginLeft <= 48 || m.content >= 1599, `${name} ${width}: sólo se centra cuando supera el tope ${JSON.stringify(m)}`)
+        assert.ok(m.reachGap <= 2, `${name} ${width}: el contenido llega al borde derecho ${JSON.stringify(m)}`)
+        assert.deepEqual(m.topbar, [0, 0], `${name} ${width}: barra superior de lado a lado`)
+        assert.deepEqual(m.prose, [], `${name} ${width}: párrafos ≤ 75 caracteres por línea`)
+        await page.screenshot({ path: resolve(output, `ancho-${name}-${width}.private.png`), fullPage: true })
+      }
+    }
+    await writeFile(resolve(output, 'anchos.private.json'), JSON.stringify(widthReport, null, 2))
+    await page.setViewport({ width: 1440, height: 1000 })
+    const at1920 = widthReport.filter(r => r.width === 1920), at2560 = widthReport.filter(r => r.width === 2560)
+    checkpoint(`contenedor fluido en ${SECTIONS.length} pantallas × ${WIDTHS.length} anchos: a 1920 px contenido ${at1920[0].content} px con márgenes ${at1920[0].marginLeft}/${at1920[0].marginRight}; a 2560 px ${at2560[0].content} px centrado (${at2560[0].marginLeft}/${at2560[0].marginRight}); párrafos ≤ 75ch`)
+
     // Sticky side navigation on desktop (> 900 px): stays pinned while content scrolls, and scrolls
     // internally when the viewport is shorter than the menu items.
     await page.goto(`${origin}/admin/predictivo`, { waitUntil: 'domcontentloaded' }); await viewerReady()

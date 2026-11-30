@@ -223,6 +223,11 @@ try {
     // Desktop: «Requiere tu atención» and «Estado del sistema» with the same height.
     const heights = await page.$$eval('.home-attention, .home-status', e => e.map(x => Math.round(x.getBoundingClientRect().height)))
     assert.ok(Math.abs(heights[0] - heights[1]) <= 1, `misma altura: ${heights}`)
+    // «Recibido» looks like the other columns: no background, padding or radius of its own (the
+    // public home's .home-date used to leak a mint box into these cells).
+    const cellLooks = await page.$$eval('.home-table tbody tr:first-child td', cells => cells.map(c => { const s = getComputedStyle(c); return `${s.backgroundColor} ${s.paddingTop} ${s.borderTopLeftRadius}` }))
+    assert.equal(new Set(cellLooks).size, 1, `columna «Recibido» igual a las demás: ${JSON.stringify(cellLooks)}`)
+    assert.ok(cellLooks[2].startsWith('rgba(0, 0, 0, 0) '), `celdas sin fondo: ${cellLooks[2]}`)
     await shoot('inicio-datos')
     // 390 px: no horizontal scroll, 44 px targets, stacked pending rows.
     await page.setViewport({ width: 390, height: 900 }); await settle()
@@ -259,7 +264,7 @@ try {
     for (const row of rows) assert.ok(row.height >= 44 && row.cover && row.inside, `fila completa como área táctil: ${JSON.stringify(row)}`)
     await page.screenshot({ path: resolve(output, 'inicio-datos-movil-10-mobile.private.png'), fullPage: true })
     // Tapping the row away from «Revisar» (on the date) opens the section.
-    const date = await page.$('.home-table tbody tr:nth-child(2) .home-date')
+    const date = await page.$('.home-table tbody tr:nth-child(2) .home-received')
     const box = await date.boundingBox()
     await page.mouse.click(box.x + 4, box.y + box.height / 2)
     await page.waitForFunction(() => location.pathname === '/admin/contenido')
