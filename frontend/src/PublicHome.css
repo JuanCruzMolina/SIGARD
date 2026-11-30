@@ -91,9 +91,10 @@
    per block, and a subtle tint with the site's main color so different photos read as one set. */
 .home-photo { display: block; overflow: hidden; background: var(--teal-deep); border-radius: var(--radius-sm); }
 .home-photo img { width: 100%; height: 100%; display: block; object-fit: cover; opacity: .92; filter: saturate(.85); }
-/* On a phone the header photo is a low band under the buttons, so the alarm strip and the emergency
-   call still fit in the first screen. */
+/* Up to 600 px the header photo is not shown (a thin band said nothing), so the alarm strip and the
+   emergency call fit in the first screen; between 601 and 719 px it is a low band under the buttons. */
 .home-intro .home-photo-header { margin: 8px 0 0; aspect-ratio: 7 / 1; }
+@media (max-width: 600px) { .home-intro .home-photo-header { display: none; } }
 .home-intro .home-photo-header img { object-position: 50% 47%; }
 .home-photo-report { margin: 0 0 14px; aspect-ratio: 4 / 3; }
 
@@ -149,4 +150,17 @@
   .home-actions { margin-top: 14px; gap: 8px; }
   .home-bars li { grid-template-columns: minmax(230px, 1.2fr) 2fr minmax(120px, auto); }
   .home-bars .bar-track { grid-column: auto; grid-row: 1; grid-column-start: 2; }
+}
+
+/* Phones (up to 600 px): the alarm strip and the emergency call must fit in the first screen even at
+   375×667 under the site header. The subtitle stays for screen readers only (the three accesses
+   say the same), the title is smaller, and margins shrink; health texts and the accesses are kept. */
+@media (max-width: 600px) {
+  .content-wrap.public-home { padding-top: 12px; }
+  .public-home .home-intro h1 { font-size: 1.5rem; line-height: 1.15; }
+  .public-home .home-intro > p { width: 1px; height: 1px; margin: -1px; padding: 0; position: absolute; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .home-actions { margin-top: 10px; gap: 6px; }
+  .public-home .home-actions a { min-height: 44px; padding: 6px 14px; }
+  .home-alarm { margin-top: 10px; padding: 8px 12px; gap: 6px; }
+  .home-alarm p { line-height: 1.4; }
 }

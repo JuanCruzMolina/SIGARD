@@ -13,7 +13,8 @@ import report from '../assets/portada/reporte-celular.webp'
 
 // Photos of the public home, bundled with the site (credits in src/assets/portada/CREDITOS.md).
 // They illustrate published text only. Informative photos carry alt text; decorative ones use
-// alt="" and are hidden from screen readers. Everything below the first screen loads lazily.
+// alt="" and are hidden from screen readers. All load lazily: below the first screen they wait for
+// the scroll, and the header photo (hidden up to 600 px) is never downloaded on a phone.
 
 const PLACE_PHOTOS = {
   balde: { src: balde, alt: 'Balde de metal lleno de agua bajo una canilla' },
@@ -24,14 +25,14 @@ const PLACE_PHOTOS = {
   pileta: { src: pileta, alt: 'Pileta en un patio rodeado de árboles' },
 }
 
-function Photo({ src, alt = '', width, height, eager = false, className = '' }) {
+function Photo({ src, alt = '', width, height, className = '' }) {
   return <span className={`home-photo ${className}`} aria-hidden={alt ? undefined : 'true'}>
-    <img src={src} alt={alt} width={width} height={height} loading={eager ? 'eager' : 'lazy'} decoding="async" />
+    <img src={src} alt={alt} width={width} height={height} loading="lazy" decoding="async" />
   </span>
 }
 
 export function HeaderPhoto() {
-  return <Photo className="home-photo-header" src={header} width={1200} height={800} eager />
+  return <Photo className="home-photo-header" src={header} width={1200} height={800} />
 }
 
 export function ReportPhoto() {
