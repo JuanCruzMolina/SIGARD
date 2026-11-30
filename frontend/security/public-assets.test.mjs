@@ -99,6 +99,21 @@ test('distribution rejects a stale or accidental private export', () => {
   assert.throws(() => assertApprovedDistribution(directory, approved), /security check failed/)
 })
 
+test('distribution accepts bundled WebP photos but not other formats or private names', () => {
+  const { directory, approved } = fixture()
+  writeFileSync(resolve(directory, 'index.html'), '<!doctype html>')
+  mkdirSync(resolve(directory, 'assets'), { recursive: true })
+  writeFileSync(resolve(directory, 'assets/lugar-ficticio-abc123.webp'), 'RIFF')
+  assertApprovedDistribution(directory, approved)
+  writeFileSync(resolve(directory, 'assets/foto-ficticia.jpg'), 'fictional')
+  assert.throws(() => assertApprovedDistribution(directory, approved), /security check failed/)
+  const other = fixture()
+  writeFileSync(resolve(other.directory, 'index.html'), '<!doctype html>')
+  mkdirSync(resolve(other.directory, 'assets'), { recursive: true })
+  writeFileSync(resolve(other.directory, 'assets/paciente-ficticio.webp'), 'RIFF')
+  assert.throws(() => assertApprovedDistribution(other.directory, other.approved), /security check failed/)
+})
+
 test('build lifecycle blocks unapproved public source before building', () => {
   const plugin = publicAssetSafety()
   const root = appFixture()

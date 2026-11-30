@@ -47,7 +47,7 @@ export function assertApprovedDistribution(directory, approved = approvedPublicA
     if (Object.hasOwn(approved, name)) {
       if (normalizedHash(resolve(directory, name)) !== approved[name]) deny()
     } else if (name !== 'index.html' && !(name.startsWith('assets/') &&
-      ['.js', '.css', '.png', '.svg', '.woff', '.woff2'].includes(extname(name)) &&
+      ['.js', '.css', '.png', '.svg', '.webp', '.woff', '.woff2'].includes(extname(name)) &&
       !/(?:private|confidential|patient|paciente|\.env)/i.test(name))) deny()
   }
   if (!files.includes('index.html') || Object.keys(approved).some((name) => !files.includes(name))) deny()
