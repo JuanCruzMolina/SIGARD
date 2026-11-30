@@ -1,0 +1,374 @@
+# SPEC · Módulo «Situación actual» (admin) y mapa público por barrio
+
+Versión: 1.0 · 30/11/2026 · Rama: `MapaSitActual-Admin`
+Diseño de referencia: FigCraft, `C:\Users\santi\Documents\FigCraft\SIGARD-arquitectura.figcraft`,
+página **AdminMapaSituacionActual**. Contiene los frames Fundamentos, A1–A4, B1–B3, C1–C5, D1–D3 y Notas.
+Las decisiones del responsable se tomaron en la sesión del 30/11/2026, con preguntas de la skill `grilling`.
+
+## 1. Objetivo y alcance
+
+El objetivo es implementar, en iteraciones, las funcionalidades diseñadas para el issue «Funcionalidades
+Ingesta»:
+
+| Iteración | Funcionalidad | Pantallas |
+|---|---|---|
+| 0 | Barrios: digitalizar el plano DGEyC 2025 y crear la capa `neighborhoods` | — (base de A–D) |
+| A | Mapa de situación actual (admin): casos como puntos, filtros, ventana de transmisión, clima por SE | A1–A4 |
+| B | Carga manual de un caso | B1–B3 |
+| C | Carga de casos desde Excel SISA | C1–C5 |
+| D | Mapa público por barrio (delimitación + calor) y vista previa en el admin | D1–D3 |
+
+**Fuera de alcance**
+- Publicar datos reales en el mapa público.
+- Activar el flag de publicación.
+- Cambios en ML, en A/B o en V1/V2/V3.
+- Geocodificar direcciones con servicios externos.
+- Iniciar Docker o PostgreSQL.
+- Push o merge.
+
+## 2. Roles y protocolo de orquestación
+
+| Rol | Modelo | Responsabilidad |
+|---|---|---|
+| **Orquestador** | Este chat · Opus 5.5, esfuerzo alto | Lee el SPEC y divide cada iteración en tareas. Lanza subagentes y revisa sus resultados. Hace los commits y consulta al responsable. No escribe el código de las funcionalidades. |
+| **Constructor** | Subagente Haiku · `model: "haiku"`, `effort: "high"` | Implementa **una capa por vez**: backend con sus pruebas, después frontend contra ese contrato. No commitea. |
+| **Verificador** | Subagente Opus · `model: "opus"`, contexto limpio | Revisa el diff contra el SPEC y escribe o ajusta las pruebas de regresión. Ejecuta las suites y comprueba la UI. Devuelve un veredicto con hallazgos. |
+
+### 2.1 Ciclo de cada iteración
+
+1. **Preparación (orquestador).** Relee la sección de la iteración y revisa `git status`. Redacta el brief del Haiku backend (plantilla en §2.2).
+2. **Construcción del backend (Haiku).** Modelos, migración, endpoints y pruebas pytest. Devuelve la lista de archivos, los comandos que ejecutó con su resultado y las dudas que tenga.
+3. **Revisión rápida (orquestador).** Lee el diff y corre las pruebas focalizadas. Si el contrato de la API difiere del SPEC, lo devuelve a Haiku.
+4. **Construcción del frontend (Haiku).** Pantallas, servicio de API, pruebas `node --test` y script Puppeteer cuando corresponda.
+5. **Verificación (Opus).** Usa el brief de §2.3 y responde `APROBADO` o `RECHAZADO`, con hallazgos ordenados por severidad.
+6. **Corrección.** Si el veredicto es `RECHAZADO`, el orquestador pasa los hallazgos a un Haiku y Opus vuelve a verificar. El máximo es **2 vueltas**; si persisten fallas, el orquestador consulta al responsable.
+7. **Cierre.**
+   - Commits locales separados por responsabilidad: backend, frontend y docs (ver §12).
+   - Informe al responsable con lo completado, las pruebas y los límites.
+   - **Pausa hasta su OK** antes de la iteración siguiente.
+
+### 2.2 Plantilla de brief para Haiku (constructor)
+
+```
+Rol: implementás la capa <backend|frontend> de la Iteración <X> del SPEC docs/specs/admin-situacion-actual.md (§<n>).
+Leé primero: AGENTS.md, el SPEC §1–§3 y §<n>, y los archivos de referencia listados en esa sección.
+Tareas: <lista concreta de archivos y comportamientos>.
+Contrato: <endpoints/tipos exactos copiados del SPEC>.
+Pruebas a escribir y ejecutar: <comandos exactos>.
+Prohibido:
+- commitear, hacer push o cambiar de rama;
+- leer data/ (salvo lo que la tarea indique) o archivos *.private.*;
+- iniciar Docker, PostgreSQL o servicios persistentes;
+- agregar dependencias no listadas;
+- tocar ML, A/B o V1/V2/V3.
+Entregá:
+- archivos tocados;
+- comandos ejecutados con su salida resumida;
+- desvíos del SPEC y su motivo;
+- dudas abiertas.
+```
+
+### 2.3 Plantilla de brief para Opus (verificador)
+
+```
+Rol: verificador independiente de la Iteración <X>. No conocés la implementación: juzgá sólo contra el SPEC (§<n>) y AGENTS.md.
+1. Revisá `git diff` / archivos nuevos. Buscá: incumplimientos del contrato, bugs, fugas de datos identificatorios,
+   rutas sin get_current_admin, falta de auditoría, validaciones ausentes y textos que difieran del diseño.
+2. Escribí o ajustá pruebas de regresión donde falte cobertura de los criterios de aceptación (§<n>.Aceptación).
+3. Ejecutá: <suites de la iteración, ver §10>.
+4. UI: levantá el fixture del navegador indicado y recorré las pantallas <frames>. Compará contra las capturas de referencia
+   (el orquestador adjunta las rutas PNG exportadas temporalmente de FigCraft al scratchpad).
+Devolvé: veredicto APROBADO/RECHAZADO, hallazgos (archivo:línea, severidad, escenario de falla), pruebas agregadas y resultados.
+No commitees.
+```
+
+## 3. Restricciones transversales
+
+Aplican a todas las iteraciones y se suman a `AGENTS.md`.
+
+- **Datos ficticios para desarrollo y pruebas.** Fixtures generadas con semilla fija, marcadas como ficticias, ajenas a cartografía real de casos y **nunca** escritas en `frontend/public`.
+  - Direcciones del tipo «Calle Ficticia N».
+  - Coordenadas aleatorias dentro de `CITY_BOUNDS`.
+- **Carga real sólo local.** Se usa un SQLite dedicado en `data/interim/situacion_actual/situacion_actual.db` (`DATABASE_URL`), fuera de Git. Las pruebas siempre usan SQLite temporal.
+- **Sin datos identificatorios.** Nunca se persisten apellido, nombre, documento, teléfono ni fecha de nacimiento, y la API los rechaza. Esto aplica a toda la ingesta (B y C).
+- **La ubicación exacta es sólo para el admin.** Las rutas públicas devuelven agregados por barrio con umbral (D) y nunca coordenadas de casos.
+- **Límites de la ciudad.** Se reutiliza `CITY_BOUNDS` / `inside_city` de `backend/app/reports.py:17-29` (lat −29.53 a −29.34, lng −66.98 a −66.76) y no se crean rangos nuevos.
+- **Semana epidemiológica.** Se usa la regla del calendario validado `ar-snvs-2020-2026-v1` (`docs/official-calendar.md`, `ml/src/sigard_ml/official/calendar_rules.py`).
+  - Se porta a `backend/app/epi_calendar.py` sin importar ML desde el backend.
+  - Pruebas con los límites anuales documentados, por ejemplo 28/12/2025 → SE53/2025.
+- **Rutas admin.**
+  - Todas dependen de `get_current_admin` y llevan `Cache-Control: no-store`, ya aplicado por `main.py`.
+  - CORS sólo admite `GET, POST, PATCH`, así que los borrados son cambios de estado por `PATCH`.
+- **Auditoría** en una tabla propia, `confirmed_case_audit`, con el patrón `{"from","to"}` de `backend/app/admin.py:157-195`. Se agrega a las listas cerradas de `backend/app/admin_audit.py`.
+- **Exportaciones CSV** con `safe_cell`, como en `admin.py:97-137`.
+- **Rutas públicas nuevas** se agregan al set `PUBLIC` de `backend/tests/test_route_authorization.py`.
+- **Dependencias nuevas autorizadas:**
+  - `openpyxl` y `python-multipart` en `backend/requirements.runtime.txt` y en el lock (Iteración C);
+  - entorno propio `tools/barrios/requirements.txt` con numpy, Pillow, opencv-python-headless, shapely y pyproj (Iteración 0).
+  - No se admite ninguna otra.
+- **UI.** Tokens de `frontend/src/App.css` (IBM Plex, navy/teal), componentes de `AdminUI.jsx` y textos en español rioplatense como en el diseño.
+  - Objetivos táctiles de 44 px, foco visible y etiquetas visibles.
+  - El estado nunca se comunica sólo con color.
+
+## 4. Modelo de datos (Alembic · cadena principal)
+
+Una migración por iteración: `backend/migrations/versions/2026MMDD_0N_<nombre>.py`, encadenada al head actual `20261114_06`.
+- Hay que actualizar el head en `backend/tests/postgres_migration_check.py:107,169`.
+- La geometría usa `PortableGeometry` (`backend/app/models.py:31-42`).
+- La verificación con PostGIS queda **pendiente y declarada**: no se inicia Docker.
+
+| Tabla (iteración) | Columnas principales |
+|---|---|
+| `neighborhoods` (0) | `id`, `code` (único, slug), `name`, `source` (`"DGEyC 2025 · digitalización aproximada"`), `source_version`, `geom` (MultiPolygon 4326), `area_m2`, `review_status` (`ok\|dudoso`) |
+| `confirmed_cases` (A) | `id`, `latitude`, `longitude`, `address` (≤160, sin datos personales), `neighborhood_id` (FK, nullable), `confirmed_on` (date), `symptoms_on` (date, null), `notified_on` (date, null), `epi_year`, `epi_week`, `classification` (`confirmado`), `origin` (`manual\|excel_sisa`), `batch_id` (FK null), `source_row` (int null), `status` (`activo\|retirado`), `is_fictitious` (bool), `created_by`, `created_at`, `updated_at` |
+| `confirmed_case_audit` (A) | `id`, `case_id`, `actor_id`, `action` (`create\|update\|withdraw\|import`), `changes_json`, `created_at` |
+| `weekly_weather` (A) | `id`, `epi_year`, `epi_week` (único por año+SE), `temp_max`, `temp_min`, `temp_mean`, `rain` (bool), `rain_days` (null), `humidity_mean`, `source` (texto, puede ser «Pendiente de definir»), `updated_by`, `updated_at` |
+| `case_import_batches` (C) | `id`, `code` (`SISA-AAAA-MM-DD-NN`), `file_name`, `file_sha256`, `rows_read`, `rows_valid`, `rows_error`, `rows_duplicate`, `ignored_columns` (JSON de nombres, sin valores), `status` (`validado\|importando\|importado\|fallido`), `created_by`, `created_at`, `finished_at` |
+
+**Sin datos personales.** Ninguna tabla tiene columnas de identidad, y `address` se valida con `clean_anonymous_text` (`backend/app/schemas.py:11-22`).
+
+**Barrio del caso.** Se calcula al guardar con punto-en-polígono sobre `neighborhoods`:
+- SQLite: se usa Shapely sólo si está disponible; si no, ray casting en Python puro sobre el GeoJSON.
+- PostGIS: `ST_Contains`.
+- Si no hay coincidencia, queda `null` y se marca «sin barrio».
+
+## 5. Iteración 0 · Barrios digitalizados
+
+**Fuente.** `C:\Users\santi\Downloads\ciudad de la rioja por barrios 2025.jpg` (23424×17716 px, DGEyC 2025, unos 280 barrios). Se copia sin cambios a `data/raw/barrios/dgeyc_barrios_2025.jpg`, con un `procedencia.json` que registra SHA-256, fecha, fuente y licencia a confirmar.
+
+**Herramienta.** `tools/barrios/`, con venv propio en `tools/barrios/.venv`, que no se versiona y requiere el OK del responsable para descargar de PyPI. Pasos del script:
+
+1. **Segmentación** por color en mosaicos, con detección de bordes blancos (calles) y regiones de color homogéneo. Salida intermedia en `data/interim/barrios/`.
+2. **Vectorización y limpieza:** se descartan regiones menores a un umbral, se simplifica (Douglas-Peucker) y se cierran huecos de calles fusionando regiones vecinas del mismo color.
+3. **Georreferenciación.**
+   - El orquestador propone entre 10 y 15 puntos de control (plazas, cruces de avenidas) con coordenadas de OpenStreetMap.
+   - Se ajusta una transformación afín o polinómica de orden 1–2 y se informa el RMSE en metros.
+   - **El responsable valida** una superposición sobre OSM.
+4. **Nombres.**
+   - Se recorta cada polígono y Opus lee el rótulo y lo cruza con la leyenda del plano.
+   - Los nombres sin coincidencia exacta quedan como `review_status="dudoso"` en una tabla CSV.
+   - **El responsable revisa** esa tabla.
+5. **Salida.** `frontend/public/data/barrios_la_rioja_2025.geojson` (EPSG:4326), con `properties: {code, name, review_status}` y un objeto `metadata` que incluye fuente, versión del script, RMSE, fecha y la leyenda «límites aproximados».
+   - Se agrega a `.gitignore` (excepción) y a `frontend/security/public-assets.json`.
+
+**Backend.**
+- Modelo y migración de `neighborhoods`.
+- Importador `backend/app/neighborhood_import.py`, que funciona como CLI y como función e importa de forma idempotente por `code`.
+- Rutas:
+  - `GET /api/v1/admin/situation/neighborhoods`: GeoJSON y lista para selects.
+  - `GET /api/v1/public/neighborhoods`: sólo delimitación, pública. Se agrega a `PUBLIC`.
+
+**Aceptación**
+- [ ] Hay entre 250 y 300 polígonos válidos (`is_valid`), sin superposiciones mayores a 1 % del área.
+- [ ] RMSE de georreferenciación ≤ 60 m, informado.
+- [ ] Todos los barrios de la leyenda están presentes o justificados.
+- [ ] Los barrios `dudoso` se listan para revisión.
+- [ ] Superposición sobre OSM aprobada por el responsable.
+- [ ] Importador idempotente, con prueba pytest sobre un GeoJSON ficticio de 3 barrios.
+- [ ] `test:security` en verde con el nuevo asset en la allowlist.
+
+## 6. Iteración A · Mapa de situación actual (A1–A4)
+
+**Backend** (`backend/app/situation.py`, prefijo `/api/v1/admin/situation`)
+
+| Método y ruta | Comportamiento |
+|---|---|
+| `GET /cases` | Filtros `epi_year`, `epi_week`, `confirmed_from`, `confirmed_to`, `window_days` (8–12, por defecto 10), `neighborhood_id`, `status` (por defecto `activo`) y `include_outside_window` (bool). Devuelve `{items:[{id, latitude, longitude, address, neighborhood:{id,name}, confirmed_on, epi_year, epi_week, window_ends_on, in_window, origin, batch_code, source_row}], total}`. `window_ends_on = confirmed_on + window_days`. |
+| `GET /cases/{id}` | Detalle; registra la auditoría `view_detail`. |
+| `PATCH /cases/{id}` | Edita dirección, barrio y fechas; `status: "retirado"` equivale a «Quitar del mapa». Aplica `model_validator` («al menos un cambio») y auditoría. |
+| `GET /summary` | Indicadores: `active_in_window`, `current_epi_week` {año, SE, inicio, fin}, `neighborhoods_with_cases` / `neighborhoods_total` y `last_load` {cuándo, origen, filas}. Acepta los mismos filtros de período. |
+| `GET /weather/{epi_year}/{epi_week}` | Clima de la SE, o 404 si no hay. |
+| `POST /weather` | Upsert (CORS no admite `PUT`) por (año, SE). Valida `temp_min ≤ temp_mean ≤ temp_max`, humedad entre 0 y 100 y `rain_days` entre 0 y 7. Calcula `temp_mean` por defecto si no viene. Registra auditoría. |
+
+En esta iteración también se implementan `epi_calendar.py` (§3) y el seed ficticio `backend/tests/situation_fixture.py`, con 30 casos y clima de 2 semanas.
+
+**Frontend**
+- **Sección del menú.** Entrada `situacion` en `ADMIN_SECTIONS` (`frontend/src/services/adminShell.mjs`), en el grupo `operacion`, después de Inicio, con icono de pin.
+  - Ruta `/admin/situacion` en `AdminArea.jsx`.
+  - Actualizar `frontend/security/admin-shell.test.mjs`.
+- **Componentes.** `pages/AdminSituacion.jsx` con:
+  - `ScreenHeader`, una fila de indicadores y filtros (`SE`, `Confirmados entre`, ventana segmentada 8–12 con la etiqueta «A validar», `Barrio`);
+  - mapa Leaflet con OSM, centro `[-29.418, -66.856]` y zoom 13, con capas de casos y de barrios que se pueden apagar y la leyenda del diseño;
+  - panel lateral con la tarjeta «Clima · SE N», la lista de casos en ventana y el detalle del caso seleccionado (A2).
+- **Estados.** Vacío (A3), caso seleccionado (A2) y modal «Cargar clima» (A4).
+- **Servicio.** `services/situation.mjs`, con el patrón de `citizenReports.js` (`apiRequest`, `adminHeaders`).
+- **Pines.** Activo, fuera de ventana (con trazo punteado) y seleccionado (con halo): forma y color, como en el diseño.
+
+**Aceptación**
+- [ ] Sin token, todas las rutas responden 401; la prueba de autorización está en verde.
+- [ ] La ventana 8–12 se respeta y los valores fuera de rango responden 422.
+- [ ] `in_window` es correcto en los bordes (día 0, día N y día N+1).
+- [ ] La SE coincide con el calendario validado en los bordes anuales 2025/2026.
+- [ ] Clima: upsert único por SE, validaciones y auditoría.
+- [ ] La UI muestra A1–A4 con datos del fixture; Puppeteer recorre seleccionar caso, vaciar filtros y guardar clima.
+- [ ] `lint` y `build` en verde.
+
+## 7. Iteración B · Carga manual (B1–B3)
+
+**Backend.** `POST /api/v1/admin/situation/cases` recibe `{latitude, longitude, address, neighborhood_id?, confirmed_on, symptoms_on?, epi_year?, epi_week?, classification:"confirmado"}`. Validaciones:
+
+| Validación | Error si no se cumple |
+|---|---|
+| `inside_city` | «Fuera de la ciudad» |
+| `confirmed_on ≤ hoy` (zona `America/Argentina/Cordoba`) | — |
+| `symptoms_on ≤ confirmed_on` | — |
+| `address` sin datos personales | — |
+| `extra="forbid"`: cualquier campo de identidad | 422 |
+
+- El barrio se sugiere con punto-en-polígono si no viene.
+- La SE se calcula si no viene; si viene editada, se acepta y se audita.
+- Crea `origin="manual"` y registra auditoría `create`.
+- `GET /api/v1/admin/situation/neighborhoods/locate?lat&lng` devuelve el barrio sugerido.
+
+**Frontend.** `pages/AdminSituacionCargar.jsx` en `/admin/situacion/cargar`, con tres secciones numeradas, como en el diseño:
+1. **Ubicación.** Mini-mapa con pin arrastrable; reutilizar el patrón `useMapEvents` de `components/CitizenReportForm.jsx`.
+   - Campo para pegar un enlace o coordenadas, con un parser en `services/coordinates.mjs` que admite:
+     - Google Maps `@lat,lng` y `?q=lat,lng`;
+     - OSM `#map=z/lat/lng` y `?mlat=&mlon=`;
+     - texto `lat, lng`.
+   - Latitud y longitud editables.
+   - Las tres formas quedan sincronizadas.
+2. **Domicilio y barrio.** Barrio sugerido, que se puede cambiar.
+3. **Fechas.** SE calculada (editable), clasificación y la vista previa «Visible hasta…».
+- **Validación al salir del campo**, con resumen de errores (B2) y lista lateral «Antes de guardar».
+- **Éxito (B3)** con «Ver en el mapa» y «Cargar otro caso».
+
+**Aceptación**
+- [ ] Parser de coordenadas con pruebas `node --test`: al menos 8 formatos válidos y 5 inválidos, incluido «sin coordenadas en el enlace».
+- [ ] Coordenadas fuera de `CITY_BOUNDS`, fecha futura o con datos personales → 422 con mensaje por campo.
+- [ ] El barrio sugerido coincide con el polígono que contiene el punto (prueba con 3 barrios ficticios).
+- [ ] La auditoría `create` registra el actor.
+- [ ] Puppeteer cubre B1 → guardar → B3 y B2 con errores.
+
+## 8. Iteración C · Excel SISA (C1–C5)
+
+**Backend** (agrega `openpyxl` y `python-multipart`)
+
+1. `POST /api/v1/admin/situation/imports/preview` (multipart, archivo `.xlsx` de hasta 10 MB):
+   - Lee **en memoria** con `openpyxl.load_workbook(read_only=True, data_only=True)`. **No escribe el archivo en disco.**
+   - Detecta la fila de encabezado; puede portar la lógica de `ml/src/sigard_ml/official/excel.py` sin importarla.
+   - Normaliza los nombres (sin tildes, minúsculas) y mapea con los alias de `ml/src/sigard_ml/official/settings.py:44-69`, portados a `backend/app/sisa_columns.py`.
+   - **Las columnas de identidad no se leen:** se registran sólo sus nombres en `ignored_columns`.
+   - Valida cada fila. Estados posibles: `valida`, `error` (sin coordenadas ni domicilio, fecha inválida o futura, fuera de la ciudad) y `duplicada` (mismo punto redondeado a 5 decimales y misma fecha de confirmación, dentro del archivo o contra la base).
+   - Crea un `case_import_batches` en estado `validado`.
+   - Guarda las filas válidas normalizadas en una tabla de staging o en JSON asociado al lote, **sin columnas de identidad**.
+   - Devuelve `{batch, mapping:[{source, target, status}], counts, rows:[…primeras 200…]}`.
+2. `PATCH /imports/{batch_id}/mapping`: corrige la asignación de una columna y revalida.
+3. `POST /imports/{batch_id}/confirm`: importa las filas válidas con `origin="excel_sisa"`, `batch_id` y `source_row`, y registra auditoría `import`. Es idempotente: un lote importado no se reimporta.
+4. `GET /imports/{batch_id}`: estado y progreso. Si la importación es síncrona, el progreso se informa al terminar.
+5. `GET /imports/{batch_id}/errors.csv`: reporte de errores con `safe_cell`, sin columnas de identidad.
+6. `GET /imports`: últimas cargas.
+7. `GET /imports/template.xlsx`: plantilla con los encabezados aceptados, generada con openpyxl.
+
+**Frontend.** `pages/AdminSituacionExcel.jsx` en `/admin/situacion/excel`, con stepper de 3 pasos:
+1. **Subir.** Zona de arrastre, «Columnas que se usan», «Se ignoran al importar» y «Últimas cargas».
+2. **Mapeo y validación.** Tabla de mapeo con selects, contadores, pestañas y tabla de filas con su motivo.
+3. **Importar y resultado.** Barra de progreso, resultado y descarga del reporte.
+
+Estados de error: formato no admitido y faltan columnas obligatorias (C2).
+
+**Fixtures.** `backend/tests/sisa_fixture.py` genera en memoria un `.xlsx` **ficticio** con columnas SISA, incluidas columnas de identidad con valores inventados para probar que se descartan, y filas válidas, con error y duplicadas. Nunca se guarda en el repo: `*.xlsx` ya está en `.gitignore`.
+
+**Aceptación**
+- [ ] Ningún valor de las columnas de identidad aparece en la base, la respuesta, los logs ni el CSV. Una prueba lo busca en toda la base SQLite después de importar.
+- [ ] No queda ningún archivo temporal en disco: una prueba lo verifica en un directorio temporal monitoreado.
+- [ ] Un archivo que no es xlsx, que pesa más de 10 MB o que no tiene columnas de coordenadas ni de domicilio responde 422 con un mensaje claro.
+- [ ] Los contadores coinciden con el fixture y las duplicadas se detectan dentro del archivo y contra la base.
+- [ ] Confirmar es idempotente; el CSV de errores está protegido contra inyección.
+- [ ] Puppeteer recorre C1 → C3 → C5 y C2.
+
+## 9. Iteración D · Mapa público por barrio (D1–D3)
+
+**Gating.** Sigue el patrón de `backend/app/public_activity.py` y `config.py:21-25`.
+- Variable `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS = off | fixture`, con `off` por defecto.
+  - Con `off`, la ruta de conteos responde 404 y el frontend oculta la capa de calor y el ranking.
+  - Con `fixture`, se sirven sólo conteos **ficticios**.
+- Un modo real queda **no implementado** hasta la autorización. Pendientes documentados:
+  - autorización del Ministerio de Salud;
+  - umbral definitivo;
+  - población mínima por barrio.
+- La **delimitación** (`/api/v1/public/neighborhoods` o el GeoJSON estático) es pública desde la Iteración 0, con atribución «DGEyC 2025 · límites aproximados».
+
+**Backend**
+- `GET /api/v1/public/neighborhood-counts?period=block|week&epi_year&block|epi_week`, bajo el flag:
+  - **Bloques fijos de 4 SE** sin solapamiento; la SE 53 se suma al bloque 13, como en `docs/actividad-registrada-publica.md`.
+  - **Umbral configurable** `SIGARD_PUBLIC_MIN_COUNT` (5 por defecto). Barrios con 1–4 casos → `class: "menos_de_5"`; con 0 → `class: "sin_casos"`.
+  - Clases por encima del umbral: `5–10`, `11–20`, `21+`. Se ajustan para que la primera clase visible empiece en el umbral.
+  - Respuesta `{period, updated_at, items:[{code, name, class}]}`, **sin conteos exactos** y sin coordenadas.
+  - Se agrega a `PUBLIC` en el test de autorización.
+- `GET /api/v1/admin/situation/public-preview` devuelve la misma agregación para la vista previa del admin, con los datos internos y el mismo umbral. Indica `published: false` y la lista de pendientes.
+
+**Frontend**
+- **`/mapa`.**
+  - Selector de capa nuevo: «Barrios» junto a las vistas actuales por radio, sin romper `assertCompleteData` (263 radios) ni `TerritorialMap`.
+  - Componente nuevo `components/NeighborhoodMap.jsx` con:
+    - delimitación y calor por clase, con trama para «Sin casos» y textura distinta para «Menos de 5»;
+    - tooltip con nombre y clase;
+    - leyenda;
+    - ranking «Barrios con más casos registrados», por clase y con texto no estigmatizante;
+    - «Ver como tabla», como alternativa accesible;
+    - aviso metodológico con período y fecha de actualización.
+  - Con el flag apagado sólo se ve la delimitación (D2).
+- **Admin.** `/admin/situacion/publico` («Así lo verá el público», D3): vista previa, estado «No publicado», bloque, interruptor del ranking, botón «Publicar» deshabilitado y lista de pendientes.
+
+**Aceptación**
+- [ ] Con el flag en `off`, la ruta responde 404 y la UI no muestra calor ni ranking. Con `fixture`, sólo datos ficticios.
+- [ ] Ninguna respuesta pública contiene conteos exactos menores que el umbral, coordenadas ni identificadores de casos. Hay prueba de contrato.
+- [ ] Bloques de 4 SE correctos, incluida la SE 53.
+- [ ] Clases y umbral configurables, con prueba.
+- [ ] `test:public-map` sigue en verde y hay prueba SSR nueva de `NeighborhoodMap`.
+- [ ] `test:security` en verde.
+- [ ] Puppeteer cubre D1 en fixture, D2 en `off` y D3.
+
+## 10. Pruebas por iteración (las ejecuta el verificador Opus)
+
+| Suite | Comando | Iteraciones |
+|---|---|---|
+| Backend focalizado | `.\backend\.venv\Scripts\python.exe -B -m pytest backend/tests/test_situation*.py -p no:cacheprovider` | 0, A–D |
+| Backend aislado + regresión | `.\backend\.venv\Scripts\python.exe -B backend/tests/publication_isolated.py --backend-regression` | A–D |
+| Autorización de rutas | incluida en la regresión (`test_route_authorization.py`) | 0, A–D |
+| Frontend | `npm.cmd --prefix frontend run lint`, `run build`, `run test:security`, `run test:admin` | 0, A–D |
+| Frontend específico | nuevo script `test:situation` (`node --test frontend/security/situation*.test.mjs`) | A–D |
+| Mapa público | `npm.cmd --prefix frontend run test:public-map` | 0, D |
+| Navegador | `node frontend/scripts/situation.browser.mjs`, con fixture `backend/tests/situation_browser_fixture.py` (SQLite descartable, admin ficticio) | A–D |
+| Seguridad del repo | `.\backend\.venv\Scripts\python.exe -B tools/check_repository_security.py` y `git diff --check` | todas |
+| Herramienta de barrios | `tools/barrios/.venv/Scripts/python.exe -B -m pytest tools/barrios/tests -p no:cacheprovider` | 0 |
+
+Reglas para las pruebas:
+- Una prueba que no se ejecutó no cuenta como aprobada.
+- La migración se valida con SQLite (`create_all` + `alembic upgrade --sql` en modo offline cuando sea posible). PostGIS queda pendiente.
+- No se ejecutan `dev:demo` y las pruebas de demo al mismo tiempo.
+
+## 11. Documentación a actualizar en cada iteración
+
+- `backend/README.md` (endpoints).
+- `docs/tecnica/modelo-datos.md` (tablas nuevas).
+- `docs/tecnica/arquitectura.md` §4.2/§5.
+- `docs/manuales/manual-administrador.md` (sección «Situación actual»).
+- `docs/mvp-functional-status.md` y `docs/mvp-funcionalidades.md`.
+- `docs/diseno/admin-v2/inventario.md`.
+- Iteración D: `docs/actividad-registrada-publica.md` (relación con el mapa por barrio) y `docs/tecnica/limitaciones.md`.
+
+## 12. Commits por iteración
+
+Son locales, en `MapaSitActual-Admin`, después del veredicto `APROBADO`:
+1. `feat(backend): situación actual – <iteración>`
+2. `feat(frontend): situación actual – <iteración>`
+3. `docs: situación actual – <iteración>`
+4. Iteración 0, además: `feat(tools): digitalización de barrios DGEyC 2025`.
+
+Reglas de cada commit:
+- Rutas explícitas en `git add`.
+- Revisar el diff staged.
+- Sin datos, `.xlsx`, `.db`, `.env` ni `*.private.*`.
+
+## 13. Pendientes y límites conocidos
+
+- Validación epidemiológica de la ventana de 8–12 días.
+- Fuente oficial del dato de clima.
+- Verificación del recorrido completo con PostGIS (migración y `ST_Contains`).
+- Autorización de publicación y umbral definitivo.
+- Licencia o uso del plano DGEyC: se cita la fuente; hay que confirmar con DGEyC.
+- Precisión de la digitalización: límites aproximados, RMSE informado.
+- Revisión de la redacción no estigmatizante del ranking con el área de comunicación.
+- La carga real local queda habilitada, pero ninguna prueba usa datos reales.
