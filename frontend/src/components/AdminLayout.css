@@ -41,9 +41,14 @@
   color: var(--teal-deep); font: inherit; font-weight: 600; cursor: pointer; }
 .admin-logout:hover { border-color: var(--teal); background: var(--mint); }
 .admin-content { flex: 1; min-width: 0; }
-.admin-content .admin-page { padding-top: 32px; }
+/* Fluid container for every screen: the whole width right of the menu, proportional side margins;
+   only past 1600 px of content it stops growing and is centred. The top bar stays edge to edge. */
+.admin-content .admin-page { --admin-gutter: clamp(16px, 3vw, 48px); --admin-max: 1600px; width: 100%;
+  max-width: calc(var(--admin-max) + 2 * var(--admin-gutter)); margin: 0 auto; padding: 32px var(--admin-gutter) 80px; }
+/* Comfortable reading: prose stays near 75 characters a line; tables, maps, cards and grids use the whole width. */
+.admin-content .admin-page p { max-width: 75ch; }
 /* One subtitle style for every Administración screen (mockup: 17 px, ink-soft); ≥ 15 px on narrow screens. */
-.admin-content .admin-header p, .admin-content .page-intro p:not(.pv-badge) { max-width: 72ch; margin: 6px 0 0; color: var(--ink-soft); font-size: 1.0625rem; line-height: 1.5; }
+.admin-content .admin-header p, .admin-content .page-intro p:not(.pv-badge) { max-width: 75ch; margin: 6px 0 0; color: var(--ink-soft); font-size: 1.0625rem; line-height: 1.5; }
 .admin-nav-logout { display: none; }
 
 .admin-nav a:focus-visible, .admin-nav button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }

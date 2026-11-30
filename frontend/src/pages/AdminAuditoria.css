@@ -1,5 +1,5 @@
 /* Auditoría · Administración v2 (F6.6): same visual criteria as Reportes ciudadanos. Read-only. */
-.admin-auditoria { max-width: 1240px; margin: 0; display: flex; flex-direction: column; gap: 20px; }
+.admin-auditoria { display: flex; flex-direction: column; gap: 20px; }
 .admin-auditoria .ui-notice { margin: 0; }
 .admin-auditoria .ui-notice.form-error { flex-wrap: wrap; align-items: center; }
 .admin-auditoria .ui-card-title { margin: 0 0 8px; color: var(--ink); font-size: 1.125rem; }

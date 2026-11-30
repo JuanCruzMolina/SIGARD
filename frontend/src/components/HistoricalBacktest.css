@@ -44,7 +44,7 @@
 .pv-advanced summary, .pv-section > summary { min-height: 44px; cursor: pointer; font-weight: 600; padding: .6rem 0; }
 .pv-advanced-body { display: grid; gap: .4rem; max-width: 40rem; padding-bottom: .6rem; }
 .pv-advanced-body label { font-weight: 600; font-size: .9rem; margin-top: .4rem; }
-.pv-private-warning { margin: 1rem 0 0; padding: .8rem 1rem; background: #f9e1dd; border: 2px solid var(--red-deep); border-radius: 8px; color: #6e221c; font-weight: 700; max-width: none !important; }
+.pv-private-warning { margin: 1rem 0 0; padding: .8rem 1rem; background: #f9e1dd; border: 2px solid var(--red-deep); border-radius: 8px; color: #6e221c; font-weight: 700; }
 
 /* Summary */
 .pv-body { margin-top: 1.4rem; transition: opacity .15s; }
@@ -55,10 +55,10 @@
 .pv-card-value { margin: .3rem 0 .1rem; font-size: 1.6rem; font-weight: 700; color: var(--ink); line-height: 1.2; }
 .pv-card-detail { margin: 0; font-size: .85rem; color: var(--ink-soft); }
 .pv-note { margin: .7rem 0 0; font-size: .88rem; color: var(--ink-soft); }
-.pv-note-protected { padding: .6rem .8rem; background: #f8efd8; border-left: 4px solid #a08a4f; border-radius: 4px; color: #4d3a10; max-width: none !important; }
+.pv-note-protected { padding: .6rem .8rem; background: #f8efd8; border-left: 4px solid #a08a4f; border-radius: 4px; color: #4d3a10; }
 .pv-empty { padding: 1.2rem 1.4rem; background: #f8efd8; border: 1px solid #cbb67f; border-radius: var(--radius-sm); }
 .pv-empty h2 { font-size: 1.15rem; }
-.pv-notice { padding: .6rem .8rem; background: var(--blue); border-radius: 6px; max-width: none !important; }
+.pv-notice { padding: .6rem .8rem; background: var(--blue); border-radius: 6px; }
 
 /* Map + panel */
 .pv-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-top: 1.2rem; }
@@ -181,7 +181,7 @@ svg.pv-skeleton { animation: none; opacity: .5; }
 }
 
 /* ---- F6.1 · Administración v2 (docs/diseno/admin-v2/Predictivo.dc.html). Presentation only. ---- */
-.pv-page { max-width: 1240px; margin: 0; }
+/* Width and centring come from the frame (.admin-content .admin-page in AdminLayout.css). */
 .pv-page .ui-badge.pv-badge { margin-top: 0; }
 .pv-page .historical-backtest { display: flex; flex-direction: column; gap: 20px; margin-top: 20px; }
 .pv-page .historical-backtest > * { margin-top: 0; }
@@ -203,7 +203,6 @@ svg.pv-skeleton { animation: none; opacity: .5; }
 .pv-page .pv-card-value { font-family: var(--font-mono); font-size: 1.75rem; font-weight: 600; word-spacing: -.25em; }
 .pv-page .pv-card-detail { color: var(--muted); }
 .pv-page .ui-notice.pv-note { margin: 14px 0 0; padding: 12px 16px; border: 1px solid #e8cf86; border-radius: 10px; background: #fbf1d2; color: #5c4210; }
-.pv-page .ui-notice.pv-note p { max-width: none; }
 .pv-page .pv-empty { border-radius: 14px; }
 /* Map card + side column (radio panel, prioritized radios). */
 .pv-page .pv-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: 20px; align-items: start; }
@@ -236,6 +235,9 @@ svg.pv-skeleton { animation: none; opacity: .5; }
 
 @media (min-width: 1000px) {
   .pv-page .pv-layout, .pv-page .pv-layout.pv-main-panel { grid-template-columns: minmax(0, 1fr) 20rem; }
+  /* The map grows with the space: same height as before up to notebooks, taller on wide screens. */
+  .pv-page .pv-map { height: clamp(460px, 26vw, 640px); }
+  .pv-page .pv-map-single .pv-map { height: clamp(560px, 34vw, 780px); }
 }
 @media (max-width: 700px) {
   .pv-page .historical-backtest { gap: 16px; }

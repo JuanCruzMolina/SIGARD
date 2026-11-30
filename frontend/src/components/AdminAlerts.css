@@ -1,5 +1,5 @@
 /* Alertas internas · Administración v2 (F6.2, docs/diseno/admin-v2/Alertas.dc.html). Presentation only. */
-.admin-alerts { max-width: 1240px; margin: 0; display: flex; flex-direction: column; gap: 20px; }
+.admin-alerts { display: flex; flex-direction: column; gap: 20px; }
 .admin-alerts h2 { margin: 8px 0 0; color: var(--ink); font-size: 1.125rem; }
 .admin-alerts .ui-card-title { margin: 0; }
 
@@ -26,7 +26,9 @@
 
 /* Pending: candidates + side column */
 .alerts-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
-.alerts-list { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+/* Candidate cards add a column when the list is wide enough (≈ 1700 px screens and up); one column otherwise. */
+.alerts-list { min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 16px; align-items: start; }
+.alerts-list > .alerts-empty-card { grid-column: 1 / -1; }
 .alerts-side { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 .alerts-active ul { display: flex; flex-direction: column; gap: 10px; margin: 0 0 8px; padding: 0; list-style: none; }
 .alerts-active li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 8px; background: var(--canvas); }

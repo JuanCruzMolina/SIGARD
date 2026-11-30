@@ -1,5 +1,5 @@
 /* Administración v2 · Inicio (F5). Layout and colours from docs/diseno/admin-v2/Main.dc.html. */
-.admin-home { max-width: 1240px; margin: 0; display: flex; flex-direction: column; gap: 28px; }
+.admin-home { display: flex; flex-direction: column; gap: 28px; }
 .admin-home h2 { margin: 0; color: var(--ink); font-size: 1.19rem; }
 .home-header { align-items: flex-end; flex-wrap: wrap; gap: 16px; }
 
@@ -44,7 +44,7 @@
 .home-table tr:last-child td { border-bottom: 0; }
 /* App.css styles every table (nowrap, uppercase headers, top borders): not this one. */
 .home-table th, .home-table td { border-top: 0; white-space: normal; text-transform: none; letter-spacing: normal; }
-.home-table .home-date { color: var(--muted); white-space: nowrap; }
+.home-table .home-received { color: var(--muted); white-space: nowrap; }
 .home-table a { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; color: var(--teal-deep); font-weight: 600; }
 .home-more { display: none; }
 .home-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

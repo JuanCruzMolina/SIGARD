@@ -177,7 +177,7 @@ function HomeContent({ token, onSessionError }) {
         <tbody>{shown.map((item, index) => <tr key={item.id} data-kind={item.kind} className={index >= MOBILE_PENDING ? 'home-extra' : undefined}>
           <td><span className={`home-chip home-tone-${item.kind}`}><Icon d={ICONS[item.kind]} size={14}/>{KIND_LABELS[item.kind]}</span></td>
           <td>{item.detail.join(' · ')}</td>
-          <td className="home-date"><time dateTime={item.date}>{formatReceived(item.date)}</time></td>
+          <td className="home-received"><time dateTime={item.date}>{formatReceived(item.date)}</time></td>
           <td><Link to={item.href} aria-label={`Revisar ${KIND_LABELS[item.kind].toLowerCase()}: ${item.detail.join(' · ')}`}>Revisar</Link></td>
         </tr>)}</tbody>
       </table>}

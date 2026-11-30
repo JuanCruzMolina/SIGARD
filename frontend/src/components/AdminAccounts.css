@@ -1,6 +1,6 @@
 /* Cuentas · Administración v2 (F6.5, docs/diseno/admin-v2/Cuentas.dc.html). Presentation only.
    Overrides the former rules of Prevention.css inside .admin-accounts. */
-.admin-accounts { max-width: 1240px; margin: 0; display: flex; flex-direction: column; gap: 20px; }
+.admin-accounts { display: flex; flex-direction: column; gap: 20px; }
 .admin-accounts .ui-notice { margin: 0; }
 .admin-accounts .ui-notice p { line-height: 1.5; }
 .admin-accounts .ui-card-title { margin: 0 0 12px; color: var(--ink); font-size: 1.125rem; }
