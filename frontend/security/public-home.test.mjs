@@ -322,7 +322,7 @@ test('every place of the strip and the protection card are backed by the publish
   assert.ok(content.prevention.includes(protectionItem(published)))
 })
 
-test('home render: strip with alt text, protection card, decorative header/report photos, lazy below the fold', () => {
+test('home render: strip with alt text, protection card, decorative header/report photos, all lazy', () => {
   const sections = [placesSection(), ...ALL_SLUGS.slice(1).map((slug, i) => section(slug, i + 1))]
   const html = render({ prevention: { status: 'ready', data: { content: fictionalContent(), sections } }, activity: { status: 'disabled' } })
   const strip = html.match(/<div class="home-places".*?<\/div>/)[0]
@@ -335,8 +335,8 @@ test('home render: strip with alt text, protection card, decorative header/repor
   assert.match(card, /<p>Usá repelente ficticio y mosquiteros ficticios\.<\/p>/)
   assert.equal(count(card, 'alt="'), 2)
   assert.doesNotMatch(card, /alt=""/)
-  // Header photo: decorative, eager (first screen), inside the header after the accesses.
-  assert.match(html, /<\/nav><span class="home-photo home-photo-header" aria-hidden="true"><img src="\/assets\/encabezado-patio-tanques\.webp" alt="" width="1200" height="800" loading="eager"/)
+  // Header photo: decorative, inside the header after the accesses; lazy, so a phone (where it is hidden) never downloads it.
+  assert.match(html, /<\/nav><span class="home-photo home-photo-header" aria-hidden="true"><img src="\/assets\/encabezado-patio-tanques\.webp" alt="" width="1200" height="800" loading="lazy"/)
   assert.match(html, /<span class="home-photo home-photo-report" aria-hidden="true"><img src="\/assets\/reporte-celular\.webp" alt=""[^>]*loading="lazy"/)
   // No photo in the alarm strip or the alarm signs; every image is local.
   assert.doesNotMatch(html.match(/<aside class="home-alarm".*?<\/aside>/)[0], /<img/)

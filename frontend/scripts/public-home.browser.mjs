@@ -71,14 +71,33 @@ async function layout(page, context) {
 }
 
 const inViewport = (page, selector) => page.$eval(selector, e => { const r = e.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0 })
-// Entirely inside the first screen, without scrolling.
-const aboveFold = async (page, selector) => {
-  const box = await page.$eval(selector, e => { const r = e.getBoundingClientRect(); return { scrollY, top: Math.round(r.top), bottom: Math.round(r.bottom), height: innerHeight } })
-  report.fold.push({ selector, ...box })
-  return box.scrollY === 0 && box.top >= 0 && box.bottom <= box.height
+// Entirely inside the first screen, without scrolling, leaving `margin` px free below it.
+const aboveFold = async (page, selector, margin = 0) => {
+  const box = await page.$eval(selector, e => { const r = e.getBoundingClientRect(); return { scrollY, top: Math.round(r.top), bottom: Math.round(r.bottom), width: innerWidth, height: innerHeight } })
+  report.fold.push({ selector, margin, ...box })
+  return box.scrollY === 0 && box.top >= 0 && box.bottom <= box.height - margin
 }
 const PHONE = { width: 390, height: 844 }
+// 390×844 keeps at least 24 px free under the alarm strip; the smaller phones only need it to fit.
+const PHONE_MARGIN = 24
+const SMALL_PHONES = [{ width: 360, height: 740 }, { width: 375, height: 667 }]
 const viewport = width => (width === 390 ? PHONE : { width, height: 900 })
+
+// Small phones: alarm strip and emergency call without scrolling, the three accesses kept and the
+// header photo hidden (up to 600 px).
+async function smallPhoneChecks(page, label, { call }) {
+  for (const size of SMALL_PHONES) {
+    await page.setViewport(size)
+    await page.goto(`${origin}/`, { waitUntil: 'networkidle0' })
+    await page.waitForSelector('[data-testid="alarm-strip"]')
+    const where = `${size.width}×${size.height} (${label})`
+    assert.equal(await page.$$eval('nav[aria-label="Accesos principales"] a', n => n.filter(e => e.getClientRects().length).length), 3, `tres accesos en ${where}`)
+    assert.equal(await page.$eval('.home-photo-header', e => getComputedStyle(e).display), 'none', `sin foto de encabezado en ${where}`)
+    assert.ok(await aboveFold(page, '[data-testid="alarm-strip"]'), `franja de alarma sin scroll en ${where}: ${JSON.stringify(report.fold.at(-1))}`)
+    if (call) assert.ok(await aboveFold(page, '[data-testid="alarm-call"]'), `botón de emergencia sin scroll en ${where}: ${JSON.stringify(report.fold.at(-1))}`)
+    await layout(page, `${label}-${size.width}x${size.height}`)
+  }
+}
 
 // Changes shared by both states: alarm strip above the fold on a phone, complete alarm signs,
 // 3-item previews with "Ver todo", one data block, folded sources and a footer without MVP texts.
@@ -91,9 +110,9 @@ async function commonChecks(page, width, published, { call }) {
   assert.ok(strip.startsWith(`${alarm.title}:`), 'franja con el título publicado')
   if (call) {
     assert.match(await page.$eval('[data-testid="alarm-call"]', e => e.getAttribute('href')), /^tel:\d+$/)
-    if (width === 390) assert.ok(await aboveFold(page, '[data-testid="alarm-call"]'), `botón de emergencia visible sin scroll en 390 px: ${JSON.stringify(report.fold.at(-1))}`)
+    if (width === 390) assert.ok(await aboveFold(page, '[data-testid="alarm-call"]', PHONE_MARGIN), `botón de emergencia visible sin scroll en 390 px: ${JSON.stringify(report.fold.at(-1))}`)
   }
-  if (width === 390) assert.ok(await aboveFold(page, '[data-testid="alarm-strip"]'), 'franja de alarma visible sin scroll en 390 px')
+  if (width === 390) assert.ok(await aboveFold(page, '[data-testid="alarm-strip"]', PHONE_MARGIN), `franja de alarma visible sin scroll en 390 px, con ${PHONE_MARGIN} px libres: ${JSON.stringify(report.fold.at(-1))}`)
   assert.equal(await page.$$eval('article[data-slug="signos-alarma"] li', n => n.length), blockItemCount(parseRestrictedMarkdown(alarm.body)), 'signos de alarma completos')
   for (const slug of ['prevencion', 'sintomas']) {
     const total = blockItemCount(parseRestrictedMarkdown(published.find(section => section.slug === slug).body))
@@ -114,17 +133,19 @@ async function commonChecks(page, width, published, { call }) {
   assert.ok(backgrounds.every((color, i) => i === 0 || color !== backgrounds[i - 1]), 'fondos alternados entre secciones')
 }
 
-// Photos: every image has alt text or is marked decorative (alt="" inside aria-hidden), only the header
-// photo loads eagerly, none in the alarm strip or signs, all served by the site itself; total weight reported.
+// Photos: every image has alt text or is marked decorative (alt="" inside aria-hidden), all load lazily
+// (the header photo is hidden up to 600 px and never downloaded there), none in the alarm strip or signs,
+// all served by the site itself; total weight of the photos shown is reported.
 async function photoChecks(page, width) {
   const images = await page.$$eval('.public-home img', n => n.map(e => ({ src: e.currentSrc || e.src, alt: e.getAttribute('alt'),
     hidden: Boolean(e.closest('[aria-hidden="true"]')), loading: e.getAttribute('loading'), header: Boolean(e.closest('header')),
-    alarm: Boolean(e.closest('.home-alarm, article.alarm')) })))
+    alarm: Boolean(e.closest('.home-alarm, article.alarm')), shown: e.getClientRects().length > 0 })))
   assert.equal(images.length, 10, 'diez fotos en la portada')
+  assert.equal(images.find(image => image.header).shown, width > 600, 'foto del encabezado sólo por encima de 600 px')
   for (const image of images) {
     assert.ok(image.alt !== null, `atributo alt en ${image.src}`)
     assert.ok(image.alt ? !image.hidden : image.hidden, `alt o decorativa oculta: ${image.src}`)
-    assert.equal(image.loading, image.header ? 'eager' : 'lazy', `carga de ${image.src}`)
+    assert.equal(image.loading, 'lazy', `carga diferida de ${image.src}`)
     assert.equal(image.alarm, false, 'sin imagen en signos de alarma')
     assert.equal(new URL(image.src).origin, origin, `imagen local: ${image.src}`)
   }
@@ -138,12 +159,14 @@ async function photoChecks(page, width) {
   for (const block of ['places', 'protection']) assert.equal(new Set(shapes.filter(x => x.block === block).map(x => x.ratio)).size, 1, `misma proporción en ${block}`)
   // Scroll through the page so lazy photos load, then add up what was downloaded.
   for (let y = 0; y < await page.evaluate(() => document.body.scrollHeight); y += 600) { await page.evaluate(top => scrollTo(0, top), y); await delay(60) }
-  await page.waitForFunction(() => [...document.querySelectorAll('.public-home img')].every(e => e.complete && e.naturalWidth > 0))
+  await page.waitForFunction(() => [...document.querySelectorAll('.public-home img')].filter(e => e.getClientRects().length).every(e => e.complete && e.naturalWidth > 0))
+  if (width <= 600) assert.equal(await page.$eval('.home-photo-header img', e => e.complete && e.naturalWidth > 0), false, 'el celular no descarga la foto oculta')
   await page.evaluate(() => scrollTo(0, 0))
-  // Bytes as served by the site (the browser cache would hide them on the second width).
-  const unique = await Promise.all([...new Set(images.map(image => image.src))]
+  // Bytes of the photos shown, as served by the site (the browser cache would hide them on the second width).
+  const shown = images.filter(image => image.shown)
+  const unique = await Promise.all([...new Set(shown.map(image => image.src))]
     .map(async src => ({ name: new URL(src).pathname.split('/').at(-1), bytes: (await (await fetch(src)).arrayBuffer()).byteLength })))
-  assert.equal(unique.length, 10)
+  assert.equal(unique.length, width > 600 ? 10 : 9)
   const totalKB = +(unique.reduce((sum, r) => sum + r.bytes, 0) / 1024).toFixed(1)
   report.images.push({ width, files: unique.length, totalKB, largestKB: +(Math.max(...unique.map(r => r.bytes)) / 1024).toFixed(1) })
   assert.ok(unique.every(r => r.bytes > 0 && r.bytes < 150 * 1024), 'cada imagen pesa menos de 150 KB')
@@ -191,7 +214,14 @@ try {
     })
   }
 
+  await check('paquete ficticio en 360×740 y 375×667: franja de alarma y 107 sin scroll, tres accesos, sin foto de encabezado', async () => {
+    await smallPhoneChecks(page, 'ficticio', { call: true })
+  })
+
   await check('calendario: los botones de año cambian el período mostrado, con teclado', async () => {
+    await page.setViewport(viewport(1440))
+    await page.goto(`${origin}/`, { waitUntil: 'networkidle0' })
+    await page.waitForSelector('#calendario')
     const years = await page.$$eval('.home-years button', n => n.map(e => e.textContent))
     assert.deepEqual(years, ['2020', '2021', '2023', '2024'])
     assert.ok(await tabReaches(page, '.home-years button'), 'botón de año alcanzable con Tab')
@@ -250,6 +280,9 @@ try {
       await page.screenshot({ path: resolve(output, `portada-vacia-${width}.png`), fullPage: true })
     })
   }
+  await check('estado vacío en 360×740 y 375×667: franja de alarma y 107 sin scroll, tres accesos, sin foto de encabezado', async () => {
+    await smallPhoneChecks(page, 'vacio', { call: true })
+  })
   assert.deepEqual(report.pageErrors, [])
   assert.equal(disabledApi.errors(), '')
   await writeFile(resolve(output, 'browser-result.json'), JSON.stringify(report, null, 2))
