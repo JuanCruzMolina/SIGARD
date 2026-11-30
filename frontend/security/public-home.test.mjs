@@ -1,17 +1,18 @@
 // Public home page (Situación actual): helpers and server render with generated fictional data only.
-// No real package, prevention file or cartography is read here.
+// No real package or cartography is read here; the versioned public prevention guidance is read once,
+// only to confirm that every place of the photo strip is backed by its published text and source.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { transformWithOxc } from 'vite'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import {
-  activityState, alarmLine, calendarPeaks, contactGroups, emergencyContact, EMPTY, FICTIONAL_NOTICE, isFictional, longDate, previewLimit,
-  PREVIEW_ITEMS, publishedContacts, rangeLabel, recentWeeks, reviewedLabel, seasonCalendar, valueDisplay, weeklyTrend,
+  activityState, alarmLine, calendarPeaks, contactGroups, emergencyContact, EMPTY, FICTIONAL_NOTICE, HOME_PLACES, isFictional, longDate, previewLimit,
+  PREVIEW_ITEMS, protectionItem, publishedContacts, publishedPlaces, rangeLabel, recentWeeks, reviewedLabel, seasonCalendar, valueDisplay, weeklyTrend,
 } from '../src/services/publicHome.mjs'
-import { blockItemCount, limitBlocks, parseRestrictedMarkdown } from '../src/services/preventionContent.mjs'
+import { blockItemCount, legacySections, limitBlocks, parseRestrictedMarkdown } from '../src/services/preventionContent.mjs'
 
 const DAY = 86400000
 const iso = ms => new Date(ms).toISOString().slice(0, 10)
@@ -169,6 +170,7 @@ async function load(file) {
     if (stubs[spec]) targets[spec] = stubs[spec]
     else if (!spec.startsWith('.')) targets[spec] = import.meta.resolve(spec)
     else if (spec.endsWith('.css')) targets[spec] = dataUrl('')
+    else if (spec.endsWith('.webp')) targets[spec] = dataUrl(`export default ${JSON.stringify(`/assets/${spec.split('/').at(-1)}`)};`)
     else {
       const target = new URL(/\.[a-z]+$/.test(spec) ? spec : `${spec}.jsx`, file)
       targets[spec] = target.pathname.endsWith('.jsx') ? await load(target) : target.href
@@ -188,7 +190,7 @@ const items = (html, slug) => (html.match(new RegExp(`<article data-slug="${slug
 test('home: accesses, alarm strip and blocks in the new order, without prediction, simulation, ranking or model names', () => {
   const html = render({ prevention: prevention(), activity: { status: 'ready', activity: fictionalActivity({ 2030: [9, 9, 9, 9, 9, 9, 9, 9] }) } })
   assert.deepEqual(sectionOrder(html), ['hoy', 'sintomas', 'reporte', 'datos', 'contactos', 'sobre'])
-  assert.ok(html.indexOf('</nav></header><aside class="home-alarm"') > 0, 'alarm strip right after the accesses')
+  assert.match(html, /<\/nav><span class="home-photo home-photo-header"[^>]*><img [^>]*><\/span><\/header><aside class="home-alarm"/, 'alarm strip right after the accesses and the header photo')
   assert.ok(html.indexOf('data-testid="alarm-strip"') < html.indexOf('id="hoy"'))
   assert.match(html, /data-testid="home-subtitle">[^<]*y cómo fueron los registros en años anteriores\.</)
   // One data block holding the weeks and the calendar.
@@ -282,7 +284,7 @@ test('home emergency number follows the contacts rule', () => {
 })
 
 test('home source writes no health advice, phone numbers or MVP layers', async () => {
-  for (const path of ['../src/pages/Dashboard.jsx', '../src/services/publicHome.mjs']) {
+  for (const path of ['../src/pages/Dashboard.jsx', '../src/services/publicHome.mjs', '../src/components/HomePhotos.jsx']) {
     const source = await readFile(new URL(path, import.meta.url), 'utf8')
     assert.doesNotMatch(source, /fiebre|aspirina|ibuprofeno|paracetamol|dolor|vómito|sangrado|automedic|\b107\b|\b911\b|\d{3}-\d{4}/i, path)
     assert.doesNotMatch(source, /sigardData|SigardComponents|TopRadios|StatCard|predicted_cases|percentile|temporal_predictions|experimental_spatial/, path)
@@ -294,4 +296,66 @@ test('home footer omits the MVP cutoff and technical source; /mapa keeps them', 
   assert.match(app, /const homeRoute = pathname === '\/' \|\| \(localResearch && pathname === '\/dashboard'\)/)
   assert.match(app, /homeRoute \? null : <>\{selectedCutoffDate && <span>Último corte epidemiológico disponible/)
   assert.match(app, /Fuente técnica: \{data\.dataSource === 'api'.*'respaldo estático local'/)
+})
+
+// --- Photos: the strip and the protection card only illustrate published text.
+const placesBody = ['- Da vuelta los baldes y tambores ficticios.', '- Limpiá canaletas ficticias.', '- Usá repelente ficticio y mosquiteros ficticios.'].join('\n')
+const placesSection = (extra = {}) => ({ ...section('prevencion', 0), body: placesBody, ...extra })
+
+test('photo strip shows only places named in the published section, which must carry its source', () => {
+  assert.deepEqual(publishedPlaces(placesSection()).map(p => p.id), ['balde', 'tambor', 'canaleta'])
+  assert.deepEqual(publishedPlaces(placesSection({ source_url: null })), [])
+  assert.deepEqual(publishedPlaces(null), [])
+  // Whole words only: "baldeo" or "tanquero" do not back a place.
+  assert.deepEqual(publishedPlaces(placesSection({ body: '- Baldeo y tanquero ficticios.' })), [])
+  assert.equal(protectionItem(placesSection()), 'Usá repelente ficticio y mosquiteros ficticios.')
+  assert.equal(protectionItem(placesSection({ body: '- Usá repelente ficticio.' })), null)
+  assert.ok(HOME_PLACES.every(p => !/neum|florer|espiral|tableta/i.test(p.term + p.label)), 'sin lugares no publicados')
+})
+
+test('every place of the strip and the protection card are backed by the published guidance and its source', async () => {
+  const content = JSON.parse(await readFile(new URL('../public/data/prevention_content.json', import.meta.url), 'utf8'))
+  const published = legacySections(content).find(s => s.slug === 'prevencion')
+  assert.ok(published.source_url, 'la sección publicada tiene fuente')
+  assert.deepEqual(publishedPlaces(published).map(p => p.id), HOME_PLACES.map(p => p.id))
+  assert.equal(HOME_PLACES.length, 6)
+  assert.ok(content.prevention.includes(protectionItem(published)))
+})
+
+test('home render: strip with alt text, protection card, decorative header/report photos, lazy below the fold', () => {
+  const sections = [placesSection(), ...ALL_SLUGS.slice(1).map((slug, i) => section(slug, i + 1))]
+  const html = render({ prevention: { status: 'ready', data: { content: fictionalContent(), sections } }, activity: { status: 'disabled' } })
+  const strip = html.match(/<div class="home-places".*?<\/div>/)[0]
+  assert.match(strip, /<h3>Revisá estos 3 lugares<\/h3>/)
+  assert.deepEqual([...strip.matchAll(/data-place="([a-z]+)"/g)].map(m => m[1]), ['balde', 'tambor', 'canaleta'])
+  assert.equal(count(strip, 'loading="lazy"'), 3)
+  for (const alt of [...strip.matchAll(/alt="([^"]*)"/g)].map(m => m[1])) assert.ok(alt.length > 10, 'texto alternativo')
+  assert.match(strip, /Fuente: <a href="https:\/\/example\.org\/s"/)
+  const card = html.match(/<article class="home-protection".*?<\/article>/)[0]
+  assert.match(card, /<p>Usá repelente ficticio y mosquiteros ficticios\.<\/p>/)
+  assert.equal(count(card, 'alt="'), 2)
+  assert.doesNotMatch(card, /alt=""/)
+  // Header photo: decorative, eager (first screen), inside the header after the accesses.
+  assert.match(html, /<\/nav><span class="home-photo home-photo-header" aria-hidden="true"><img src="\/assets\/encabezado-patio-tanques\.webp" alt="" width="1200" height="800" loading="eager"/)
+  assert.match(html, /<span class="home-photo home-photo-report" aria-hidden="true"><img src="\/assets\/reporte-celular\.webp" alt=""[^>]*loading="lazy"/)
+  // No photo in the alarm strip or the alarm signs; every image is local.
+  assert.doesNotMatch(html.match(/<aside class="home-alarm".*?<\/aside>/)[0], /<img/)
+  assert.doesNotMatch(html.match(/<article data-slug="signos-alarma".*?<\/article>/)[0], /<img/)
+  assert.ok([...html.matchAll(/<img src="([^"]+)"/g)].every(m => m[1].startsWith('/assets/')))
+  // Without those words in the published text, neither the strip nor the card is rendered.
+  const plain = render({ prevention: prevention(), activity: { status: 'disabled' } })
+  assert.doesNotMatch(plain, /home-places|home-protection/)
+})
+
+test('home photos are local WebP under 150 KB with credits for each file', async () => {
+  const folder = new URL('../src/assets/portada/', import.meta.url)
+  const files = (await readdir(folder)).filter(name => name.endsWith('.webp'))
+  assert.equal(files.length, 10)
+  const credits = await readFile(new URL('CREDITOS.md', folder), 'utf8')
+  for (const name of files) {
+    assert.ok((await stat(new URL(name, folder))).size < 150 * 1024, name)
+    assert.ok(credits.includes(name), `créditos de ${name}`)
+  }
+  const source = await readFile(new URL('../src/components/HomePhotos.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /https?:\/\//, 'sin imágenes de otros dominios')
 })

@@ -21,7 +21,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const outputBase = resolve(root, 'frontend/.tmp/public-home-review')
 const origin = 'http://127.0.0.1:5175'
 const delay = ms => new Promise(r => setTimeout(r, ms))
-const report = { checks: [], pageErrors: [], external: [], accessibility: [], fold: [], fixture: 'generated fictional activity package + versioned public prevention guidance' }
+const report = { checks: [], pageErrors: [], external: [], accessibility: [], fold: [], images: [], fixture: 'generated fictional activity package + versioned public prevention guidance' }
 const check = async (name, run) => { await run(); report.checks.push(name) }
 
 function startApi(fixture) {
@@ -114,6 +114,41 @@ async function commonChecks(page, width, published, { call }) {
   assert.ok(backgrounds.every((color, i) => i === 0 || color !== backgrounds[i - 1]), 'fondos alternados entre secciones')
 }
 
+// Photos: every image has alt text or is marked decorative (alt="" inside aria-hidden), only the header
+// photo loads eagerly, none in the alarm strip or signs, all served by the site itself; total weight reported.
+async function photoChecks(page, width) {
+  const images = await page.$$eval('.public-home img', n => n.map(e => ({ src: e.currentSrc || e.src, alt: e.getAttribute('alt'),
+    hidden: Boolean(e.closest('[aria-hidden="true"]')), loading: e.getAttribute('loading'), header: Boolean(e.closest('header')),
+    alarm: Boolean(e.closest('.home-alarm, article.alarm')) })))
+  assert.equal(images.length, 10, 'diez fotos en la portada')
+  for (const image of images) {
+    assert.ok(image.alt !== null, `atributo alt en ${image.src}`)
+    assert.ok(image.alt ? !image.hidden : image.hidden, `alt o decorativa oculta: ${image.src}`)
+    assert.equal(image.loading, image.header ? 'eager' : 'lazy', `carga de ${image.src}`)
+    assert.equal(image.alarm, false, 'sin imagen en signos de alarma')
+    assert.equal(new URL(image.src).origin, origin, `imagen local: ${image.src}`)
+  }
+  assert.deepEqual(await page.$$eval('.home-places li > span:last-child', n => n.map(e => e.textContent)),
+    ['Baldes', 'Tambores', 'Bebederos de animales', 'Canaletas', 'Tanques', 'Piletas'])
+  // Same corner radius everywhere and one aspect ratio per block.
+  const shapes = await page.$$eval('.public-home .home-photo', n => n.map(e => { const r = e.getBoundingClientRect()
+    return { block: e.closest('header') ? 'header' : e.closest('.home-places') ? 'places' : e.closest('.home-protection') ? 'protection' : 'report',
+      radius: getComputedStyle(e).borderTopLeftRadius, ratio: +(r.width / r.height).toFixed(2) } }))
+  assert.equal(new Set(shapes.map(x => x.radius)).size, 1, 'mismo radio de esquinas')
+  for (const block of ['places', 'protection']) assert.equal(new Set(shapes.filter(x => x.block === block).map(x => x.ratio)).size, 1, `misma proporción en ${block}`)
+  // Scroll through the page so lazy photos load, then add up what was downloaded.
+  for (let y = 0; y < await page.evaluate(() => document.body.scrollHeight); y += 600) { await page.evaluate(top => scrollTo(0, top), y); await delay(60) }
+  await page.waitForFunction(() => [...document.querySelectorAll('.public-home img')].every(e => e.complete && e.naturalWidth > 0))
+  await page.evaluate(() => scrollTo(0, 0))
+  // Bytes as served by the site (the browser cache would hide them on the second width).
+  const unique = await Promise.all([...new Set(images.map(image => image.src))]
+    .map(async src => ({ name: new URL(src).pathname.split('/').at(-1), bytes: (await (await fetch(src)).arrayBuffer()).byteLength })))
+  assert.equal(unique.length, 10)
+  const totalKB = +(unique.reduce((sum, r) => sum + r.bytes, 0) / 1024).toFixed(1)
+  report.images.push({ width, files: unique.length, totalKB, largestKB: +(Math.max(...unique.map(r => r.bytes)) / 1024).toFixed(1) })
+  assert.ok(unique.every(r => r.bytes > 0 && r.bytes < 150 * 1024), 'cada imagen pesa menos de 150 KB')
+}
+
 let browser, vite, fixtureApi, disabledApi, output
 try {
   vite = spawnOwned(process.execPath, ['frontend/node_modules/vite/bin/vite.js', 'frontend', '--host', '127.0.0.1', '--port', '5175', '--strictPort'],
@@ -150,6 +185,7 @@ try {
       assert.doesNotMatch(await page.$eval('.public-home', e => e.textContent), /predic|simulaci|percentil|ranking|modelo|<5/i)
       assert.equal(await page.$$eval('[data-slug]', n => n.length), 5)
       assert.match(await page.$eval('[data-testid="emergency-call"]', e => e.getAttribute('href')), /^tel:/)
+      await photoChecks(page, width)
       await layout(page, `ficticio-${width}`)
       await page.screenshot({ path: resolve(output, `portada-ficticia-${width}.png`), fullPage: true })
     })
@@ -217,7 +253,7 @@ try {
   assert.deepEqual(report.pageErrors, [])
   assert.equal(disabledApi.errors(), '')
   await writeFile(resolve(output, 'browser-result.json'), JSON.stringify(report, null, 2))
-  console.log(JSON.stringify({ output, checks: report.checks, pageErrors: report.pageErrors, external: [...new Set(report.external)], accessibility: report.accessibility.map(a => ({ context: a.context, unnamed: a.unnamed, lowContrast: a.lowContrast.length })), fold: report.fold }, null, 1))
+  console.log(JSON.stringify({ output, checks: report.checks, pageErrors: report.pageErrors, external: [...new Set(report.external)], accessibility: report.accessibility.map(a => ({ context: a.context, unnamed: a.unnamed, lowContrast: a.lowContrast.length })), fold: report.fold, images: report.images }, null, 1))
 } finally {
   await browser?.close()
   await fixtureApi?.stop()
