@@ -1,6 +1,7 @@
 {
   "assets": {
     "data/available_weeks.json": "5614253bcb43c5894ac2bb96c7d34ccbe8b6d110c648c469a14721cfbc44f93f",
+    "data/barrios_la_rioja_2025.geojson": "7bad6aeacad45059de0cbe7832b1673724322d73cf6d9946e82279433284e4a7",
     "data/experimental_spatial_history.geojson": "cba113ad054c6817c87dd8a8d69a8a4d28686ab53f7f2091cdc261cb61192470",
     "data/health_facilities.geojson": "790f94c6d4caa9dea971db4d35afc247d71287411c7c3eac168306dee1539817",
     "data/model_evaluation.json": "fb1887a525177a3ebbcd96528882cab10ce0cce1142c8932e5c8225dc1dc592c",

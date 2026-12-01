@@ -120,6 +120,7 @@ ml/models/
 !/frontend/public/data/
 /frontend/public/data/**
 !/frontend/public/data/available_weeks.json
+!/frontend/public/data/barrios_la_rioja_2025.geojson
 !/frontend/public/data/experimental_spatial_history.geojson
 !/frontend/public/data/health_facilities.geojson
 !/frontend/public/data/model_evaluation.json
