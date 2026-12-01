@@ -360,3 +360,24 @@ class InternalAlertAudit(Base):
     before_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     after_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+
+
+class Neighborhood(Base):
+    """Barrio del plano DGEyC 2025 (digitalización aproximada). Sólo delimitación: no es dato epidemiológico."""
+
+    __tablename__ = "neighborhoods"
+    __table_args__ = (
+        CheckConstraint("review_status IN ('ok', 'dudoso')", name="neighborhoods_review_status_check"),
+        CheckConstraint("area_m2 > 0", name="neighborhoods_area_check"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    source: Mapped[str] = mapped_column(String(200), nullable=False)
+    source_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    geom: Mapped[object] = mapped_column(PortableGeometry(), nullable=False)
+    area_m2: Mapped[float] = mapped_column(Float, nullable=False)
+    review_status: Mapped[str] = mapped_column(String(10), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)

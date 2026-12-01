@@ -19,9 +19,11 @@ from .models import AdminAccountAudit, CitizenReport, PreventionAudit, Preventio
 from .prevention import admin_router as prevention_admin_router, public_router as prevention_public_router
 from .public import router as public_router
 from .public_activity import DEFAULT_AUTHORIZATION, DEFAULT_PACKAGE, router as public_activity_router
+from .public_neighborhoods import router as public_neighborhoods_router
 from .reports import router as reports_router
 from .security import hash_password
 from .schemas import AdminLogin
+from .situation import router as situation_router
 
 
 def create_app(database_url: str | None = None, auto_create_schema: bool | None = None) -> FastAPI:
@@ -84,6 +86,8 @@ def create_app(database_url: str | None = None, auto_create_schema: bool | None 
     application.include_router(prevention_admin_router)
     application.include_router(prevention_public_router)
     application.include_router(internal_alerts_router)
+    application.include_router(situation_router)
+    application.include_router(public_neighborhoods_router)
 
     # Unhandled errors are answered by Starlette's outermost ServerErrorMiddleware, outside
     # CORSMiddleware: without these headers the browser hides the 500 and the page only sees a
