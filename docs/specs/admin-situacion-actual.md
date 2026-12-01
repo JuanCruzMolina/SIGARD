@@ -450,7 +450,7 @@ Límites: ver `docs/tecnica/limitaciones.md`, ítems 21–24. Pendiente: PostGIS
 **Backend**
 - `GET /api/v1/public/neighborhood-counts?period=block|week&epi_year&block|epi_week`, bajo el flag:
   - **Bloques fijos de 4 SE** sin solapamiento; la SE 53 se suma al bloque 13, como en `docs/actividad-registrada-publica.md`.
-  - **Umbral configurable** `SIGARD_PUBLIC_MIN_COUNT` (5 por defecto). Barrios con 1–4 casos → `class: "menos_de_5"`; con 0 → `class: "sin_casos"`.
+  - **Umbral configurable** `SIGARD_PUBLIC_MIN_COUNT` (5 por defecto). Barrios con 1 a U−1 casos → `class: "menos_del_umbral"` (rótulo «Menos de U»); con 0 → `class: "sin_casos"`.
   - Clases por encima del umbral: `5–10`, `11–20`, `21+`. Se ajustan para que la primera clase visible empiece en el umbral.
   - Respuesta `{period, updated_at, items:[{code, name, class}]}`, **sin conteos exactos** y sin coordenadas.
   - Se agrega a `PUBLIC` en el test de autorización.
@@ -470,13 +470,67 @@ Límites: ver `docs/tecnica/limitaciones.md`, ítems 21–24. Pendiente: PostGIS
 - **Admin.** `/admin/situacion/publico` («Así lo verá el público», D3): vista previa, estado «No publicado», bloque, interruptor del ranking, botón «Publicar» deshabilitado y lista de pendientes.
 
 **Aceptación**
-- [ ] Con el flag en `off`, la ruta responde 404 y la UI no muestra calor ni ranking. Con `fixture`, sólo datos ficticios.
-- [ ] Ninguna respuesta pública contiene conteos exactos menores que el umbral, coordenadas ni identificadores de casos. Hay prueba de contrato.
-- [ ] Bloques de 4 SE correctos, incluida la SE 53.
-- [ ] Clases y umbral configurables, con prueba.
-- [ ] `test:public-map` sigue en verde y hay prueba SSR nueva de `NeighborhoodMap`.
-- [ ] `test:security` en verde.
-- [ ] Puppeteer cubre D1 en fixture, D2 en `off` y D3.
+- [x] Con el flag en `off`, la ruta responde 404 y la UI no muestra calor ni ranking. Con `fixture`, sólo datos ficticios. (Prueba de backend y `situation-public.browser.mjs`, D2.)
+- [x] Ninguna respuesta pública contiene conteos exactos menores que el umbral, coordenadas ni identificadores de casos. Hay prueba de contrato. (`test_neighborhood_counts.py`, y SSR de `NeighborhoodMap` en `public-map.test.mjs`.)
+- [x] Bloques de 4 SE correctos, incluida la SE 53. (`test_neighborhood_counts.py`.)
+- [x] Clases y umbral configurables, con prueba. (`test_neighborhood_counts.py` y `situation-public.test.mjs`.)
+- [x] `test:public-map` sigue en verde y hay prueba SSR nueva de `NeighborhoodMap`. (12/12.)
+- [x] `test:security` en verde. (16/16.)
+- [x] Puppeteer cubre D1 en fixture, D2 en `off` y D3. (`npm run test:situation:public:browser`, 14 comprobaciones.)
+
+**Estado del frontend (01/12/2026).** Implementado y probado con datos ficticios; apagado por defecto. Archivos: `frontend/src/services/publicNeighborhoods.mjs`,
+`frontend/src/components/NeighborhoodMap.jsx` (y `.css`), `frontend/src/components/PublicNeighborhoods.jsx`, `frontend/src/pages/AdminSituacionPublico.jsx`
+(y `.css`), y los cambios en `Mapa.jsx`, `SigardComponents.jsx` (`TemporalControls` con `views` y `showWeek`), `AdminArea.jsx`,
+`AdminSituacion.jsx` y `services/situation.mjs`. Pruebas: `frontend/security/situation-public.test.mjs`, SSR en `public-map.test.mjs` y
+`frontend/scripts/situation-public.browser.mjs`. La delimitación se lee del recurso estático aprobado; sin API (o con el flag apagado) se
+muestra sólo la delimitación. El calor, la leyenda de calor y el ranking se ocultan sin mostrar error.
+
+**Decisiones de D (frontend).**
+- **Período:** el diseño mostraba «Semana actual / Últimas 4 semanas». Se usa el último bloque cerrado en `/mapa`, y en el admin
+  un selector de los últimos seis bloques cerrados. Las semanas abiertas responden 422 y no se publican.
+- **Origen:** la nota dice «según el barrio asignado a cada caso», no «domicilio de residencia», porque el backend asigna el barrio
+  por punto-en-polígono.
+- **Rótulos:** no hay etiquetas permanentes sobre los polígonos (296 saturan el mapa). El nombre aparece en el tooltip, el selector
+  de barrio y la tabla. El tooltip se abre también con el selector (teclado).
+- **Teclado:** los polígonos no son paradas de Tab (`tabindex -1`); el acceso por teclado es el selector «Consultar un barrio», con la
+  misma convención del mapa por radio.
+- **Límites `dudoso`:** se muestran igual, con la nota «Límite aproximado en revisión» en tooltip y tabla. El contador de «dudoso» sólo
+  aparece en el admin.
+- **Tabla:** en un contenedor con desplazamiento (máx. 420 px) para no alargar la página.
+- **Encuadre:** el mapa público tiene 560 px de alto en escritorio. Con 380 px, Leaflet encuadra en zoom 11 y la capa ocupa la mitad.
+  La vista previa del admin usa el ancho completo y 460 px de alto.
+- **Pendiente de redacción:** «Redacción no estigmatizante del ranking revisada con el área de comunicación» se agrega a la lista de
+  pendientes del admin porque la API no la informa (SPEC §13).
+- **Badge de ficticios en el admin:** se muestra según el campo `fictitious` de la vista previa, que cuenta los casos ficticios con barrio
+  dentro del período (criterio de A–C).
+- **Dev:** `npm run dev` no activa el flag de conteos (la API local sólo toma `SIGARD_PUBLIC_ACTIVITY`). Las pruebas arrancan su propia API.
+- **Fixture del navegador:** con `--public-counts fixture` importa la capa pública de barrios (sólo lectura). Los casos siguen siendo ficticios.
+
+**Estado del backend (01/12/2026).** Implementado en SQLite, con pruebas ficticias. Sin cambios de modelo ni migración.
+- Código: `backend/app/neighborhood_counts.py` (períodos, clases, ranking, agregación y fixture),
+  `backend/app/public_neighborhood_counts.py` (ruta pública bajo flag) y `GET /admin/situation/public-preview` en `situation.py`.
+- Configuración: `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS` (sólo `fixture` cambia algo) y `SIGARD_PUBLIC_MIN_COUNT` (5, de 3 a 50; con 2, «Menos de 2» equivale a exactamente 1 caso).
+- Pruebas: `backend/tests/test_neighborhood_counts.py`, más la fila nueva de `test_route_authorization.py`.
+- Frontend: implementado (ver «Estado del frontend»). La vista previa del admin incluye el campo `fictitious`, agregado
+  el 01/12/2026 para el badge «Datos ficticios de demostración».
+
+**Decisiones de D (backend).**
+- **Código de la clase bajo el umbral:** `menos_del_umbral`, estable aunque cambie el umbral. El rótulo «Menos de U» viaja en `classes`.
+- **Clases superiores:** la primera banda empieza en el umbral y las siguientes son 11–20 y 21+. Con U=5: `5-10`, `11-20`, `21+`;
+  U=8: `8-10`, `11-20`, `21+`; U=10: `10-20`, `21+`; U=12: `12-20`, `21+`; U=20: `20+`; U=25: `25+`. Una banda de un solo valor (U=10 → «10», U=20 → «20») se fusiona con la siguiente: publicaría un conteo exacto. Para U=3..50 los rangos son contiguos, sin solapes ni bandas singulares (prueba `test_classes_are_contiguous_without_gaps_or_overlaps`). No son los niveles de `docs/actividad-registrada-publica.md`
+  (Bajo 5–9, Medio 10–19, Alto ≥ 20): son otro criterio y no se comparten.
+- **Período por defecto:** el último bloque cuyo sábado final es anterior a hoy (Argentina). Hoy 01/12/2026 da 2026, bloque 11.
+- **Períodos abiertos:** un período que todavía no cerró responde 422 en la ruta pública y en la vista previa. Así no se publican
+  conteos parciales y ambas vistas coinciden. Es una decisión de implementación; el SPEC no la fijaba.
+- **Bloques:** 4 SE fijas, la SE 53 al bloque 13 y las fechas del calendario `ar-snvs-2020-2026-v1`. Fuera del calendario, 422.
+- **Fecha de referencia:** `confirmed_on`, que en importaciones SISA es la FIS (§8).
+- **Ranking:** `rank` es la posición 1-based del orden clase descendente y luego nombre. Va en la vista admin y en la pública
+  (que sólo se sirve con el flag `fixture`). Incluye también los barrios `sin_casos`, al final.
+- **Caché pública:** `Cache-Control: public, max-age=300`, como `/public/neighborhoods`. `/public/activity` usa `no-cache`; no
+  se copió porque no corresponde a una respuesta con datos fijos por período.
+- **Parámetros:** estrictos. Un parámetro desconocido, un `period` sin su campo o un campo del otro tipo responden 422. Con el flag
+  apagado la respuesta es 404 antes de validar los parámetros.
+- **Sin texto estigmatizante en el backend.** Los rótulos y el texto de ranking los pone el frontend.
 
 ## 10. Pruebas por iteración (las ejecuta el verificador Opus)
 

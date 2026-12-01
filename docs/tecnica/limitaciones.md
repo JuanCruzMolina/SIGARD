@@ -39,6 +39,11 @@ un **prototipo académico**: no es un sistema operativo de vigilancia.
 | 24 | Excel SISA: hoja elegida por coordenadas y columna combinada «lat, lng» (coma o punto y coma); sin columna de barrio; hasta 10 MB y 20.000 filas de datos | Situación actual | Bajo | Bajo |
 | 25 | Excel SISA: tras importar, el staging de error y duplicadas de cada lote se conserva para el reporte; los lotes sin importar se purgan a los 7 días | Situación actual | Bajo | Bajo |
 | 26 | Excel SISA: en PostgreSQL, dos lotes distintos confirmados a la vez pueden importar el mismo punto y la misma FIS | Situación actual / datos | Medio | Medio |
+| 27 | Mapa público por barrio: flag apagado por defecto y sin modo real; «fixture» sirve sólo conteos ficticios | Mapa público por barrio | Alto | Alto (requiere autorización) |
+| 28 | Mapa público por barrio: umbral provisorio (5 por defecto) y población mínima por barrio sin definir | Mapa público por barrio | Alto | Medio (requiere decisión) |
+| 29 | Mapa público por barrio: las clases no están normalizadas por población; sin denominador ni tasa | Mapa público por barrio / datos | Medio | Medio |
+| 30 | Mapa público por barrio: sólo bloques de 4 SE cerrados; sin selector de semana ni período abierto | Mapa público por barrio | Bajo | Bajo |
+| 31 | Mapa público por barrio: el ranking puede inducir lecturas estigmatizantes si se publica sin revisión | Mapa público por barrio | Alto | Bajo (revisión con comunicación) |
 
 ## Administración y auditoría
 
@@ -314,6 +319,51 @@ puertos libres, no en paralelo con las suites de navegador.
   puede duplicar casos. La verificación en PostgreSQL sigue pendiente (ítem 17).
 - **Posible solución:** serializar las importaciones con un bloqueo de aplicación (bloqueo consultivo de PostgreSQL) o una
   restricción única sobre el punto redondeado y la fecha. Esta última necesita migración y tratar los casos existentes.
+
+## Mapa público por barrio (Situación actual, Iteración D)
+
+### 27. Flag apagado y sin modo real
+- **Qué pasa:** `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS` vale `off` por defecto. Con `off`, `/api/v1/public/neighborhood-counts`
+  responde 404 y la interfaz muestra sólo la delimitación. `fixture` sirve conteos ficticios sobre los barrios cargados. No hay
+  ningún valor que sirva casos reales: el modo real no está implementado.
+- **Impacto:** la vista pública por barrio no puede publicar datos reales. Esto es deliberado hasta tener la autorización del
+  Ministerio de Salud de La Rioja, el umbral definitivo y la población mínima por barrio.
+- **Posible solución:** modo real con autorización formal, un paquete con hash y auditoría como el de «Actividad registrada».
+  Requiere decisión institucional, no técnica.
+
+### 28. Umbral provisorio y población mínima sin definir
+- **Qué pasa:** el umbral (`SIGARD_PUBLIC_MIN_COUNT`, 5 por defecto, entre 3 y 50) es configurable y no tiene valor final. Con
+  U=2 «Menos de 2» equivale a exactamente 1 caso, por eso el mínimo es 3. Las bandas se ajustan al umbral: con U=5 son 5–10,
+  11–20 y 21+; con U=10, 10–20 y 21+ (la banda de un solo valor se fusiona con la siguiente, sin publicar un conteo exacto);
+  con U=20, sólo 20+. Tampoco hay población mínima por barrio: un barrio con pocos
+  habitantes podría quedar protegido o no según el criterio que se adopte.
+- **Impacto:** los cortes visibles pueden cambiar cuando se fije el valor definitivo. «Actividad registrada» usa su propio
+  mínimo de 5 y su supresión complementaria; los dos valores no se relacionan.
+- **Posible solución:** fijar U y la población mínima con el responsable y el área de epidemiología, y revisar la supresión
+  complementaria antes de publicar.
+
+### 29. Clases sin población
+- **Qué pasa:** las clases cuentan casos, no tasas. Un barrio grande y uno pequeño con el mismo número de casos quedan en la
+  misma clase. No hay población de referencia por barrio en la capa.
+- **Impacto:** el mapa puede sugerir más riesgo en barrios muy poblados, o menos en los pequeños, aunque el número de casos sea
+  igual. Por eso el aviso dice «casos registrados», no incidencia.
+- **Posible solución:** denominador censal por barrio (requiere el censo a esa escala) y, sólo después, tasas con su
+  incertidumbre. Sin eso, no se debe presentar como incidencia.
+
+### 30. Sólo bloques cerrados
+- **Qué pasa:** la vista pública usa bloques fijos de 4 SE ya cerrados. Un período que todavía no cerró responde 422 y no se
+  publica parcial. No hay selector de semana ni de «últimas 4 semanas».
+- **Impacto:** la información tiene hasta 4 semanas de demora respecto de la carga, y no hay vista de la semana en curso.
+- **Posible solución:** decisión de producto sobre un período móvil; con él se necesitaría su propio criterio de supresión.
+
+### 31. Ranking y lecturas estigmatizantes
+- **Qué pasa:** el ranking «Barrios con más casos registrados» ordena por clase y nombra barrios. Puede leerse como una lista de
+  barrios «peligrosos». El texto de la interfaz habla de casos registrados y aclara que un número alto indica dónde reforzar la
+  prevención, no la responsabilidad de los vecinos. Esa redacción aún no fue revisada con el área de comunicación.
+- **Impacto:** si se publica sin esa revisión, el ranking puede estigmatizar barrios. Por eso el ranking sólo se ve en la
+  vista previa del admin y en la vista de prueba local.
+- **Posible solución:** revisión de la redacción con comunicación antes de cualquier publicación, o publicar sólo la clase sin
+  ranking.
 
 ## Pendientes institucionales relacionados
 

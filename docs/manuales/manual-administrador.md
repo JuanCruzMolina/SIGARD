@@ -508,6 +508,33 @@ Reglas que conviene saber:
 - Ver el detalle de un caso queda registrado en la auditoría (categoría «Casos y clima»).
 - Ninguna ruta pública devuelve casos ni coordenadas.
 
+### Así lo verá el público (vista previa del mapa por barrio)
+
+Se abre desde el botón **Así lo verá el público** del encabezado de la pantalla de situación actual, en
+`/admin/situacion/publico`. Muestra el mapa público por barrio tal como lo vería la ciudadanía, con los casos cargados en
+este módulo. Es sólo una vista previa: **esta pantalla no publica nada**.
+
+- **Mapa:** la delimitación de barrios y el calor por clase. Cada barrio se colorea según su clase. «Sin casos» tiene trama
+  diagonal y «Menos de N» tiene puntos; la forma distingue las clases además del color. Nunca aparecen puntos ni conteos exactos.
+- **Bloque a publicar:** elija uno de los últimos seis bloques de 4 semanas ya cerrados. Sin elección, aparece el último bloque
+  cerrado.
+- **Mostrar ranking de barrios:** sólo cambia esta vista previa. El ranking ordena los barrios por clase.
+- **Estado:** aparece **No publicado**. El botón **Publicar en el mapa público** está deshabilitado. Esta versión no implementa
+  la publicación.
+- **Pendiente antes de publicar:** la lista de pendientes que faltan para una publicación real (autorización del Ministerio,
+  umbral definitivo, población mínima por barrio, licencia del plano DGEyC y PostGIS sin verificar, y la revisión de la
+  redacción del ranking con comunicación).
+- **Casos del período:** se indica cuántos casos sin barrio no se incluyen en el mapa.
+- **Datos ficticios:** si entre los casos contados hay ficticios, aparece la etiqueta **Datos ficticios de demostración**.
+- **Límites en revisión:** los barrios con límite aproximado en revisión llevan la nota «Límite aproximado en revisión» en la
+  tabla y en el tooltip. En esta pantalla se cuenta cuántos son.
+
+**Qué todavía no está**
+
+- Publicar. El flag `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS` sólo admite `off` (por defecto, la ciudadanía no ve la capa) o
+  `fixture` (datos ficticios en un entorno local).
+- Selector de semana o de «últimas 4 semanas». Sólo hay bloques cerrados.
+
 ## 9. Buenas prácticas de privacidad
 
 1. **Nunca copies** ubicaciones exactas, descripciones ni exportaciones a mapas públicos, redes,

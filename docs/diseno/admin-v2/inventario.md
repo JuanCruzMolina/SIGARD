@@ -839,6 +839,26 @@ Implementada en la rama `MapaSitActual-Admin` (01/12/2026). Alcance y decisiones
   `frontend/security/admin-shell.test.mjs`. Resultados: ver informe de verificación.
 - **Datos:** `backend/tests/situation_fixture.py` genera datos ficticios (`is_fictitious`), no es carga real.
 
+## Situación actual · Iteración D (D1–D3, mapa público por barrio)
+
+Diseño de referencia: FigCraft, página AdminMapaSituacionActual, frames D1–D3. SPEC `docs/specs/admin-situacion-actual.md`, §9.
+Sólo lectura: la publicación no está implementada.
+
+- **Pantalla nueva:** `/admin/situacion/publico` («Así lo verá el público», D3) (`frontend/src/pages/AdminSituacionPublico.jsx`
+  y `AdminSituacionPublico.css`). Vista previa con `NeighborhoodMap`, estado «No publicado», selector de bloque, interruptor
+  «Mostrar ranking de barrios» (sólo cambia la vista previa), botón «Publicar» deshabilitado con explicación, lista de pendientes
+  y casos sin barrio. Enlace «Así lo verá el público» desde el encabezado de la pantalla A.
+- **Componentes:** `frontend/src/components/NeighborhoodMap.jsx` (y `.css`): delimitación, calor por clase con trama para
+  «Sin casos» y puntos para «Menos de U», leyenda desde las clases de la API, ranking, selector de barrio por teclado, tabla
+  «Ver como tabla» y aviso metodológico. Con `preview` no muestra conmutadores públicos. Sin conteos, sólo la delimitación
+  (D2, texto neutro).
+- **Pública:** capa «Barrios» en `/mapa` (`frontend/src/pages/Mapa.jsx`, selector de vista con tres opciones; `TemporalControls`
+  acepta `views` y `showWeek`), con `frontend/src/components/PublicNeighborhoods.jsx`.
+- **Servicios:** `frontend/src/services/publicNeighborhoods.mjs` (funciones puras y lectura pública) y `neighborhoodPreview`
+  en `frontend/src/services/situation.mjs`.
+- **Diseño y desvíos:** el selector de período del diseño («Semana actual / Últimas 4 semanas») se sustituye por bloques
+  cerrados; la nota de origen dice «barrio asignado», no «domicilio de residencia». Ver SPEC §9, «Decisiones de D (frontend)».
+
 ## Situación actual · Iteración C (C1–C5, Excel SISA)
 
 - **Pantalla nueva:** `/admin/situacion/excel` (`frontend/src/pages/AdminSituacionExcel.jsx` y `AdminSituacionExcel.css`).

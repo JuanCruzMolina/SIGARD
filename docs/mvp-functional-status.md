@@ -44,6 +44,25 @@ Cierre funcional del 21/10/2026: rama `entrenamiento-ML`. Alcance: prototipo aca
 no sistema sanitario operativo. Esta matriz contrasta documentación con código;
 no toma los estados históricos del plan como prueba de implementación.
 
+## Situación actual · Iteración D (mapa público por barrio, D1–D3) — 01/12/2026
+
+Estado: **implementada y probada sólo con datos ficticios; apagada por defecto**. La ciudadanía no ve conteos por barrio
+mientras `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS` valga `off` (el valor por defecto). No hay publicación real: el botón «Publicar»
+de la vista previa del admin está deshabilitado. SPEC `docs/specs/admin-situacion-actual.md`, §9.
+
+- **Backend (sin migración):** `GET /api/v1/public/neighborhood-counts` (404 con el flag apagado; con `fixture`, conteos
+  ficticios) y `GET /api/v1/admin/situation/public-preview` (vista previa del admin, `published: false`, con `fictitious`).
+  Bloques de 4 SE, SE 53 en el bloque 13, clases según `SIGARD_PUBLIC_MIN_COUNT` (5 por defecto).
+- **Frontend:** capa «Barrios» en `/mapa` (delimitación estática con atribución DGEyC 2025, calor por clase con trama o puntos,
+  leyenda, ranking «Barrios con más casos registrados», tabla «Ver como tabla», selector de barrio por teclado). Sin API o con
+  el flag apagado, sólo la delimitación. Pantalla admin `/admin/situacion/publico` («Así lo verá el público»), con enlace desde
+  el encabezado de situación actual.
+- **Decisiones:** `menos_del_umbral` es el código estable de «Menos de U»; el rótulo lo da la API. Períodos abiertos: 422.
+  Límites `dudoso` visibles con la nota «Límite aproximado en revisión». Período por defecto: último bloque cerrado.
+- **Pruebas:** `test:situation` (78), `test:public-map` (12, incluidas 4 SSR de `NeighborhoodMap`),
+  `backend/tests/test_neighborhood_counts.py`, y `test:situation:public:browser` (D1 con `fixture`, D2 con `off`, D3 admin).
+- **Límites:** ver `docs/tecnica/limitaciones.md` ítems 27–31. PostGIS sin verificar (ítem 17).
+
 ## Situación actual · Iteración C (importación de Excel SISA, admin) — 01/12/2026
 
 Pantallas C1–C5 del SPEC `docs/specs/admin-situacion-actual.md` (§8), en `/admin/situacion/excel`. Implementada en SQLite

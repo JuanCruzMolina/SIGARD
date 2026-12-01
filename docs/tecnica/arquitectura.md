@@ -119,7 +119,7 @@ flowchart TB
 
 - SPA React 19 + Vite 8 + Leaflet. Rutas públicas: `/`, `/mapa`, `/actividad` y `/prevencion`;
   las retiradas `/validacion` y `/metodologia` redirigen a `/`. Rutas administrativas: `/admin/reportes` y, desde la Iteración A, `/admin/situacion`
-  (mapa de situación actual: casos, barrios, clima por SE) y, desde la Iteración B, `/admin/situacion/cargar` (carga manual) y `/admin/situacion/casos/:id/editar` (edición); desde la Iteración C, `/admin/situacion/excel` (importación de Excel SISA).
+  (mapa de situación actual: casos, barrios, clima por SE) y, desde la Iteración B, `/admin/situacion/cargar` (carga manual) y `/admin/situacion/casos/:id/editar` (edición); desde la Iteración C, `/admin/situacion/excel` (importación de Excel SISA); desde la Iteración D, `/admin/situacion/publico` (vista previa del mapa público por barrio). `/mapa` suma la capa «Barrios» (Iteración D).
 - El **visor predictivo** existe sólo con `import.meta.env.DEV` y origen `127.0.0.1:5173`. El
   bundle público muestra el mapa de contexto en su lugar.
 - Las lecturas iniciales se reintentan **una vez** ante falla de red o 5xx
@@ -150,6 +150,17 @@ flowchart TB
   Frontend: `pages/AdminSituacionCargar.jsx` (alta y edición, en `/admin/situacion/cargar` y `/admin/situacion/casos/:id/editar`),
   `services/coordinates.mjs` (parser de enlaces y coordenadas; no resuelve enlaces cortos) y `components/SituationLocationMap.jsx`.
   PostGIS todavía no verificado.
+- Situación actual (Iteración D, sin migración): `app/neighborhood_counts.py` (períodos de bloques de 4 SE, clases según
+  el umbral, ranking y agregación; sin HTTP salvo la dependencia de período), `app/public_neighborhood_counts.py`
+  (`GET /api/v1/public/neighborhood-counts`, 404 con el flag en `off`, que es el valor por defecto) y
+  `GET /api/v1/admin/situation/public-preview` en `app/situation.py` (vista previa del admin: `published` siempre `false`,
+  `flag`, `pending`, `unassigned_cases` y `fictitious`). Configuración: `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS` y
+  `SIGARD_PUBLIC_MIN_COUNT` (`config.py`). Las respuestas no traen conteos exactos ni coordenadas.
+  Frontend: `services/publicNeighborhoods.mjs` (funciones puras y lectura pública con `readRetry`),
+  `components/NeighborhoodMap.jsx` (delimitación, calor por clase con trama y puntos, leyenda, ranking, tabla y aviso),
+  `components/PublicNeighborhoods.jsx` (capa «Barrios» en `/mapa`, que sin API muestra sólo la delimitación),
+  `pages/AdminSituacionPublico.jsx` (`/admin/situacion/publico`, «Así lo verá el público»). `services/situation.mjs`
+  suma `neighborhoodPreview`. La delimitación se lee del recurso estático, no de la API.
 
 ### 4.3 Servicios locales de investigación
 

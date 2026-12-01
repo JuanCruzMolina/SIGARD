@@ -73,6 +73,7 @@ GET   /api/v1/public/metadata
 GET   /api/v1/public/activity          (404 salvo autorización privada; ver docs/actividad-registrada-publica.md)
 GET   /api/v1/public/prevention
 GET   /api/v1/public/neighborhoods
+GET   /api/v1/public/neighborhood-counts (404 salvo SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS=fixture; sólo ficticio)
 POST  /api/v1/citizen-reports
 GET   /api/v1/citizen-reports/status/{tracking_code}
 POST  /api/v1/geocoding/address
@@ -107,6 +108,7 @@ GET   /api/v1/admin/situation/imports/{batch_id}
 PATCH /api/v1/admin/situation/imports/{batch_id}/mapping
 POST  /api/v1/admin/situation/imports/{batch_id}/confirm
 GET   /api/v1/admin/situation/imports/{batch_id}/errors.csv
+GET   /api/v1/admin/situation/public-preview
 ```
 
 Los endpoints epidemiológicos públicos leen exclusivamente el lote marcado
@@ -152,6 +154,33 @@ cd backend
 
 La importación valida todo el archivo antes de escribir y es idempotente por `code`. Procedencia y
 límites de la digitalización: [docs/barrios-dgeyc-2025.md](../docs/barrios-dgeyc-2025.md).
+
+### Conteos por barrio (Situación actual, Iteración D)
+
+Código: `app/neighborhood_counts.py` (lógica, períodos y clases), `app/public_neighborhood_counts.py` (ruta pública) y
+`GET /api/v1/admin/situation/public-preview` en `app/situation.py`. Decisiones y pendientes: SPEC §9.
+
+- **Flag.** `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS`, apagado por defecto. Sólo el literal `fixture` cambia algo: con él,
+  la ruta pública sirve conteos **ficticios** deterministas sobre los barrios de `neighborhoods` y **nunca** lee casos.
+  Cualquier otro valor, incluido `real`, deja la ruta en 404 (`La vista de conteos por barrio no está habilitada`).
+  Un modo real no está implementado.
+- **Umbral.** `SIGARD_PUBLIC_MIN_COUNT`, entero de 3 a 50 (5 por defecto; con 2, «Menos de 2» equivale a exactamente 1 caso). Fuera de ese rango la aplicación no arranca.
+- **Períodos.** `period=block` (por defecto) con `epi_year` y `block` (1–13), o `period=week` con `epi_year` y `epi_week`.
+  Los bloques son de 4 SE fijas sin solapamiento; el bloque 13 incluye la SE 53 si el año la tiene. Fechas del calendario
+  `ar-snvs-2020-2026-v1`. Sin parámetros se usa el último bloque cerrado según hoy (Argentina): cerrado significa que su
+  sábado final es anterior a hoy. Un período que todavía no cerró, un año fuera del calendario o un parámetro desconocido
+  responden 422.
+- **Respuesta pública.** `period`, `updated_at`, `threshold`, `classes` (`[{code, label, min, max}]`, leyenda en orden
+  ascendente), `fictitious`, `notice` e `items` (`[{code, name, class, rank}]`, ordenados por clase descendente y luego
+  por nombre). Sin conteos exactos, coordenadas ni ids internos. `Cache-Control: public, max-age=300`.
+- **Clases.** `sin_casos` (0), `menos_del_umbral` (1 a U−1; el rótulo es «Menos de U») y bandas desde U: con U=5,
+  `5-10`, `11-20`, `21+`; con U=8, `8-10`, `11-20`, `21+`; con U=12, `12-20`, `21+`; con U=25, `25+`. El código es estable
+  aunque cambie U; el rótulo y los límites viajan en `classes`.
+- **Vista previa admin.** Misma agregación con casos `activo` reales, mismo umbral y clases. Devuelve `published: false`,
+  `flag` (`off` o `fixture`), `pending` (autorización, umbral definitivo, población mínima, licencia DGEyC y PostGIS sin
+  verificar), `unassigned_cases` (casos del período sin barrio, sólo admin) e `items` con `rank`. Sin conteos exactos.
+
+Código de clase `menos_del_umbral` y no `menos_de_5`: el código no depende del umbral y el rótulo sí.
 
 ### Situación actual, Iteración A (admin)
 

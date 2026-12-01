@@ -100,6 +100,8 @@ python -m venv ml/venv
   | `ADMIN_BOOTSTRAP_EMAIL` / `ADMIN_BOOTSTRAP_PASSWORD` | Crean la **primera** cuenta si la tabla está vacía. Retirarlas después |
   | `REPORT_RETENTION_DAYS` | Retención de reportes (180 por defecto) |
   | `SIGARD_PUBLIC_ACTIVITY` | Sólo el valor `fixture` cambia algo: sirve el paquete **ficticio** |
+  | `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS` | Mapa público por barrio. `off` por defecto (404 y sin calor). Sólo `fixture` sirve conteos **ficticios**; cualquier otro valor queda apagado |
+  | `SIGARD_PUBLIC_MIN_COUNT` | Umbral de publicación por barrio: 5 por defecto, entero de 3 a 50 (con 2, «Menos de 2» equivale a exactamente 1 caso). Por debajo, la clase es «Menos de N». Valor provisorio, sin definir por el responsable |
 
 - Para generar una clave aleatoria sin escribirla en ningún archivo:
 
@@ -171,6 +173,14 @@ Remove-Item Env:SIGARD_PUBLIC_ACTIVITY   # al terminar
 
 Sin esa variable la vista queda oculta. Es la única opción que `dev` toma del entorno para la API
 administrativa: no lee `.env`, `DATABASE_URL` ni secretos.
+
+### 5.2 Mapa por barrio ficticio (opcional)
+
+La capa «Barrios» de `/mapa` sin API muestra sólo la delimitación y el texto «La capa de casos por barrio no está publicada».
+**`npm.cmd --prefix frontend run dev` no activa el flag de conteos:** la API local que lanza `dev`
+(`backend/app/alerts_local.py`) sólo toma `SIGARD_PUBLIC_ACTIVITY` del entorno. Por eso, con `dev`, la capa queda en `off`.
+Los conteos ficticios se comprueban con la fixture del navegador (`npm.cmd --prefix frontend run test:situation:public:browser`,
+que arranca su propia API con `--public-counts fixture`). Ningún valor de estas variables habilita datos reales.
 
 ## 6. Cuenta de administrador
 
