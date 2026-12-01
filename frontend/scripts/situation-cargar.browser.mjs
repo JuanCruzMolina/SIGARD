@@ -29,7 +29,6 @@ const outputBase = resolve(root, 'data/interim/situacion_actual/capturas')
 const origin = 'http://127.0.0.1:5175'
 const ADMIN_EMAIL = 'situacion-admin@example.test'
 const ADMIN_PASSWORD = 'fictitious-situation-password'
-const SOON = 'Disponible en la próxima iteración'
 // Datos ficticios: el punto cae en «Barrio Norte Este ficticio» y el otro, en «Barrio Sur Oeste ficticio» (fixture).
 const NORTE_ESTE = { lat: -29.42, lng: -66.85 }
 const SUR_OESTE = { lat: -29.44, lng: -66.9 }
@@ -153,7 +152,7 @@ try {
   assert.equal(await page.$eval('.admin-header > div > p', e => e.textContent), 'Un caso por vez. Para varios casos usá la carga de Excel SISA.')
   const recentFictitious = (await call('/cases?include_outside_window=true')).body.items.some(item => item.is_fictitious)
   assert.equal(Boolean(await page.$('.ui-breadcrumb-line .ui-badge')), recentFictitious, 'insignia «Datos ficticios» sólo si hay casos ficticios recientes')
-  assert.equal(await page.$eval('.carga-header button', b => b.disabled), true, 'Subir Excel SISA deshabilitado hasta C')
+  assert.equal(await page.$eval('.carga-header .ui-screen-aside a', a => a.getAttribute('href')), '/admin/situacion/excel', 'Subir Excel SISA lleva a la importación (C)')
   assert.deepEqual(await page.$$eval('.carga-section h2', nodes => nodes.map(n => n.textContent)), ['Ubicación del caso', 'Domicilio y barrio', 'Fechas'])
   // Ningún campo pide identidad: sólo se leen las etiquetas visibles del formulario.
   const labels = await page.$$eval('.carga-form label', nodes => nodes.map(n => n.textContent.trim()))

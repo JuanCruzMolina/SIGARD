@@ -30,7 +30,6 @@ const outputBase = resolve(root, 'data/interim/situacion_actual/capturas')
 const origin = 'http://127.0.0.1:5175'
 const ADMIN_EMAIL = 'situacion-admin@example.test'
 const ADMIN_PASSWORD = 'fictitious-situation-password'
-const SOON = 'Disponible en la próxima iteración'
 assert.ok(await portAvailable(5175), 'Port 5175 must be free; no existing service will be stopped')
 
 const env = { ...process.env, SIGARD_BROWSER_FRONTEND_URL: origin, VITE_SIGARD_BASEMAP: 'off' }
@@ -207,10 +206,9 @@ try {
     checkpoint(`encabezado ${width} px: título ${Math.round(head.titleWidth)} px en ${head.h1Lines} línea(s), alto ${Math.round(head.headerHeight)} px, acciones ${head.asideTop < head.subtitleBottom ? 'a la derecha' : 'debajo'}`)
   }
   await page.setViewport({ width: 1440, height: 1000 }); await delay(300)
-  const disabledActions = await page.$$eval('.situation-soon button', b => b.map(x => [x.textContent, x.disabled, x.title]))
-  // «Cargar caso» es un enlace habilitado desde B (situation-cargar.browser.mjs); «Subir Excel SISA» sigue hasta C.
-  assert.deepEqual(disabledActions, [['Subir Excel SISA', true, SOON]], 'Excel SISA deshabilitado en A y B')
-  assert.equal(await page.$eval('.situation-soon a[href="/admin/situacion/cargar"]', a => a.textContent), 'Cargar caso')
+  const headerActions = await page.$$eval('.situation-actions a', a => a.map(x => [x.textContent, x.getAttribute('href')]))
+  // «Cargar caso» (B) y «Subir Excel SISA» (C) son enlaces habilitados en el encabezado.
+  assert.deepEqual(headerActions, [['Subir Excel SISA', '/admin/situacion/excel'], ['Cargar caso', '/admin/situacion/cargar']], 'acciones del encabezado')
   const defaultSummary = await expectedSummary('')
   // «Hoy» de la API (zona de Córdoba) es el tope de «Desde» y «Hasta».
   assert.deepEqual(await page.$$eval('.situation-dates input[type="date"]', nodes => nodes.map(n => n.max)), [defaultSummary.reference_date, defaultSummary.reference_date], 'Desde y Hasta no admiten fechas futuras')

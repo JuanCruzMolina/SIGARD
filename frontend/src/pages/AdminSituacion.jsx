@@ -18,7 +18,6 @@ import './AdminSituacion.css'
 const api = createSituationApi(apiRequest)
 const EXPIRED = 'La sesión venció. Ingresá nuevamente.'
 const REVOKED = 'La sesión venció, fue revocada o ya no tiene permisos. Ingresá nuevamente.'
-const SOON = 'Disponible en la próxima iteración'
 const DEFAULT_FILTERS = { epiKey: '', confirmedFrom: '', confirmedTo: '', windowDays: WINDOW_DAYS.default, neighborhoodId: '' }
 const DEFAULT_LAYERS = { cases: true, neighborhoods: true, outside: false }
 const WINDOW_OPTIONS = [8, 9, 10, 11, 12]
@@ -150,13 +149,10 @@ function SituationScreen({ token, onSessionError }) {
     <ScreenHeader className="situation-header" breadcrumb={[{ label: 'Operación' }, { label: 'Situación actual' }]} title="Mapa de situación actual"
       subtitle="Casos confirmados cargados por el equipo, visibles durante su ventana de transmisión. Uso interno: la ubicación de casos nunca se publica."
       crumbAside={fictitious && <Badge tone="warn" className="situation-fictitious">Datos ficticios</Badge>}
-      aside={<>
-        <span className="situation-soon">
-          <UiButton disabled title={SOON}>Subir Excel SISA</UiButton>
-          <UiButton variant="primary" to="/admin/situacion/cargar">Cargar caso</UiButton>
-          <small>Excel SISA: próxima iteración.</small>
-        </span>
-      </>}/>
+      aside={<span className="situation-actions">
+        <UiButton to="/admin/situacion/excel">Subir Excel SISA</UiButton>
+        <UiButton variant="primary" to="/admin/situacion/cargar">Cargar caso</UiButton>
+      </span>}/>
 
     {savedNotice && <Notice tone="info" icon={null} role="status" className="situation-error">
       <p>{savedNotice}</p><UiButton onClick={() => setSavedNotice('')}>Cerrar aviso</UiButton>
@@ -321,7 +317,7 @@ function CaseListCard({ items, outside, loading, windowDays, onSelect }) {
       <p>Cargá un caso o subí un Excel SISA. Si esperabas ver casos, revisá la semana y la ventana elegidas.</p>
       <div className="situation-empty-actions">
         <UiButton variant="primary" to="/admin/situacion/cargar">Cargar caso</UiButton>
-        <UiButton disabled title={SOON}>Subir Excel SISA</UiButton>
+        <UiButton to="/admin/situacion/excel">Subir Excel SISA</UiButton>
       </div>
     </div> : <ul className="situation-case-list" aria-label="Casos en la ventana">
       {items.map(item => <CaseRow key={item.id} item={item} inWindow onSelect={onSelect}/>)}

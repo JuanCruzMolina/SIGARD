@@ -20,7 +20,6 @@ import './AdminSituacionCargar.css'
 const api = createSituationApi(apiRequest)
 const EXPIRED = 'La sesión venció. Ingresá nuevamente.'
 const REVOKED = 'La sesión venció, fue revocada o ya no tiene permisos. Ingresá nuevamente.'
-const SOON = 'Disponible en la próxima iteración'
 const SUGGEST_WAIT_MS = 400
 const FORM_FIELDS = ['latitude', 'longitude', 'address', 'neighborhood_id', 'confirmed_on', 'epi_week']
 // Sufijo del id de cada campo del formulario (el id completo lleva el prefijo único de la pantalla).
@@ -103,7 +102,7 @@ function CaseScreen({ token, editing, onSessionError }) {
       { label: editing ? `Editar caso #${caseId}` : 'Cargar caso' },
     ]} title={title} subtitle={subtitle}
       crumbAside={fictitious && <Badge tone="warn" className="situation-fictitious">Datos ficticios</Badge>}
-      aside={!editing && <UiButton disabled title={SOON}>Subir Excel SISA</UiButton>}/>
+      aside={!editing && <UiButton to="/admin/situacion/excel">Subir Excel SISA</UiButton>}/>
 
     {!validCase && <Notice tone="danger" icon={null} role="alert" className="situation-error"><p>El caso indicado no es válido.</p></Notice>}
     {failed && <Notice tone="danger" icon={null} role="alert" className="situation-error">

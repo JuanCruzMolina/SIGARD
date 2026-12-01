@@ -2,9 +2,8 @@
 .admin-situacion { display: flex; flex-direction: column; gap: 18px; }
 /* Acciones de carga alineadas a la derecha del encabezado en escritorio; debajo en móvil (ver @media 560px). */
 .admin-situacion .ui-screen-aside { align-items: flex-end; flex-direction: column; }
-.situation-soon { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
-.situation-soon small, .situation-muted { color: var(--muted); font-size: .9rem; line-height: 1.45; }
-.situation-soon small { flex-basis: 100%; text-align: right; }
+.situation-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.situation-muted { color: var(--muted); font-size: .9rem; line-height: 1.45; }
 /* Encabezado (A1/A2): en escritorio las acciones quedan a la derecha del título, como en el diseño. El título
    conserva al menos 360 px y el bloque de acciones tiene ancho máximo (su nota se parte en líneas); si no entran
    en una fila, las acciones pasan debajo del título en lugar de comprimirlo. */
@@ -176,8 +175,7 @@
   .situation-kpis { grid-template-columns: minmax(0, 1fr); }
   .situation-date-pair { grid-template-columns: minmax(0, 1fr); }
   .admin-situacion .ui-screen-aside { align-items: stretch; }
-  .situation-soon { width: 100%; justify-content: flex-start; }
-  .situation-soon small { text-align: left; }
-  .situation-soon > .ui-button { flex: 1 1 auto; }
+  .situation-actions { width: 100%; justify-content: flex-start; }
+  .situation-actions > .ui-button { flex: 1 1 auto; }
   .situation-kpi-value { font-size: 1.75rem; }
 }

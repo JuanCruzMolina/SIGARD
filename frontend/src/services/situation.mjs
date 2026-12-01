@@ -78,7 +78,9 @@ export function caseUpdatePayload(changes) {
 }
 
 // Cliente de rutas. `request(path, options)` debe devolver la respuesta JSON o lanzar con `status`.
-export function createSituationApi(request) {
+// `upload(path, options)` (multipart, JSON) y `download(path, options)` (Blob) sólo hacen falta en la importación
+// SISA (Iteración C); se inyectan igual que `request`.
+export function createSituationApi(request, { upload, download } = {}) {
   const call = async (token, path, options = {}) => request(`${SITUATION_BASE}${path}`, {
     ...options, headers: { Authorization: `Bearer ${token}`, ...options.headers },
   })
@@ -118,7 +120,45 @@ export function createSituationApi(request) {
     saveWeather: async (token, values, options) => call(token, '/weather', {
       ...options, method: 'POST', body: JSON.stringify(weatherPayload(values)),
     }),
+    // Importación Excel SISA (Iteración C). El archivo viaja en multipart; nunca se guarda ni se lee en el cliente.
+    // `sheet` (opcional) elige la hoja del libro; sin él, la API usa la primera con columnas de coordenadas.
+    previewImport: async (token, file, options = {}) => {
+      if (!upload) throw new Error('Falta el transporte de carga de archivos')
+      const { sheet, ...rest } = options
+      const body = new FormData()
+      body.append('file', file, file.name)
+      if (sheet) body.append('sheet', sheet)
+      return upload(`${SITUATION_BASE}/imports/preview`, { ...rest, method: 'POST', body, headers: authHeaders(token, rest) })
+    },
+    // Remapeo: `column` es la columna que provee `target`, o null para quitarla.
+    updateImportMapping: async (token, batchId, { target, column }, options) => {
+      if (!IMPORT_TARGETS.includes(target)) throw new Error('Campo del caso desconocido')
+      if (column !== null && !Number.isInteger(column)) throw new Error('Columna inválida')
+      return call(token, `/imports/${importId(batchId)}/mapping`, {
+        ...options, method: 'PATCH', body: JSON.stringify({ target, column }),
+      })
+    },
+    confirmImport: async (token, batchId, options) => call(token, `/imports/${importId(batchId)}/confirm`, { ...options, method: 'POST' }),
+    getImport: async (token, batchId, options) => call(token, `/imports/${importId(batchId)}`, options),
+    listImports: async (token, options) => call(token, '/imports', options),
+    downloadTemplate: async (token, options) => {
+      if (!download) throw new Error('Falta el transporte de descargas')
+      return download(`${SITUATION_BASE}/imports/template.xlsx`, { ...options, headers: authHeaders(token, options) })
+    },
+    downloadErrorsCsv: async (token, batchId, options) => {
+      if (!download) throw new Error('Falta el transporte de descargas')
+      return download(`${SITUATION_BASE}/imports/${importId(batchId)}/errors.csv`, { ...options, headers: authHeaders(token, options) })
+    },
   }
+}
+
+function authHeaders(token, options = {}) {
+  return { Authorization: `Bearer ${token}`, ...options.headers }
+}
+
+function importId(id) {
+  if (!Number.isInteger(id) || id < 1) throw new Error('Identificador de lote inválido')
+  return id
 }
 
 // ---------------------------------------------------------------- fechas y semanas
@@ -400,4 +440,212 @@ export function serverFieldErrors(detail) {
     else general.push(item?.msg || 'No se pudo guardar el caso.')
   }
   return { fields, general: general.join(' · ') }
+}
+
+// ---------------------------------------------------------------- importación Excel SISA (Iteración C)
+
+export const IMPORT_MAX_BYTES = 10 * 1024 * 1024
+export const TEMPLATE_FILE_NAME = 'sigard-plantilla-sisa.xlsx'
+// Mismos textos que la API (sisa_workbook.py): el cliente avisa antes de subir lo que el servidor rechazaría.
+export const IMPORT_MESSAGES = {
+  format: 'Formato no admitido: subí un archivo .xlsx.',
+  empty: 'El archivo está vacío.',
+  size: 'El archivo supera 10 MB; dividilo en archivos más chicos.',
+}
+// Campos del caso que el archivo puede proveer (targets de la API). Latitud y longitud pueden venir en columnas
+// separadas o en una columna combinada («lat, lng»); el domicilio, en calle y número o en una dirección normalizada.
+export const IMPORT_FIELD_LABELS = {
+  latitude: 'Latitud',
+  longitude: 'Longitud',
+  coordinates: 'Coordenadas (lat, lng)',
+  street: 'Calle',
+  street_number: 'Número de calle',
+  address: 'Domicilio',
+  symptoms_on: 'Fecha de inicio de síntomas (FIS)',
+  epi_week_fis: 'Semana epidemiológica (FIS)',
+  classification: 'Clasificación',
+}
+const IMPORT_TARGETS = Object.keys(IMPORT_FIELD_LABELS)
+// Regla de la importación: la ventana y la SE se cuentan desde el inicio de síntomas (FIS), siempre.
+export const FIS_NOTE = 'En la importación, la ventana y la SE se cuentan desde la fecha de inicio de síntomas (FIS).'
+export const IDENTITY_LABELS = {
+  apellido: 'Apellido',
+  nombre: 'Nombre',
+  dni: 'DNI / documento',
+  telefono: 'Teléfono',
+  'fecha de nacimiento': 'Fecha de nacimiento',
+  correo: 'Correo',
+  'id evento caso': 'Id Evento caso',
+  'grupo etario diagnostico': 'Grupo etario diagnóstico',
+}
+export const ROW_STATUS_LABELS = { valida: 'Válida', error: 'Con error', duplicada: 'Duplicada' }
+export const BATCH_STATUS_LABELS = { validado: 'Sin importar', importando: 'En curso', importado: 'Importado', fallido: 'Fallido' }
+export const IMPORT_TABS = [
+  { key: 'todas', label: 'Todas' },
+  { key: 'valida', label: 'Válidas' },
+  { key: 'error', label: 'Con error' },
+  { key: 'duplicada', label: 'Duplicadas' },
+]
+const FILE_HINTS = [
+  [/MB/, 'Dividí el archivo en partes de hasta 10 MB.'],
+  [/vacío|sin filas/, 'Elegí un archivo con datos.'],
+  [/no es un \.xlsx|dañado/, 'Abrilo en Excel y guardalo de nuevo como .xlsx.'],
+  [/Formato|Tipo de archivo/, 'Exportá el reporte de SISA como .xlsx o usá la plantilla.'],
+  [/No existe la hoja/, 'Elegí otra hoja del archivo: si hay más de una, aparece el selector «Hoja».'],
+  [/encabezado|columna|filas de datos/, 'Revisá que la hoja tenga los encabezados y las columnas de SISA (coordenadas, domicilio y fecha de inicio de síntomas), o usá la plantilla.'],
+]
+
+// Error del archivo antes de subirlo: sólo extensión, vacío y tamaño. Vacío = válido.
+export function validateImportFile(file) {
+  if (!String(file?.name ?? '').toLowerCase().endsWith('.xlsx')) return IMPORT_MESSAGES.format
+  if (!file.size) return IMPORT_MESSAGES.empty
+  if (file.size > IMPORT_MAX_BYTES) return IMPORT_MESSAGES.size
+  return ''
+}
+
+// Título, mensaje del servidor (o del cliente) y cómo resolverlo. Nunca incluye valores del archivo.
+export function importProblem(error) {
+  const message = error?.message || 'No se pudo completar la operación.'
+  if (error?.status === 409) {
+    return { title: 'No se puede continuar con este lote', message, hint: 'Esperá a que termine la carga en curso y volvé a intentarlo.' }
+  }
+  if (error?.status === 500) {
+    return { title: 'La importación no se completó', message, hint: 'No se guardó ningún caso. Subí el archivo nuevamente.' }
+  }
+  const hint = FILE_HINTS.find(([pattern]) => pattern.test(message))?.[1] ?? 'Revisá el archivo y subilo nuevamente.'
+  return { title: 'No se puede leer el archivo', message, hint }
+}
+
+export function importCounts(counts = {}) {
+  const read = counts.rows_read ?? 0
+  const valid = counts.rows_valid ?? 0
+  const error = counts.rows_error ?? 0
+  const duplicate = counts.rows_duplicate ?? 0
+  return { read, valid, error, duplicate, rejected: error + duplicate }
+}
+
+// Cantidad que muestra cada pestaña de filas (la de «Todas» es el total leído).
+export function tabCount(key, counts) {
+  return { todas: counts.read, valida: counts.valid, error: counts.error, duplicada: counts.duplicate }[key] ?? 0
+}
+
+export function filterRows(rows = [], tab = 'todas') {
+  return tab === 'todas' ? rows : rows.filter(row => row.status === tab)
+}
+
+// La API devuelve sólo las primeras 200 filas: el aviso lo dice cuando hay más.
+export function rowsCaption(shown, total) {
+  return total > shown ? `Mostrando las primeras ${shown} de ${total} filas.` : `Mostrando ${shown} de ${total} filas.`
+}
+
+export function importButtonLabel(valid) {
+  return valid === 1 ? 'Importar 1 caso' : `Importar ${valid} casos`
+}
+
+export function batchBadgeLabel(batch) {
+  if (batch.status === 'importado') return `${batch.rows_valid} importadas`
+  return BATCH_STATUS_LABELS[batch.status] || 'Sin estado'
+}
+
+// Tono del estado de un lote en la lista (el texto va siempre con el color).
+export function batchTone(status) {
+  return { importado: 'ok', fallido: 'alert', importando: 'warn' }[status] || 'neutral'
+}
+
+export function fileMetaText(batch, sheet) {
+  const sheetText = sheet ? `se lee la hoja «${sheet}»` : 'se lee la primera hoja'
+  return `${batch.rows_read} filas · ${sheetText} · subido ${formatArgentinaDateTime(batch.created_at)}`
+}
+
+export function ignoredText(count) {
+  if (!count) return 'Ninguna columna de identidad en el archivo'
+  return `${count} ${count === 1 ? 'columna descartada' : 'columnas descartadas'} sin leer`
+}
+
+export function ignoredLabels(names = []) {
+  return names.map(name => IDENTITY_LABELS[name] || name)
+}
+
+export function errorsFileName(code) {
+  return `sigard-importacion-${code}-errores.csv`
+}
+
+// Coordenadas con signo menos tipográfico, como en el resto de la pantalla.
+export function coordsText(latitude, longitude) {
+  if (latitude === null || latitude === undefined || longitude === null || longitude === undefined) return '—'
+  const text = value => value.toFixed(4).replace('-', '−')
+  return `${text(latitude)}, ${text(longitude)}`
+}
+
+export function epiWeekNumber(iso) {
+  return ISO_DATE.test(iso || '') ? epiWeekOf(iso).week : '—'
+}
+
+// SE de la fecha confirmada más reciente entre las filas válidas (la que usa «Ver en el mapa»).
+export function reviewEpiKey(rows = []) {
+  const dates = rows.filter(row => row.status === 'valida' && referenceDateOf(row)).map(referenceDateOf).sort()
+  return dates.length ? epiWeekKey(dates.at(-1)) : ''
+}
+
+// Fecha de referencia de una fila: el FIS (la API no envía fecha de confirmación en las filas).
+export function referenceDateOf(row) {
+  return row?.symptoms_on || ''
+}
+
+// Hojas del libro para el selector «Hoja»: el nombre y una aclaración cuando no traen coordenadas.
+export function sheetOptions(sheets = []) {
+  return sheets.map(sheet => ({
+    value: sheet.name,
+    label: sheet.has_coordinates === false ? `${sheet.name} (sin coordenadas)` : sheet.name,
+  }))
+}
+
+// Columnas que el archivo trae y la importación no usa (la API puede enviar nombres o objetos con `source`).
+export function unusedLabels(columns = []) {
+  return columns
+    .map(column => (typeof column === 'string' ? column : column?.source ?? column?.name ?? ''))
+    .filter(Boolean)
+}
+
+export function importMapPath(epiKey) {
+  return epiKey ? `/admin/situacion?${new URLSearchParams({ se: epiKey })}` : '/admin/situacion'
+}
+
+// Opciones válidas de la columna para su campo (la API sólo cambia la columna que provee un campo).
+// Devuelve null si la columna no provee ningún campo del caso (identidad, ignorada o no reconocida).
+export function mappingChoice(entry) {
+  if (!IMPORT_TARGETS.includes(entry?.target)) return null
+  return {
+    value: entry.status === 'usada' ? 'si' : 'no',
+    options: [
+      { value: 'si', label: IMPORT_FIELD_LABELS[entry.target] },
+      { value: 'no', label: 'No usar esta columna' },
+    ],
+  }
+}
+
+export function mappingPatch(entry, value) {
+  if (!IMPORT_TARGETS.includes(entry?.target)) throw new Error('Esa columna no provee ningún campo del caso')
+  if (value !== 'si' && value !== 'no') throw new Error('Opción de mapeo inválida')
+  return { target: entry.target, column: value === 'si' ? entry.column : null }
+}
+
+export function mappingStatus(entry) {
+  const states = {
+    usada: { label: 'Reconocida', tone: 'ok' },
+    disponible: { label: 'Disponible', tone: 'neutral' },
+    identidad: { label: 'Identidad · no se lee', tone: 'neutral' },
+    ignorada: { label: 'Ignorada', tone: 'neutral' },
+  }
+  return states[entry?.status] || { label: 'Sin uso', tone: 'neutral' }
+}
+
+// Descarga con autenticación: el Blob se guarda con un enlace temporal que se revoca enseguida. Sin tokens en la URL.
+export function saveBlob(blob, fileName, env = globalThis) {
+  const url = env.URL.createObjectURL(blob)
+  const anchor = env.document.createElement('a')
+  anchor.href = url
+  anchor.download = fileName
+  anchor.click()
+  env.URL.revokeObjectURL(url)
 }
