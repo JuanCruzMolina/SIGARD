@@ -26,6 +26,7 @@ un **prototipo académico**: no es un sistema operativo de vigilancia.
 | 11 | Variabilidad de las mediciones de rendimiento | Rendimiento | Medio | Bajo |
 | 12 | Clima de un único punto para toda la ciudad | Modelo / datos | Medio | Alto |
 | 13 | Limitaciones conocidas del modelo predictivo | Modelo | Alto | Alto |
+| 14 | Barrios digitalizados: límites aproximados, 49 nombres dudosos y PostGIS sin verificar | Modelo / datos | Medio | Medio |
 
 ## Administración y auditoría
 
@@ -180,8 +181,23 @@ puertos libres, no en paralelo con las suites de navegador.
   cobertura, llegada de los datos) con el Ministerio; mejorar la representación de las
   transiciones de cero a positivo y la señal espacial, sin búsqueda masiva de hiperparámetros.
 
+### 14. Barrios digitalizados: límites aproximados
+- **Qué pasa:** la capa de barrios (`frontend/public/data/barrios_la_rioja_2025.geojson`) se digitalizó
+  del plano DGEyC 2025 con un método semiautomático. Sus 296 polígonos son aproximados y no oficiales:
+  la segmentación por color puede fusionar barrios vecinos o partir uno cruzado por una avenida, y
+  la división entre barrios fusionados es Voronoi entre rótulos, no la frontera real. Los 49 polígonos
+  `dudoso` no tienen revisión fina. Dos nombres de la leyenda (JULIO CESAR CORZO y LA QUEBRADA) no se
+  hallaron en el mapa. La precisión se informa con un RMSE de 18,99 m, medido sobre los mismos 8 puntos del ajuste (sin puntos independientes).
+- **Impacto:** un caso cerca del borde de dos barrios puede asignarse al equivocado, y un barrio
+  `dudoso` puede ser una división aproximada o un fragmento asignado. La tabla `neighborhoods` y la
+  búsqueda por punto (`ST_Contains`) no se verificaron en PostGIS.
+- **Posible solución:** revisar a mano los `dudoso` contra el plano y la cartografía vigente, resolver
+  los dos nombres faltantes y ejecutar la migración `20261201_01` y la búsqueda por punto en PostGIS
+  real. Detalle en [barrios DGEyC 2025](../barrios-dgeyc-2025.md).
+
 ## Pendientes institucionales relacionados
 
 - Sesiones de aceptación con dos referentes del Ministerio (kit en `docs/aceptacion/`).
 - Autorización institucional para publicar «Actividad registrada» con datos reales.
 - Tarea programada de retención en un despliegue institucional.
+- Licencia y condiciones de uso del plano DGEyC 2025, a confirmar con la DGEyC.

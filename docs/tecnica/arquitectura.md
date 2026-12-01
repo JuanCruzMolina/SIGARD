@@ -52,7 +52,7 @@ flowchart LR
 | Elemento | Despliegue previsto | Estado en el prototipo |
 |---|---|---|
 | Sitio web | Vercel (sólo el frontend estático) | Local con Vite (`dev`, `dev:demo`; `dev:alerts` es alias de `dev`) y build de producción probado con `vite preview` |
-| API pública | Servidor institucional con PostgreSQL/PostGIS | Probada en SQLite y con la cadena de migraciones en PostGIS real (11/11) |
+| API pública | Servidor institucional con PostgreSQL/PostGIS | Probada en SQLite y con la cadena de migraciones en PostGIS real (11/11) hasta `20261114_06`; `20261201_01` (barrios) pendiente en PostGIS |
 | API predictiva de investigación | **Sólo loopback local**, dentro de la API administrativa local (127.0.0.1:8767, sesión de administrador; F2) | No se despliega: `app.main` no contiene sus rutas. El bundle público no la contiene |
 | API de alertas internas | Local (127.0.0.1:8767) con SQLite privado | Prototipo. En un despliegue sería parte de la API administrativa |
 | Consulta de la auditoría (F6.6) | **Sólo la API administrativa local** (127.0.0.1:8767) | En un despliegue la auditoría **se registra** (tablas de `app.main`) pero **no tiene pantalla**: `app.main` y la demo no exponen `GET /api/v1/admin/audit` |
@@ -124,16 +124,20 @@ flowchart TB
 - Las lecturas iniciales se reintentan **una vez** ante falla de red o 5xx
   (`services/readRetry.mjs`). Las escrituras nunca se reintentan.
 - `frontend/public` sólo contiene recursos públicos aprobados por hash
-  (`security/public-assets.json`).
+  (`security/public-assets.json`). Incluye la capa estática `data/barrios_la_rioja_2025.geojson`
+  (delimitación aproximada de barrios, Situación actual, Iteración 0).
 
 ### 4.2 API pública (`backend/app/main.py`)
 
 - FastAPI + SQLAlchemy + Alembic. Prefijo `/api/v1`.
-- Público: reportes anónimos y su estado, geocodificación, prevención publicada y actividad
-  registrada (404 salvo autorización).
-- Administrativo: 27 rutas, todas con `get_current_admin` (JWT HS256 con `token_version`).
+- Público: reportes anónimos y su estado, geocodificación, prevención publicada, actividad
+  registrada (404 salvo autorización) y delimitación de barrios (`/api/v1/public/neighborhoods`, 404 si no hay carga).
+- Administrativo: 27 rutas previas y la de barrios de situación actual (`/api/v1/admin/situation/neighborhoods`), todas con `get_current_admin` (JWT HS256 con `token_version`).
 - Auditoría transaccional de reportes, cuentas, contenido y alertas. Retención de reportes
   fuera del proceso web (`app/retention.py`).
+- Situación actual (Iteración 0): tabla `neighborhoods` (migración `20261201_01`), importador
+  `app/neighborhood_import.py` y punto-en-polígono en `app/geo_utils.py` (`ST_Contains` en
+  PostgreSQL/PostGIS; Python puro en SQLite). PostGIS todavía no verificado.
 
 ### 4.3 Servicios locales de investigación
 

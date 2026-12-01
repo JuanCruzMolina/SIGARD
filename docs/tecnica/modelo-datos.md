@@ -8,13 +8,13 @@ SIGARD usa **dos bases separadas**:
 
 | Base | Uso | Migraciones | Origen de este modelo |
 |---|---|---|---|
-| API pública (PostgreSQL/PostGIS; SQLite en demos y pruebas) | Reportes ciudadanos, cuentas, contenido preventivo, alertas internas, publicación | `backend/migrations` (Alembic, 20260819_01…20261114_06) | SQL de `alembic upgrade head --sql` (sin conexión) |
+| API pública (PostgreSQL/PostGIS; SQLite en demos y pruebas) | Reportes ciudadanos, cuentas, contenido preventivo, alertas internas, publicación | `backend/migrations` (Alembic, 20260819_01…20261201_01) | SQL de `alembic upgrade head --sql` (sin conexión) |
 | Investigación (PostgreSQL 16/PostGIS 3, clúster local 55439) | Ingesta SISA, territorio, analítica, consolidación y registro del motor | `backend/epidemiology_migrations` (epi01…epi15) | SQL que aplican esas migraciones, en orden de revisión |
 
 Las dos bases no comparten tablas ni conexiones. Los modelos y la API de investigación leen paquetes
 offline verificados por hash, no estas tablas en línea. Las vistas no se incluyen en los diagramas.
 
-## 1. Base de la API pública (15 tablas)
+## 1. Base de la API pública (16 tablas)
 
 ```mermaid
 erDiagram
@@ -112,6 +112,18 @@ erDiagram
         integer revision
         integer created_by_user_id FK
         integer updated_by_user_id FK
+        timestamp created_at
+        timestamp updated_at
+    }
+    neighborhoods {
+        serial id PK
+        varchar code
+        varchar name
+        varchar source
+        varchar source_version
+        geometry geom
+        float area_m2
+        varchar review_status
         timestamp created_at
         timestamp updated_at
     }
@@ -234,6 +246,7 @@ erDiagram
 | `public.internal_alert_candidates` | 15 | id | `public.internal_alert_evaluations`, `public.internal_alert_rules`, `public.usuarios` |
 | `public.internal_alert_evaluations` | 7 | id | `public.usuarios` |
 | `public.internal_alert_rules` | 13 | id | `public.usuarios` |
+| `public.neighborhoods` | 10 | id | — |
 | `public.prevention_audit` | 7 | id | `public.prevention_sections`, `public.usuarios` |
 | `public.prevention_sections` | 17 | id | `public.usuarios` |
 | `public.publication_batches` | 9 | id | — |

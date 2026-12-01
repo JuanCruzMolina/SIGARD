@@ -104,7 +104,7 @@ Aplican a todas las iteraciones y se suman a `AGENTS.md`.
 - **Rutas públicas nuevas** se agregan al set `PUBLIC` de `backend/tests/test_route_authorization.py`.
 - **Dependencias nuevas autorizadas:**
   - `openpyxl` y `python-multipart` en `backend/requirements.runtime.txt` y en el lock (Iteración C);
-  - entorno propio `tools/barrios/requirements.txt` con numpy, Pillow, opencv-python-headless, shapely y pyproj (Iteración 0).
+  - entorno propio `tools/barrios/requirements.txt` con numpy, Pillow, opencv-python-headless, shapely y pyproj (Iteración 0). `pytest` también figura ahí porque la §10 corre `tools/barrios/tests` en ese venv.
   - No se admite ninguna otra.
 - **UI.** Tokens de `frontend/src/App.css` (IBM Plex, navy/teal), componentes de `AdminUI.jsx` y textos en español rioplatense como en el diseño.
   - Objetivos táctiles de 44 px, foco visible y etiquetas visibles.
@@ -112,7 +112,7 @@ Aplican a todas las iteraciones y se suman a `AGENTS.md`.
 
 ## 4. Modelo de datos (Alembic · cadena principal)
 
-Una migración por iteración: `backend/migrations/versions/2026MMDD_0N_<nombre>.py`, encadenada al head actual `20261114_06`.
+Una migración por iteración: `backend/migrations/versions/2026MMDD_0N_<nombre>.py`, encadenada al head actual, que desde la Iteración 0 es `20261201_01` (antes `20261114_06`).
 - Hay que actualizar el head en `backend/tests/postgres_migration_check.py:107,169`.
 - La geometría usa `PortableGeometry` (`backend/app/models.py:31-42`).
 - La verificación con PostGIS queda **pendiente y declarada**: no se inicia Docker.
@@ -128,11 +128,23 @@ Una migración por iteración: `backend/migrations/versions/2026MMDD_0N_<nombre>
 **Sin datos personales.** Ninguna tabla tiene columnas de identidad, y `address` se valida con `clean_anonymous_text` (`backend/app/schemas.py:11-22`).
 
 **Barrio del caso.** Se calcula al guardar con punto-en-polígono sobre `neighborhoods`:
-- SQLite: se usa Shapely sólo si está disponible; si no, ray casting en Python puro sobre el GeoJSON.
+- SQLite: ray casting en Python puro sobre el GeoJSON (el backend no tiene Shapely), con caché de polígonos y filtro por bbox (`backend/app/geo_utils.py`).
 - PostGIS: `ST_Contains`.
 - Si no hay coincidencia, queda `null` y se marca «sin barrio».
 
 ## 5. Iteración 0 · Barrios digitalizados
+
+**Estado (30/11/2026).** Implementada en SQLite; la verificación con PostGIS queda pendiente. Ver [docs/barrios-dgeyc-2025.md](../barrios-dgeyc-2025.md) para procedencia, método, límites y regeneración.
+
+Resultado de la capa publicada: 296 polígonos (247 `ok` y 49 `dudoso`), georreferenciación afín de orden 1 (UTM 19S, EPSG:32719) con 8 puntos de control de OpenStreetMap y RMSE de 18,99 m, medido sobre esos mismos puntos. La superposición sobre OSM de esta versión (UTM 19S) fue aprobada por el responsable el 30/11/2026. Los límites son aproximados y no oficiales.
+
+Desviaciones respecto del plan original:
+- **Puntos de control:** 8, no los 10 a 15 previstos. El ajuste afín exige al menos 6.
+- **Nombres:** los rótulos se leyeron visualmente y se revisaron, no con lectura automática. La lectura de rótulos queda en `data/interim/barrios/labels.csv` (fuera de Git), y los nombres dudosos se marcan en `review_status`.
+- **Recuento:** 296 polígonos, frente a unos 280 estimados al inicio. Todavía no se cotejó con la leyenda.
+- **Leyenda:** JULIO CESAR CORZO y LA QUEBRADA no se hallaron en el mapa; falta justificarlos.
+
+Los criterios de aceptación de esta sección se verifican en el informe de verificación. No se dan por cumplidos los que dependen de pendientes abiertos: revisión de los 49 `dudoso`, licencia con la DGEyC y PostGIS.
 
 **Fuente.** `C:\Users\santi\Downloads\ciudad de la rioja por barrios 2025.jpg` (23424×17716 px, DGEyC 2025, unos 280 barrios). Se copia sin cambios a `data/raw/barrios/dgeyc_barrios_2025.jpg`, con un `procedencia.json` que registra SHA-256, fecha, fuente y licencia a confirmar.
 
@@ -348,6 +360,8 @@ Reglas para las pruebas:
 - `docs/mvp-functional-status.md` y `docs/mvp-funcionalidades.md`.
 - `docs/diseno/admin-v2/inventario.md`.
 - Iteración D: `docs/actividad-registrada-publica.md` (relación con el mapa por barrio) y `docs/tecnica/limitaciones.md`.
+
+Estado de la Iteración 0: documentación actualizada en `backend/README.md`, `docs/tecnica/modelo-datos.md` (generado por `tools/generate_erd.py`), `docs/tecnica/arquitectura.md` §4, `docs/tecnica/limitaciones.md`, `docs/mvp-functional-status.md` y `docs/barrios-dgeyc-2025.md`. El manual, `docs/mvp-funcionalidades.md` e inventario quedan para las iteraciones A–D, cuando haya interfaz.
 
 ## 12. Commits por iteración
 

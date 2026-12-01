@@ -72,6 +72,7 @@ GET   /api/v1/public/experimental-spatial-history/{cutoff_date}
 GET   /api/v1/public/metadata
 GET   /api/v1/public/activity          (404 salvo autorización privada; ver docs/actividad-registrada-publica.md)
 GET   /api/v1/public/prevention
+GET   /api/v1/public/neighborhoods
 POST  /api/v1/citizen-reports
 GET   /api/v1/citizen-reports/status/{tracking_code}
 POST  /api/v1/geocoding/address
@@ -90,6 +91,7 @@ PATCH /api/v1/admin/prevention/{id}
 POST  /api/v1/admin/prevention/{id}/publish
 POST  /api/v1/admin/prevention/{id}/unpublish
 GET   /api/v1/admin/prevention/{id}/history
+GET   /api/v1/admin/situation/neighborhoods
 ```
 
 Los endpoints epidemiológicos públicos leen exclusivamente el lote marcado
@@ -117,6 +119,24 @@ CSV exporta todos los resultados filtrados, sin paginación, y audita su cantida
 sin filtros conserva la exportación completa. Requiere JWT/rol administrador.
 El alta y la búsqueda de dirección validan longitud después de normalizar espacios;
 un texto vacío normalizado no se persiste ni se consulta al geocodificador.
+
+### Barrios (Situación actual, Iteración 0)
+
+`GET /api/v1/public/neighborhoods` devuelve la delimitación aproximada de los barrios como
+FeatureCollection con `metadata` (fuente, aviso y versión). Sólo incluye `code`, `name`,
+`review_status` y la geometría; responde 404 si no hay barrios cargados.
+`GET /api/v1/admin/situation/neighborhoods` (admin) devuelve la lista y el mismo GeoJSON.
+Ninguna de las dos contiene casos ni coordenadas de casos.
+
+Para cargar la capa en la base de `DATABASE_URL`, con la migración aplicada (`--create-schema` sólo en desarrollo local):
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -B -m app.neighborhood_import ..\frontend\public\data\barrios_la_rioja_2025.geojson
+```
+
+La importación valida todo el archivo antes de escribir y es idempotente por `code`. Procedencia y
+límites de la digitalización: [docs/barrios-dgeyc-2025.md](../docs/barrios-dgeyc-2025.md).
 
 ## Contenido preventivo editable — módulo 6
 

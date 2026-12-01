@@ -44,6 +44,23 @@ Cierre funcional del 21/10/2026: rama `entrenamiento-ML`. Alcance: prototipo aca
 no sistema sanitario operativo. Esta matriz contrasta documentación con código;
 no toma los estados históricos del plan como prueba de implementación.
 
+## Situación actual · Iteración 0 (barrios) — 30/11/2026
+
+Base del módulo «Situación actual» del admin (SPEC `docs/specs/admin-situacion-actual.md`, §5).
+**Implementada en SQLite; la verificación en PostGIS queda pendiente.** Sin interfaz todavía: las
+pantallas llegan en las iteraciones A–D.
+
+- **Capa:** 296 barrios del plano DGEyC 2025 (247 `ok` y 49 `dudoso`), límites aproximados y no
+  oficiales. Georreferenciación afín (UTM 19S) con RMSE de 18,99 m sobre 8 puntos; superposición sobre OSM aprobada por el
+  responsable el 30/11/2026. Detalle en [barrios DGEyC 2025](barrios-dgeyc-2025.md).
+- **Backend:** tabla `neighborhoods` (migración `20261201_01`), importador idempotente
+  (`python -m app.neighborhood_import`), `GET /api/v1/public/neighborhoods` (404 sin carga) y
+  `GET /api/v1/admin/situation/neighborhoods` (admin).
+- **Seguridad:** la capa pública está en la allowlist de activos (`frontend/security/public-assets.json`).
+- **Pruebas:** ver informe de verificación.
+- **Pendiente:** PostGIS (migración y búsqueda por punto), revisión de los 49 `dudoso`, dos nombres de
+  la leyenda sin hallar y licencia a confirmar con la DGEyC.
+
 ## Portada pública ciudadana — 27/11/2026
 
 La ruta `/` («Situación actual») pasó a ser una portada para la ciudadanía, en siete bloques:
