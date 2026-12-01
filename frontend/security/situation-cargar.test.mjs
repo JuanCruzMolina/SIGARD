@@ -214,3 +214,13 @@ test('las rutas de la carga y la edición están en el menú de Situación actua
   assert.equal(sectionForPath('/admin/situacion/cargar').key, 'situacion')
   assert.equal(sectionForPath('/admin/situacion/casos/12/editar').key, 'situacion')
 })
+
+test('sin barrios cargados en la base, el barrio no se exige y el caso se guarda sin barrio', async () => {
+  assert.match(create({ neighborhoodId: '' }).neighborhood_id, /Elegí el barrio/)
+  const noLayer = validateCase({ ...valid, neighborhoodId: '' }, { today: TODAY, verifiedUntil: LIMIT, barriosAvailable: false })
+  assert.equal(noLayer.neighborhood_id, undefined)
+  assert.deepEqual(noLayer, {})
+  const page = await readFile(new URL('../src/pages/AdminSituacionCargar.jsx', import.meta.url), 'utf8')
+  assert.ok(page.includes('neighborhood_id: /^\\d+$/.test(neighborhoodId) ? Number(neighborhoodId) : null'), 'sin barrio elegido se envía null')
+  assert.match(page, /No hay barrios cargados en esta base/)
+})

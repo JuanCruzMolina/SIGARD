@@ -434,7 +434,9 @@ el primer y el último día incluidos. Un caso fuera de ventana no cuenta en los
   pegá eso. Un enlace sin coordenadas responde «Sin coordenadas en el enlace».
 - **Domicilio y barrio.** La dirección es calle y número, sin datos personales: el formulario rechaza DNI,
   teléfonos y correos. El barrio se sugiere con la ubicación y podés cambiarlo. Al cargar es obligatorio:
-  «Sin barrio» no se admite (para quitarlo, se edita el caso).
+  «Sin barrio» no se admite (para quitarlo, se edita el caso). Si la base no tiene barrios cargados, el campo queda
+  deshabilitado, el caso se guarda sin barrio y conviene importar la capa (`python -m app.neighborhood_import`, ver
+  `docs/barrios-dgeyc-2025.md` §6). La demo (`npm.cmd --prefix frontend run dev:demo`) ya la importa al iniciar.
 - **Fechas.** La fecha de confirmación no puede ser futura. La semana epidemiológica se calcula desde la fecha;
   si la cambiás a mano, tiene que contener la fecha de confirmación. La vista previa indica hasta cuándo se ve
   el caso en el mapa (fecha de confirmación más 10 días). La clasificación es sólo «Confirmado».

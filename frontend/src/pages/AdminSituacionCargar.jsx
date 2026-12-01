@@ -164,7 +164,8 @@ function CaseForm({ token, editing, caseId, original, current, verifiedUntil, ne
     latitude: values.latitude, longitude: values.longitude, address: values.address, neighborhoodId,
     confirmedOn: values.confirmedOn, weekKey: values.weekKey, weekEdited: values.weekEdited,
   }
-  const errors = validateCase(form, { today, verifiedUntil, mode: editing ? 'edit' : 'create' })
+  const barriosAvailable = neighborhoodItems.length > 0
+  const errors = validateCase(form, { today, verifiedUntil, mode: editing ? 'edit' : 'create', barriosAvailable })
   const shown = {}
   for (const field of FORM_FIELDS) {
     const message = serverFields[field] || ((touched[field] || submitted) ? errors[field] : undefined)
@@ -220,7 +221,7 @@ function CaseForm({ token, editing, caseId, original, current, verifiedUntil, ne
       }
       const [epiYear, epiWeek] = values.weekKey.split('-').map(Number)
       const created = await api.createCase(token, {
-        latitude: pinLat, longitude: pinLng, address: cleanAddress(values.address), neighborhood_id: Number(neighborhoodId),
+        latitude: pinLat, longitude: pinLng, address: cleanAddress(values.address), neighborhood_id: /^\d+$/.test(neighborhoodId) ? Number(neighborhoodId) : null,
         confirmed_on: values.confirmedOn, classification: 'confirmado',
         ...(values.weekEdited ? { epi_year: epiYear, epi_week: epiWeek } : {}),
       })
@@ -258,7 +259,7 @@ function CaseForm({ token, editing, caseId, original, current, verifiedUntil, ne
       label: 'Barrio asignado',
       ok: !errors.neighborhood_id,
       detail: errors.neighborhood_id ? 'Falta elegir el barrio'
-        : neighborhoodId === NO_BARRIO ? 'Sin barrio'
+        : neighborhoodId === NO_BARRIO || !barriosAvailable ? 'Sin barrio'
           : `${neighborhoodName ?? ''}${suggestedId && neighborhoodId === suggestedId ? ' (sugerido)' : ''}`,
     },
     {
@@ -282,7 +283,9 @@ function CaseForm({ token, editing, caseId, original, current, verifiedUntil, ne
     no_polygon: 'Ningún barrio contiene este punto: elegí uno.',
     error: 'No pudimos sugerir el barrio: elegilo a mano.',
   }[suggestion.status]
-  const barrioHint = editing ? 'Podés cambiarlo. «Sin barrio» se guarda al confirmar.' : suggestionHint
+  const barrioHint = !barriosAvailable
+    ? 'No hay barrios cargados en esta base: el caso se guarda sin barrio. Importá la capa para asignarlo.'
+    : editing ? 'Podés cambiarlo. «Sin barrio» se guarda al confirmar.' : suggestionHint
   const weekHint = !values.confirmedOn ? 'Se calcula al elegir la fecha.'
     : values.weekEdited ? 'Elegida a mano: se guarda esta SE.' : 'Calculada desde la fecha · editable'
 

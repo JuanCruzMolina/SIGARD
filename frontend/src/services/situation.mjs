@@ -389,8 +389,9 @@ export function mapSelectionFrom(params) {
 
 // Errores por campo del formulario de carga («create») o edición («edit»). Vacío = válido.
 // Las coordenadas y el barrio sólo se validan al cargar; en la edición no se cambian las coordenadas.
+// Sin barrios en la base (barriosAvailable=false) el barrio no se exige: el caso se guarda sin barrio.
 // Claves de error = nombres de campo de la API (epi_week para la SE del formulario).
-export function validateCase(form, { today, verifiedUntil = null, mode = 'create' }) {
+export function validateCase(form, { today, verifiedUntil = null, mode = 'create', barriosAvailable = true }) {
   const errors = {}
   if (mode === 'create') {
     const lat = parseCoordinateValue(form.latitude), lng = parseCoordinateValue(form.longitude)
@@ -405,7 +406,7 @@ export function validateCase(form, { today, verifiedUntil = null, mode = 'create
   if (!address) errors.address = 'Ingresá la dirección.'
   else if (address.length > CASE_ADDRESS_MAX) errors.address = `La dirección admite hasta ${CASE_ADDRESS_MAX} caracteres.`
   else if (hasPersonalData(address)) errors.address = 'No incluyas DNI, teléfonos ni correos en la dirección.'
-  if (mode === 'create' && !/^\d+$/.test(form.neighborhoodId || '')) errors.neighborhood_id = 'Elegí el barrio del domicilio.'
+  if (mode === 'create' && barriosAvailable && !/^\d+$/.test(form.neighborhoodId || '')) errors.neighborhood_id = 'Elegí el barrio del domicilio.'
   if (!form.confirmedOn) errors.confirmed_on = 'Ingresá la fecha de confirmación.'
   else if (form.confirmedOn > today) errors.confirmed_on = 'La fecha no puede ser futura.'
   else if (verifiedUntil && form.confirmedOn > verifiedUntil) errors.confirmed_on = `Fuera del calendario validado: llega hasta el ${formatDate(verifiedUntil)}.`
