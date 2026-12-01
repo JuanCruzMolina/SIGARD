@@ -71,6 +71,40 @@ class CaseUpdate(BaseModel):
         return self
 
 
+class CaseCreate(BaseModel):
+    """Carga manual de un caso. `extra="forbid"`: cualquier campo de identidad o desconocido responde 422.
+
+    Las reglas de contenido (ciudad, fechas, dirección, SE, barrio) se validan en la ruta para devolver un
+    error por campo; aquí quedan sólo tipos y límites globales.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
+    address: str
+    neighborhood_id: int | None = Field(default=None, ge=1)
+    confirmed_on: date
+    symptoms_on: date | None = None
+    notified_on: date | None = None
+    epi_year: int | None = None
+    epi_week: int | None = Field(default=None, ge=1, le=53)
+    classification: Literal["confirmado"]
+
+
+class NeighborhoodItem(BaseModel):
+    id: int
+    code: str
+    name: str
+    review_status: str
+
+
+class NeighborhoodLocate(BaseModel):
+    # Null si el punto cae fuera de la ciudad o de todos los barrios; `inside_city` distingue ambos casos.
+    neighborhood: NeighborhoodItem | None
+    inside_city: bool
+
+
 class WeatherUpsert(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

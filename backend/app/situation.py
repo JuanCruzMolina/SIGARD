@@ -14,15 +14,21 @@ from sqlalchemy.orm import Session
 
 from .database import get_db
 from .epi_calendar import CALENDAR_VERSION, EpiCalendarError, epi_week as calendar_week, epi_week_bounds, verified_until
-from .geo_utils import geojson_column, parse_geojson
+from .geo_utils import geojson_column, locate_neighborhood, parse_geojson
 from .models import ConfirmedCase, ConfirmedCaseAudit, Neighborhood, User, WeeklyWeather, utcnow
+from .reports import inside_city
+from .schemas import clean_anonymous_text
 from .security import get_current_admin
 from .situation_schemas import (
+    ADDRESS_MAX_LENGTH,
+    CaseCreate,
     CaseDetail,
     CaseList,
     CaseStatus,
     CaseSummary,
     CaseUpdate,
+    NeighborhoodItem,
+    NeighborhoodLocate,
     WeatherOut,
     WeatherUpsert,
     argentina_today,
@@ -38,6 +44,9 @@ OUTSIDE_WINDOW_LOOKBACK_DAYS = 30
 # Campos editables con su nombre en changes_json (los valores van en {"from","to"}).
 EDITABLE_CASE_FIELDS = ("address", "neighborhood_id", "confirmed_on", "symptoms_on", "epi_year", "epi_week", "status")
 WEATHER_FIELDS = ("temp_max", "temp_min", "temp_mean", "rain", "rain_days", "humidity_mean", "source")
+# Campos guardados que figuran en `to` de la auditoría `create` (sin coordenadas, como en las ediciones de A).
+CREATE_AUDIT_FIELDS = ("address", "neighborhood_id", "confirmed_on", "symptoms_on", "notified_on", "epi_year", "epi_week", "status")
+OUTSIDE_CITY_MESSAGE = "Fuera de la ciudad"
 
 
 @router.get("/neighborhoods")
@@ -59,6 +68,23 @@ def list_neighborhoods(db: Session = Depends(get_db), _: User = Depends(get_curr
             ],
         },
     }
+
+
+@router.get("/neighborhoods/locate", response_model=NeighborhoodLocate)
+def locate_point(
+    lat: float = Query(ge=-90, le=90),
+    lng: float = Query(ge=-180, le=180),
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_admin),
+):
+    """Barrio sugerido para un punto. Fuera de la ciudad responde 200 con `inside_city: false` y `neighborhood: null`."""
+    if not inside_city(lat, lng):
+        return {"neighborhood": None, "inside_city": False}
+    found = locate_neighborhood(db, lat, lng)
+    neighborhood = None if found is None else NeighborhoodItem(
+        id=found.id, code=found.code, name=found.name, review_status=found.review_status,
+    )
+    return {"neighborhood": neighborhood, "inside_city": True}
 
 
 # ---------------------------------------------------------------- período y ventana
@@ -271,6 +297,97 @@ def update_case(
         db.commit()
     found = _case_with_neighborhood(db, case_id)
     return _case_detail(*found)
+
+
+def _field_error(field: str, message: str) -> dict:
+    """Error por campo con la forma de FastAPI. Se responde con HTTPException porque el handler de validación
+    del admin oculta los mensajes de RequestValidationError; así el mensaje de cada campo llega al cliente."""
+    return {"loc": ["body", field], "msg": message, "type": "value_error"}
+
+
+@router.post("/cases", response_model=CaseDetail, status_code=201)
+def create_case(
+    payload: CaseCreate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    errors: list[dict] = []
+    inside = inside_city(payload.latitude, payload.longitude)
+    if not inside:
+        errors += [_field_error("latitude", OUTSIDE_CITY_MESSAGE), _field_error("longitude", OUTSIDE_CITY_MESSAGE)]
+
+    address = ""
+    try:
+        address = clean_anonymous_text(payload.address) or ""
+    except ValueError as error:
+        errors.append(_field_error("address", str(error)))
+    else:
+        if not address:
+            errors.append(_field_error("address", "La dirección no puede quedar vacía"))
+        elif len(address) > ADDRESS_MAX_LENGTH:
+            errors.append(_field_error("address", f"La dirección admite hasta {ADDRESS_MAX_LENGTH} caracteres"))
+
+    today = argentina_today()
+    if payload.confirmed_on > today:
+        errors.append(_field_error("confirmed_on", "La fecha no puede ser futura"))
+    if payload.notified_on is not None and payload.notified_on > today:
+        errors.append(_field_error("notified_on", "La fecha no puede ser futura"))
+    if payload.symptoms_on is not None and payload.symptoms_on > payload.confirmed_on:
+        errors.append(_field_error("symptoms_on", "La fecha de síntomas no puede ser posterior a la confirmación"))
+
+    # SE: la calculada con el calendario verificado (también valida el límite) o la enviada, que debe contener
+    # la fecha de confirmación y se audita como «manual».
+    calculated = None
+    try:
+        calculated = calendar_week(payload.confirmed_on)
+    except EpiCalendarError as error:
+        errors.append(_field_error("confirmed_on", str(error)))
+    epi_year, epi_number, epi_source = None, None, None
+    if (payload.epi_year is None) != (payload.epi_week is None):
+        missing = "epi_week" if payload.epi_year is not None else "epi_year"
+        errors.append(_field_error(missing, "Año y semana epidemiológica deben indicarse juntos"))
+    elif payload.epi_year is not None:
+        epi_year, epi_number, epi_source = payload.epi_year, payload.epi_week, "manual"
+        try:
+            start, end = epi_week_bounds(epi_year, epi_number)
+        except EpiCalendarError as error:
+            errors.append(_field_error("epi_year", str(error)))
+        else:
+            if not start <= payload.confirmed_on <= end:
+                errors.append(_field_error("epi_week", "La semana epidemiológica indicada no contiene la fecha de confirmación"))
+    elif calculated is not None:
+        epi_year, epi_number = calculated
+        epi_source = "calculada"
+
+    # Barrio: el enviado debe existir; si no viene (o viene null), se sugiere con punto-en-polígono.
+    neighborhood_id = payload.neighborhood_id
+    if neighborhood_id is not None:
+        if db.get(Neighborhood, neighborhood_id) is None:
+            errors.append(_field_error("neighborhood_id", "El barrio indicado no existe"))
+    elif inside:
+        found = locate_neighborhood(db, payload.latitude, payload.longitude)
+        neighborhood_id = found.id if found is not None else None
+
+    if errors:
+        raise HTTPException(status_code=422, detail=errors)
+
+    case = ConfirmedCase(
+        latitude=payload.latitude, longitude=payload.longitude, address=address, neighborhood_id=neighborhood_id,
+        confirmed_on=payload.confirmed_on, symptoms_on=payload.symptoms_on, notified_on=payload.notified_on,
+        epi_year=epi_year, epi_week=epi_number, classification=payload.classification, origin="manual",
+        status="activo", is_fictitious=False, created_by=admin.id,
+    )
+    db.add(case)
+    db.flush()
+    saved = {field: _plain(getattr(case, field)) for field in CREATE_AUDIT_FIELDS}
+    db.add(ConfirmedCaseAudit(
+        case_id=case.id,
+        actor_id=admin.id,
+        action="create",
+        changes_json=json.dumps({"to": saved, "epi_week_source": epi_source}, ensure_ascii=False),
+    ))
+    db.commit()
+    return _case_detail(*_case_with_neighborhood(db, case.id))
 
 
 def _current_epi_week(reference: date) -> dict | None:
