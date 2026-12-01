@@ -3,12 +3,17 @@
 // importa la app (demoMode, import.meta.env) y sus pruebas corren con node:test.
 // Sólo se envían los parámetros que la API admite; cualquier otro se rechaza antes de pedirlo.
 import { epiWeekOf } from './adminShell.mjs'
+import { parseCoordinateValue } from './coordinates.mjs'
+import { REPORT_BOUNDS } from './citizenReportValidation.mjs'
 
 export const SITUATION_BASE = '/api/v1/admin/situation'
 export const WINDOW_DAYS = { min: 8, max: 12, default: 10 }
 export const PERIOD_FILTERS = ['epi_year', 'epi_week', 'confirmed_from', 'confirmed_to', 'window_days']
 export const CASE_FILTERS = [...PERIOD_FILTERS, 'neighborhood_id', 'status', 'include_outside_window']
 const WEATHER_FIELDS = ['epi_year', 'epi_week', 'temp_max', 'temp_min', 'temp_mean', 'rain', 'rain_days', 'humidity_mean', 'source']
+// Campos de la carga manual (POST /cases) y de la edición (PATCH /cases/{id}): ninguno más, como en la API.
+export const CASE_CREATE_FIELDS = ['latitude', 'longitude', 'address', 'neighborhood_id', 'confirmed_on', 'symptoms_on', 'notified_on', 'epi_year', 'epi_week', 'classification']
+export const CASE_UPDATE_FIELDS = ['address', 'neighborhood_id', 'confirmed_on', 'symptoms_on', 'epi_year', 'epi_week']
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 // Colores de los pines (tokens de App.css). La forma distingue los estados; el color no es el único canal.
 const TEAL = '#087b75', NAVY = '#123a3d', PAPER = '#fffefa', GOLD_DEEP = '#8a6515'
@@ -57,6 +62,21 @@ export function weatherPayload(values) {
   return { ...values }
 }
 
+// Payload de POST /cases. Sólo los campos de la API; la SE va completa o no va.
+export function caseCreatePayload(values) {
+  for (const key of Object.keys(values)) if (!CASE_CREATE_FIELDS.includes(key)) throw new Error(`Campo de caso no permitido: ${key}`)
+  if ((values.epi_year === undefined) !== (values.epi_week === undefined)) throw new Error('Año y semana epidemiológica deben indicarse juntos')
+  return { ...values }
+}
+
+// Payload de PATCH /cases/{id}: sólo los cambios (la API exige al menos uno y la SE completa).
+export function caseUpdatePayload(changes) {
+  for (const key of Object.keys(changes)) if (!CASE_UPDATE_FIELDS.includes(key)) throw new Error(`Campo de caso no permitido: ${key}`)
+  if (Object.keys(changes).length === 0) throw new Error('No hay cambios para guardar')
+  if (('epi_year' in changes) !== ('epi_week' in changes)) throw new Error('Año y semana epidemiológica deben enviarse juntos')
+  return { ...changes }
+}
+
 // Cliente de rutas. `request(path, options)` debe devolver la respuesta JSON o lanzar con `status`.
 export function createSituationApi(request) {
   const call = async (token, path, options = {}) => request(`${SITUATION_BASE}${path}`, {
@@ -65,6 +85,19 @@ export function createSituationApi(request) {
   const withQuery = query => (query ? `?${query}` : '')
   return {
     neighborhoods: async (token, options) => call(token, '/neighborhoods', options),
+    // Barrio sugerido para un punto (punto-en-polígono en el servidor). Sin red externa.
+    locateNeighborhood: async (token, lat, lng, options) => {
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error('Coordenadas inválidas')
+      return call(token, `/neighborhoods/locate?${new URLSearchParams({ lat: String(lat), lng: String(lng) })}`, options)
+    },
+    // Alta manual: POST con origen manual; la SE sólo se envía si el usuario la cambió.
+    createCase: async (token, values, options) => call(token, '/cases', {
+      ...options, method: 'POST', body: JSON.stringify(caseCreatePayload(values)),
+    }),
+    // Edición: PATCH con los cambios. No cambia coordenadas ni clasificación.
+    updateCase: async (token, id, changes, options) => call(token, `/cases/${caseId(id)}`, {
+      ...options, method: 'PATCH', body: JSON.stringify(caseUpdatePayload(changes)),
+    }),
     summary: async (token, filters = {}, options) => call(token, `/summary${withQuery(situationQuery(filters, PERIOD_FILTERS))}`, options),
     cases: async (token, filters = {}, options) => call(token, `/cases${withQuery(situationQuery(filters))}`, options),
     caseDetail: async (token, id, options) => call(token, `/cases/${caseId(id)}`, options),
@@ -256,4 +289,115 @@ export function weatherFormPayload(form, epiYear, epiWeek) {
     temp_mean: mean ?? meanOf(max, min), rain: form.rain, rain_days: rainDays,
     humidity_mean: parseDecimal(form.humidity), source: form.source.trim(),
   })
+}
+
+// ---------------------------------------------------------------- carga manual (Iteración B)
+
+export const CASE_ADDRESS_MAX = 160
+// Límites de la ciudad: los mismos rectángulos que CITY_BOUNDS (backend/app/reports.py), vía citizenReportValidation.mjs.
+export const CITY_LIMITS = { south: REPORT_BOUNDS[0][0], west: REPORT_BOUNDS[0][1], north: REPORT_BOUNDS[1][0], east: REPORT_BOUNDS[1][1] }
+// Mismas reglas que clean_anonymous_text (backend/app/schemas.py): correo, teléfono o DNI no van en la dirección.
+const PERSONAL_DATA = [/\b[^\s@]+@[^\s@]+\.[^\s@]+\b/, /(?:\+?54[\s-]?)?(?:\d[\s-]?){9,}/, /\b\d{7,8}\b/]
+export const NO_BARRIO = 'none'
+
+export function cleanAddress(text) {
+  return String(text ?? '').trim().replace(/\s+/g, ' ')
+}
+
+export function hasPersonalData(text) {
+  const cleaned = cleanAddress(text)
+  return PERSONAL_DATA.some(pattern => pattern.test(cleaned))
+}
+
+// «−29,53»: signo menos tipográfico y coma decimal, como en los textos del diseño.
+export function signedDecimal(value) {
+  return String(value).replace('-', '−').replace('.', ',')
+}
+
+// Clave «año-semana» de la SE que contiene la fecha, o '' si la fecha no es válida.
+export function epiWeekKey(iso) {
+  const week = ISO_DATE.test(iso || '') ? epiWeekOf(iso) : null
+  return week ? `${week.year}-${week.week}` : ''
+}
+
+export function keyLabel(key) {
+  const [year, week] = String(key || '').split('-').map(Number)
+  return year && week ? epiLabel(year, week) : ''
+}
+
+// Fin de la visibilidad de un caso con la ventana por defecto (la que usa la carga manual).
+export function visibleUntil(confirmedOn) {
+  return ISO_DATE.test(confirmedOn || '') ? addDays(confirmedOn, WINDOW_DAYS.default) : ''
+}
+
+// Ruta del mapa con el caso seleccionado y su SE («Ver en el mapa»).
+export function caseMapPath(id, epiKey) {
+  const query = new URLSearchParams({ caso: String(id) })
+  if (epiKey) query.set('se', epiKey)
+  return `/admin/situacion?${query}`
+}
+
+// Selección que pide la URL del mapa (?caso=ID&se=AAAA-SE). Lo inválido se ignora.
+export function mapSelectionFrom(params) {
+  const id = Number(params.get('caso'))
+  const se = params.get('se') || ''
+  return { caseId: Number.isInteger(id) && id > 0 ? id : null, epiKey: /^\d{4}-\d{1,2}$/.test(se) ? se : '' }
+}
+
+// Errores por campo del formulario de carga («create») o edición («edit»). Vacío = válido.
+// Las coordenadas y el barrio sólo se validan al cargar; en la edición no se cambian las coordenadas.
+// Claves de error = nombres de campo de la API (epi_week para la SE del formulario).
+export function validateCase(form, { today, verifiedUntil = null, mode = 'create' }) {
+  const errors = {}
+  if (mode === 'create') {
+    const lat = parseCoordinateValue(form.latitude), lng = parseCoordinateValue(form.longitude)
+    if (String(form.latitude ?? '').trim() === '') errors.latitude = 'Ingresá la latitud.'
+    else if (lat === null) errors.latitude = 'Ingresá un número, por ejemplo −29,4126.'
+    else if (lat < CITY_LIMITS.south || lat > CITY_LIMITS.north) errors.latitude = `Fuera de la ciudad: la latitud debe estar entre ${signedDecimal(CITY_LIMITS.south)} y ${signedDecimal(CITY_LIMITS.north)}.`
+    if (String(form.longitude ?? '').trim() === '') errors.longitude = 'Ingresá la longitud.'
+    else if (lng === null) errors.longitude = 'Ingresá un número, por ejemplo −66,8488.'
+    else if (lng < CITY_LIMITS.west || lng > CITY_LIMITS.east) errors.longitude = `Fuera de la ciudad: la longitud debe estar entre ${signedDecimal(CITY_LIMITS.west)} y ${signedDecimal(CITY_LIMITS.east)}.`
+  }
+  const address = cleanAddress(form.address)
+  if (!address) errors.address = 'Ingresá la dirección.'
+  else if (address.length > CASE_ADDRESS_MAX) errors.address = `La dirección admite hasta ${CASE_ADDRESS_MAX} caracteres.`
+  else if (hasPersonalData(address)) errors.address = 'No incluyas DNI, teléfonos ni correos en la dirección.'
+  if (mode === 'create' && !/^\d+$/.test(form.neighborhoodId || '')) errors.neighborhood_id = 'Elegí el barrio del domicilio.'
+  if (!form.confirmedOn) errors.confirmed_on = 'Ingresá la fecha de confirmación.'
+  else if (form.confirmedOn > today) errors.confirmed_on = 'La fecha no puede ser futura.'
+  else if (verifiedUntil && form.confirmedOn > verifiedUntil) errors.confirmed_on = `Fuera del calendario validado: llega hasta el ${formatDate(verifiedUntil)}.`
+  if (form.weekEdited && form.confirmedOn && !errors.confirmed_on && form.weekKey !== epiWeekKey(form.confirmedOn)) {
+    errors.epi_week = `La semana no contiene la fecha de confirmación: corresponde ${keyLabel(epiWeekKey(form.confirmedOn))}.`
+  }
+  return errors
+}
+
+// Cambios de una edición: sólo los campos que difieren del caso original. La SE se envía si el usuario la eligió.
+export function caseChanges(original, form) {
+  const changes = {}
+  const address = cleanAddress(form.address)
+  if (address !== original.address) changes.address = address
+  const neighborhood = form.neighborhoodId && form.neighborhoodId !== NO_BARRIO ? Number(form.neighborhoodId) : null
+  if (neighborhood !== (original.neighborhood?.id ?? null)) changes.neighborhood_id = neighborhood
+  if (form.confirmedOn !== original.confirmed_on) changes.confirmed_on = form.confirmedOn
+  if (form.weekEdited && form.weekKey !== `${original.epi_year}-${original.epi_week}`) {
+    const [year, week] = form.weekKey.split('-').map(Number)
+    changes.epi_year = year
+    changes.epi_week = week
+  }
+  return changes
+}
+
+// Errores de la API al guardar: 422 con un error por campo (`loc: ["body", campo]`) o con un mensaje general.
+// Las claves son las del formulario (`epi_year` y `epi_week` caen en la SE). Lo que no tiene campo va a `general`.
+const FORM_FIELD = { latitude: 'latitude', longitude: 'longitude', address: 'address', neighborhood_id: 'neighborhood_id', confirmed_on: 'confirmed_on', epi_year: 'epi_week', epi_week: 'epi_week' }
+export function serverFieldErrors(detail) {
+  if (typeof detail === 'string') return { fields: {}, general: detail }
+  const fields = {}, general = []
+  for (const item of Array.isArray(detail) ? detail : []) {
+    const field = FORM_FIELD[item?.loc?.[1]]
+    if (field && !fields[field]) fields[field] = item.msg
+    else general.push(item?.msg || 'No se pudo guardar el caso.')
+  }
+  return { fields, general: general.join(' · ') }
 }

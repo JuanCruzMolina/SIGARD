@@ -208,7 +208,9 @@ try {
   }
   await page.setViewport({ width: 1440, height: 1000 }); await delay(300)
   const disabledActions = await page.$$eval('.situation-soon button', b => b.map(x => [x.textContent, x.disabled, x.title]))
-  assert.deepEqual(disabledActions, [['Subir Excel SISA', true, SOON], ['Cargar caso', true, SOON]], 'acciones de carga deshabilitadas en A')
+  // «Cargar caso» es un enlace habilitado desde B (situation-cargar.browser.mjs); «Subir Excel SISA» sigue hasta C.
+  assert.deepEqual(disabledActions, [['Subir Excel SISA', true, SOON]], 'Excel SISA deshabilitado en A y B')
+  assert.equal(await page.$eval('.situation-soon a[href="/admin/situacion/cargar"]', a => a.textContent), 'Cargar caso')
   const defaultSummary = await expectedSummary('')
   // «Hoy» de la API (zona de Córdoba) es el tope de «Desde» y «Hasta».
   assert.deepEqual(await page.$$eval('.situation-dates input[type="date"]', nodes => nodes.map(n => n.max)), [defaultSummary.reference_date, defaultSummary.reference_date], 'Desde y Hasta no admiten fechas futuras')

@@ -24,6 +24,8 @@ export async function apiRequest(path, options = {}) {
       : detail || 'No se pudo completar la operación.'
     const error = new Error(message)
     error.status = response.status
+    // Detalle tal como lo envía la API (p. ej. errores por campo de la carga de casos).
+    error.detail = detail
     throw error
   }
   return body

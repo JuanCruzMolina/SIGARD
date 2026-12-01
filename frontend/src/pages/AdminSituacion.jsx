@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import AdminLayout from '../components/AdminLayout'
 import AdminLoginForm from '../components/AdminLoginForm'
 import { Badge, Card, Notice, ScreenHeader, UiButton } from '../components/AdminUI'
 import SituationMap from '../components/SituationMap'
 import SituationWeatherDialog from '../components/SituationWeatherDialog'
+import { useLoad } from '../components/useLoad'
 import { endSession, readSession, sessionExpired } from '../services/adminSession.mjs'
 import { apiRequest } from '../services/citizenReports'
 import {
   addDays, argentinaToday, calendarNoticeText, createSituationApi, decimalText, epiLabel, formatArgentinaDateTime, formatDate, formatRange,
-  formatShortDate, inWindowOn, isSessionError, originText, recentEpiWeeks, WEEK_OUTSIDE_CALENDAR, WINDOW_DAYS,
+  formatShortDate, inWindowOn, isSessionError, mapSelectionFrom, originText, recentEpiWeeks, WEEK_OUTSIDE_CALENDAR, WINDOW_DAYS,
 } from '../services/situation.mjs'
 import './AdminSituacion.css'
 
-// Administración · Situación actual (Iteración A, pantallas A1–A4). Sólo consume /api/v1/admin/situation.
+// Administración · Situación actual (Iteración A, pantallas A1–A4; enlaces a la carga de B). Sólo consume /api/v1/admin/situation.
 const api = createSituationApi(apiRequest)
 const EXPIRED = 'La sesión venció. Ingresá nuevamente.'
 const REVOKED = 'La sesión venció, fue revocada o ya no tiene permisos. Ingresá nuevamente.'
@@ -20,28 +22,6 @@ const SOON = 'Disponible en la próxima iteración'
 const DEFAULT_FILTERS = { epiKey: '', confirmedFrom: '', confirmedTo: '', windowDays: WINDOW_DAYS.default, neighborhoodId: '' }
 const DEFAULT_LAYERS = { cases: true, neighborhoods: true, outside: false }
 const WINDOW_OPTIONS = [8, 9, 10, 11, 12]
-
-// Una carga asociada a su función: el resultado sólo cuenta si pertenece a la carga actual, así un
-// resultado viejo nunca pisa filtros nuevos. `load` null significa «no hay nada que pedir».
-function useLoad(load) {
-  const [result, setResult] = useState({ owner: null, data: null, error: null })
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    if (!load) return undefined
-    const controller = new AbortController()
-    load(controller.signal)
-      .then(data => { if (!controller.signal.aborted) setResult({ owner: load, data, error: null }) })
-      .catch(error => { if (!controller.signal.aborted) setResult({ owner: load, data: null, error }) })
-    return () => controller.abort()
-  }, [load, attempt])
-  const current = Boolean(load) && result.owner === load
-  return {
-    data: current ? result.data : null,
-    error: current ? result.error : null,
-    loading: Boolean(load) && !current,
-    reload: () => setAttempt(value => value + 1),
-  }
-}
 
 export default function AdminSituacion() {
   const [token, setToken] = useState(() => { const stored = readSession(); return stored && !sessionExpired(stored) ? stored : '' })
@@ -55,9 +35,14 @@ export default function AdminSituacion() {
 }
 
 function SituationScreen({ token, onSessionError }) {
-  const [filters, setFilters] = useState(DEFAULT_FILTERS)
+  // Llegada desde la carga (B3 «Ver en el mapa», edición guardada): ?caso=ID&se=AAAA-SE, y aviso por estado de navegación.
+  const [searchParams] = useSearchParams()
+  const { state: navigationState } = useLocation()
+  const [arrival] = useState(() => ({ ...mapSelectionFrom(searchParams), saved: navigationState?.saved || '' }))
+  const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, epiKey: arrival.epiKey }))
   const [layers, setLayers] = useState(DEFAULT_LAYERS)
-  const [selectedId, setSelectedId] = useState(null)
+  const [selectedId, setSelectedId] = useState(arrival.caseId)
+  const [savedNotice, setSavedNotice] = useState(arrival.saved)
   const [confirming, setConfirming] = useState(false)
   const [withdrawing, setWithdrawing] = useState(false)
   const [withdrawError, setWithdrawError] = useState('')
@@ -168,11 +153,14 @@ function SituationScreen({ token, onSessionError }) {
       aside={<>
         <span className="situation-soon">
           <UiButton disabled title={SOON}>Subir Excel SISA</UiButton>
-          <UiButton variant="primary" disabled title={SOON}>Cargar caso</UiButton>
-          <small>Carga manual y Excel SISA: próximas iteraciones.</small>
+          <UiButton variant="primary" to="/admin/situacion/cargar">Cargar caso</UiButton>
+          <small>Excel SISA: próxima iteración.</small>
         </span>
       </>}/>
 
+    {savedNotice && <Notice tone="info" icon={null} role="status" className="situation-error">
+      <p>{savedNotice}</p><UiButton onClick={() => setSavedNotice('')}>Cerrar aviso</UiButton>
+    </Notice>}
     {(boot.error && !isSessionError(boot.error)) && <Notice tone="danger" icon={null} role="alert" className="situation-error">
       <p>No pudimos cargar el resumen: {boot.error.message}</p><UiButton onClick={retryAll}>Reintentar</UiButton>
     </Notice>}
@@ -332,7 +320,7 @@ function CaseListCard({ items, outside, loading, windowDays, onSelect }) {
       <h3>No hay casos confirmados en los últimos {windowDays} días.</h3>
       <p>Cargá un caso o subí un Excel SISA. Si esperabas ver casos, revisá la semana y la ventana elegidas.</p>
       <div className="situation-empty-actions">
-        <UiButton disabled title={SOON}>Cargar caso</UiButton>
+        <UiButton variant="primary" to="/admin/situacion/cargar">Cargar caso</UiButton>
         <UiButton disabled title={SOON}>Subir Excel SISA</UiButton>
       </div>
     </div> : <ul className="situation-case-list" aria-label="Casos en la ventana">
@@ -382,6 +370,7 @@ function CaseDetailCard({ item, loading, error, windowDays, inWindow, confirming
         <UiButton onClick={onCancel} disabled={withdrawing}>Cancelar</UiButton>
       </div>
     </div> : <div className="situation-empty-actions">
+      <UiButton to={`/admin/situacion/casos/${item.id}/editar`}>Editar</UiButton>
       <button type="button" className="situation-withdraw" onClick={onAsk}>Quitar del mapa</button>
     </div>}
     {withdrawError && <Notice tone="danger" icon={null} role="alert"><p>{withdrawError}</p></Notice>}
