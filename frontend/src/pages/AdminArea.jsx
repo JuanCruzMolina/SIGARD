@@ -9,6 +9,7 @@ import AdminReports from './AdminReports'
 import AdminSituacion from './AdminSituacion'
 import AdminSituacionCargar from './AdminSituacionCargar'
 import AdminSituacionExcel from './AdminSituacionExcel'
+import AdminSituacionPublico from './AdminSituacionPublico'
 import '../Prevention.css'
 
 // Administración v2 (F4): /admin/* routes inside the frame. /admin leads to /admin/inicio and the
@@ -24,6 +25,7 @@ export default function AdminArea({ onFrameChange }) {
       <Route path="situacion" element={<AdminSituacion/>}/>
       <Route path="situacion/cargar" element={<AdminSituacionCargar/>}/>
       <Route path="situacion/excel" element={<AdminSituacionExcel/>}/>
+      <Route path="situacion/publico" element={<AdminSituacionPublico/>}/>
       <Route path="situacion/casos/:id/editar" element={<AdminSituacionCargar editing/>}/>
       <Route path="predictivo" element={<AdminPredictivo/>}/>
       <Route path="alertas" element={<AdminReports key="alertas" section="alertas"/>}/>

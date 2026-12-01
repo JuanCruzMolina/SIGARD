@@ -150,6 +150,7 @@ function SituationScreen({ token, onSessionError }) {
       subtitle="Casos confirmados cargados por el equipo, visibles durante su ventana de transmisión. Uso interno: la ubicación de casos nunca se publica."
       crumbAside={fictitious && <Badge tone="warn" className="situation-fictitious">Datos ficticios</Badge>}
       aside={<span className="situation-actions">
+        <UiButton to="/admin/situacion/publico">Así lo verá el público</UiButton>
         <UiButton to="/admin/situacion/excel">Subir Excel SISA</UiButton>
         <UiButton variant="primary" to="/admin/situacion/cargar">Cargar caso</UiButton>
       </span>}/>

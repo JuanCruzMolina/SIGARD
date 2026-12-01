@@ -207,8 +207,8 @@ try {
   }
   await page.setViewport({ width: 1440, height: 1000 }); await delay(300)
   const headerActions = await page.$$eval('.situation-actions a', a => a.map(x => [x.textContent, x.getAttribute('href')]))
-  // «Cargar caso» (B) y «Subir Excel SISA» (C) son enlaces habilitados en el encabezado.
-  assert.deepEqual(headerActions, [['Subir Excel SISA', '/admin/situacion/excel'], ['Cargar caso', '/admin/situacion/cargar']], 'acciones del encabezado')
+  // «Cargar caso» (B) y «Subir Excel SISA» (C) son enlaces habilitados en el encabezado; «Así lo verá el público» (D) también.
+  assert.deepEqual(headerActions, [['Así lo verá el público', '/admin/situacion/publico'], ['Subir Excel SISA', '/admin/situacion/excel'], ['Cargar caso', '/admin/situacion/cargar']], 'acciones del encabezado')
   const defaultSummary = await expectedSummary('')
   // «Hoy» de la API (zona de Córdoba) es el tope de «Desde» y «Hasta».
   assert.deepEqual(await page.$$eval('.situation-dates input[type="date"]', nodes => nodes.map(n => n.max)), [defaultSummary.reference_date, defaultSummary.reference_date], 'Desde y Hasta no admiten fechas futuras')

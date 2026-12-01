@@ -96,6 +96,9 @@ export function createSituationApi(request, { upload, download } = {}) {
     createCase: async (token, values, options) => call(token, '/cases', {
       ...options, method: 'POST', body: JSON.stringify(caseCreatePayload(values)),
     }),
+    // Vista previa del mapa público por barrio (D3): sólo lectura, nunca publica. `query` es el período
+    // de publicPeriodQuery (sin query, el último bloque cerrado).
+    neighborhoodPreview: async (token, query = '', options) => call(token, `/public-preview${query ? `?${query}` : ''}`, options),
     // Edición: PATCH con los cambios. No cambia coordenadas ni clasificación.
     updateCase: async (token, id, changes, options) => call(token, `/cases/${caseId(id)}`, {
       ...options, method: 'PATCH', body: JSON.stringify(caseUpdatePayload(changes)),

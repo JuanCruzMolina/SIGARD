@@ -130,3 +130,92 @@ test('Mapa loads its data without requesting the removed model evaluation', asyn
     }
   } finally { globalThis.fetch = original }
 })
+
+// Situación actual, Iteración D: NeighborhoodMap con el mismo render SSR. Sólo cambian Leaflet (stubs) y el
+// import.meta.env del componente; las clases, las textos y el HTML son los del componente real. Fixtures ficticias.
+const neighborhoodSource = await readFile(new URL('../src/components/NeighborhoodMap.jsx', import.meta.url), 'utf8')
+const neighborhoodTransformed = await transformWithOxc(neighborhoodSource.replace('import.meta.env.VITE_SIGARD_BASEMAP', 'undefined'), 'NeighborhoodMap.jsx', { jsx: { runtime: 'automatic' } })
+const neighborhoodReplacements = {
+  react: reactUrl,
+  'react/jsx-runtime': replacements['react/jsx-runtime'],
+  'react-leaflet': url(`import React from ${JSON.stringify(reactUrl)};
+    export const MapContainer=({children})=>React.createElement('div',{},children);
+    export const TileLayer=()=>null;
+    export const ZoomControl=()=>null;
+    export const useMap=()=>({fitBounds(){},setView(){}});`),
+  leaflet: url("export default {geoJSON(data){return {getBounds(){return {isValid(){return Boolean(data?.features?.length)}}}}}}"),
+  'leaflet/dist/leaflet.css': url(''),
+  './NeighborhoodMap.css': url(''),
+  '../services/publicNeighborhoods.mjs': new URL('../src/services/publicNeighborhoods.mjs', import.meta.url).href,
+}
+const neighborhoodCode = neighborhoodTransformed.code.replace(/(['"])([^'"]+)\1/g, (original, quote, value) => neighborhoodReplacements[value] ? JSON.stringify(neighborhoodReplacements[value]) : original)
+const { NeighborhoodMap } = await import(url(neighborhoodCode))
+
+const NB_CLASSES = threshold => [
+  { code: 'sin_casos', label: 'Sin casos' }, { code: 'menos_del_umbral', label: `Menos de ${threshold}` },
+  ...(threshold === 5 ? [{ code: '5-10', label: '5–10' }, { code: '11-20', label: '11–20' }, { code: '21+', label: '21+' }]
+    : [{ code: '8-10', label: '8–10' }, { code: '11-20', label: '11–20' }, { code: '21+', label: '21+' }]),
+]
+const NB_BOUNDARIES = { type: 'FeatureCollection', features: [
+  { type: 'Feature', properties: { code: 'barrio-a', name: 'Barrio A', review_status: 'ok' }, geometry: { type: 'Polygon', coordinates: [] } },
+  { type: 'Feature', properties: { code: 'barrio-b', name: 'Barrio B', review_status: 'dudoso' }, geometry: { type: 'Polygon', coordinates: [] } },
+  { type: 'Feature', properties: { code: 'barrio-c', name: 'Barrio C', review_status: 'ok' }, geometry: { type: 'Polygon', coordinates: [] } },
+] }
+// Los campos extra (conteo, coordenadas) simulan una respuesta que no debe mostrarse: el componente sólo lee clases.
+const NB_COUNTS = (threshold = 5) => ({
+  period: { type: 'block', epi_year: 2026, block: 11, start: '2026-10-26', end: '2026-11-22' },
+  updated_at: '2026-11-20T12:00:00+00:00', threshold, classes: NB_CLASSES(threshold), fictitious: true,
+  notice: 'Datos ficticios de demostración',
+  items: [
+    { code: 'barrio-a', name: 'Barrio A', class: '21+', rank: 1, count: 37, latitude: -29.4123 },
+    { code: 'barrio-b', name: 'Barrio B', class: 'menos_del_umbral', rank: 2, count: 3, longitude: -66.8567 },
+    { code: 'barrio-c', name: 'Barrio C', class: 'sin_casos', rank: 3, count: 0 },
+  ],
+})
+const renderNeighborhoods = props => renderToStaticMarkup(React.createElement(NeighborhoodMap, { boundaries: NB_BOUNDARIES, ...props }))
+
+test('mapa por barrio con U=5: clases, ranking, tabla accesible y aviso de período; sin conteos ni coordenadas', () => {
+  const html = renderNeighborhoods({ counts: NB_COUNTS(5), fictitious: true })
+  assert.ok(html.includes('Menos de 5') && html.includes('5–10') && html.includes('21+') && html.includes('Sin casos'))
+  assert.ok(html.includes('Calor por barrio (casos)') && html.includes('role="switch"'))
+  assert.ok(html.includes('Barrios con más casos registrados') && html.includes('ordenados por clase'))
+  assert.ok(html.includes('Ver como tabla') && html.includes('<table') && html.includes('scope="col"') && html.includes('scope="row"'))
+  assert.ok(html.includes('Barrio A') && html.includes('Casos registrados'))
+  assert.ok(html.includes('Período SE 41–44 · 2026 (26/10/2026 – 22/11/2026)') && html.includes('DGEyC 2025 · límites aproximados'))
+  assert.ok(html.includes('Datos ficticios de demostración'))
+  assert.ok(html.includes('<pattern') && html.includes('nb-swatch-hatch') && html.includes('nb-swatch-dots'))
+  // Ni conteos exactos, ni coordenadas, ni campos ajenos al contrato en el HTML.
+  assert.ok(!/>37</.test(html) && !/>3</.test(html) && !html.includes('count') && !html.includes('latitude'))
+  assert.ok(!/-29\.\d|-66\.\d/.test(html), 'sin coordenadas en el HTML')
+  assert.ok(!html.includes('Menos de 8'))
+  // Un solo límite «dudoso» en la fixture: la nota aparece una vez, en la tabla (en el tooltip, que va por Leaflet).
+  assert.equal(html.split('Límite aproximado en revisión').length - 1, 1)
+})
+
+test('mapa por barrio con U=8: las clases vienen de la API, sin cifras fijas de U=5', () => {
+  const html = renderNeighborhoods({ counts: NB_COUNTS(8) })
+  assert.ok(html.includes('Menos de 8') && html.includes('8–10'))
+  assert.ok(!html.includes('Menos de 5') && !html.includes('5–10'))
+})
+
+test('flag apagado (sin conteos): sólo delimitación, con texto neutro y sin calor, ranking ni tabla', () => {
+  const html = renderNeighborhoods({ counts: null })
+  assert.ok(html.includes('La capa de casos por barrio no está publicada.'))
+  assert.ok(html.includes('Barrio A') && html.includes('DGEyC 2025 · límites aproximados'))
+  assert.ok(!html.includes('Calor por barrio') && !html.includes('Barrios con más casos') && !html.includes('<table') && !html.includes('Ver como tabla'))
+  assert.ok(!html.includes('role="alert"') && !html.includes('Menos de'))
+  assert.ok(renderNeighborhoods({ counts: null, countsLoading: true }).includes('Consultando casos por barrio…'))
+})
+
+test('vista previa del admin: sin conmutadores públicos, ranking opcional y leyenda de la vista previa', () => {
+  const withRanking = renderNeighborhoods({ counts: NB_COUNTS(5), preview: true, showRanking: true, caption: 'Vista previa interna' })
+  assert.ok(!withRanking.includes('role="switch"') && withRanking.includes('Vista previa interna'))
+  assert.ok(withRanking.includes('Barrios con más casos registrados'))
+  const withoutRanking = renderNeighborhoods({ counts: NB_COUNTS(5), preview: true, showRanking: false })
+  assert.ok(!withoutRanking.includes('Barrios con más casos registrados') && withoutRanking.includes('Ver como tabla'))
+})
+
+test('sin delimitación todavía, el componente informa la carga en vez de fallar', () => {
+  const html = renderToStaticMarkup(React.createElement(NeighborhoodMap, { boundaries: null, counts: null }))
+  assert.ok(html.includes('Cargando delimitación de barrios') && !html.includes('role="alert"'))
+})
