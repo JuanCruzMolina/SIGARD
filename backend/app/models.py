@@ -411,8 +411,8 @@ class ConfirmedCase(Base):
     epi_week: Mapped[int] = mapped_column(Integer, nullable=False)
     classification: Mapped[str] = mapped_column(String(20), nullable=False, default="confirmado")
     origin: Mapped[str] = mapped_column(String(20), nullable=False)
-    # Lote de importación SISA (Iteración C). Sin FK todavía: la tabla case_import_batches llega en C.
-    batch_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Lote de importación SISA (Iteración C). NULL en las cargas manuales y en los datos sembrados.
+    batch_id: Mapped[int | None] = mapped_column(ForeignKey("case_import_batches.id"), nullable=True, index=True)
     source_row: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(10), nullable=False, default="activo")
     is_fictitious: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -464,3 +464,58 @@ class WeeklyWeather(Base):
     source: Mapped[str] = mapped_column(String(120), nullable=False)
     updated_by: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CaseImportBatch(Base):
+    """Lote de importación de un Excel SISA (Iteración C). Guarda contadores y el mapeo, nunca el archivo."""
+
+    __tablename__ = "case_import_batches"
+    __table_args__ = (
+        CheckConstraint("status IN ('validado', 'importando', 'importado', 'fallido')", name="case_import_batches_status_check"),
+        CheckConstraint("reference_date_source IN ('fis')", name="case_import_batches_reference_check"),
+        CheckConstraint(
+            "rows_read >= 0 AND rows_valid >= 0 AND rows_error >= 0 AND rows_duplicate >= 0",
+            name="case_import_batches_counts_check",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
+    file_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    file_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Hoja del libro de la que se leyeron las filas (nombre del libro, no un valor de datos).
+    sheet_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Fecha de referencia de los casos del lote: «fis» (inicio de síntomas) en todas las importaciones Excel.
+    reference_date_source: Mapped[str] = mapped_column(String(10), nullable=False)
+    rows_read: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rows_valid: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rows_error: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rows_duplicate: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Nombres canónicos de las columnas de identidad detectadas (sin valores).
+    ignored_columns: Mapped[list] = mapped_column(JSON, nullable=False)
+    # Lista de {column, source, target, status}: el mapeo corregible. `source` es el encabezado tal como viene (hasta
+    # 60 caracteres), también el de columnas no reconocidas; nunca se guardan sus valores.
+    mapping_json: Mapped[list] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False)
+    created_by: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CaseImportRow(Base):
+    """Fila de staging de una carga SISA. Sólo celdas de columnas de caso, ya normalizadas: sin identidad."""
+
+    __tablename__ = "case_import_rows"
+    __table_args__ = (
+        CheckConstraint("status IN ('valida', 'error', 'duplicada')", name="case_import_rows_status_check"),
+        UniqueConstraint("batch_id", "source_row", name="uq_case_import_rows_batch_row"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("case_import_batches.id", ondelete="CASCADE"), nullable=False)
+    source_row: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # {"<columna>": {"v": valor normalizado o null, "bad": motivo o null}}; la columna es la del archivo.
+    cells_json: Mapped[dict] = mapped_column(JSON, nullable=False)
+    neighborhood_id: Mapped[int | None] = mapped_column(ForeignKey("neighborhoods.id"), nullable=True)

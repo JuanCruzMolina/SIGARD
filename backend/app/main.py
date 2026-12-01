@@ -24,6 +24,7 @@ from .reports import router as reports_router
 from .security import hash_password
 from .schemas import AdminLogin
 from .situation import router as situation_router
+from .situation_imports import router as situation_imports_router
 
 
 def create_app(database_url: str | None = None, auto_create_schema: bool | None = None) -> FastAPI:
@@ -87,6 +88,7 @@ def create_app(database_url: str | None = None, auto_create_schema: bool | None 
     application.include_router(prevention_public_router)
     application.include_router(internal_alerts_router)
     application.include_router(situation_router)
+    application.include_router(situation_imports_router)
     application.include_router(public_neighborhoods_router)
 
     # Unhandled errors are answered by Starlette's outermost ServerErrorMiddleware, outside

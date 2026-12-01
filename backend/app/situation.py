@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from .database import get_db
 from .epi_calendar import CALENDAR_VERSION, EpiCalendarError, epi_week as calendar_week, epi_week_bounds, verified_until
 from .geo_utils import geojson_column, locate_neighborhood, parse_geojson
-from .models import ConfirmedCase, ConfirmedCaseAudit, Neighborhood, User, WeeklyWeather, utcnow
+from .models import CaseImportBatch, ConfirmedCase, ConfirmedCaseAudit, Neighborhood, User, WeeklyWeather, utcnow
 from .reports import inside_city
 from .schemas import clean_anonymous_text
 from .security import get_current_admin
@@ -159,7 +159,7 @@ def _plain(value):
     return value.isoformat() if isinstance(value, date) else value
 
 
-def _case_item(case: ConfirmedCase, name: str | None, period: Period) -> dict:
+def _case_item(case: ConfirmedCase, name: str | None, batch_code: str | None, period: Period) -> dict:
     window_ends_on = case.confirmed_on + timedelta(days=period.window_days)
     return {
         "id": case.id,
@@ -173,13 +173,13 @@ def _case_item(case: ConfirmedCase, name: str | None, period: Period) -> dict:
         "window_ends_on": window_ends_on,
         "in_window": case.confirmed_on <= period.reference <= window_ends_on,
         "origin": case.origin,
-        "batch_code": None,  # el código de lote se resuelve en la Iteración C
+        "batch_code": batch_code,
         "source_row": case.source_row,
         "is_fictitious": case.is_fictitious,
     }
 
 
-def _case_detail(case: ConfirmedCase, name: str | None) -> dict:
+def _case_detail(case: ConfirmedCase, name: str | None, batch_code: str | None) -> dict:
     return {
         "id": case.id,
         "latitude": case.latitude,
@@ -193,7 +193,7 @@ def _case_detail(case: ConfirmedCase, name: str | None) -> dict:
         "epi_week": case.epi_week,
         "classification": case.classification,
         "origin": case.origin,
-        "batch_code": None,
+        "batch_code": batch_code,
         "source_row": case.source_row,
         "status": case.status,
         "is_fictitious": case.is_fictitious,
@@ -202,11 +202,17 @@ def _case_detail(case: ConfirmedCase, name: str | None) -> dict:
     }
 
 
+def _with_refs(statement):
+    """Agrega barrio y código de lote (nulos si no hay) a una consulta de casos."""
+    return (
+        statement.outerjoin(Neighborhood, Neighborhood.id == ConfirmedCase.neighborhood_id)
+        .outerjoin(CaseImportBatch, CaseImportBatch.id == ConfirmedCase.batch_id)
+    )
+
+
 def _case_with_neighborhood(db: Session, case_id: int):
     return db.execute(
-        select(ConfirmedCase, Neighborhood.name)
-        .outerjoin(Neighborhood, Neighborhood.id == ConfirmedCase.neighborhood_id)
-        .where(ConfirmedCase.id == case_id)
+        _with_refs(select(ConfirmedCase, Neighborhood.name, CaseImportBatch.code)).where(ConfirmedCase.id == case_id)
     ).first()
 
 
@@ -225,12 +231,11 @@ def list_cases(
     if neighborhood_id is not None:
         conditions.append(ConfirmedCase.neighborhood_id == neighborhood_id)
     rows = db.execute(
-        select(ConfirmedCase, Neighborhood.name)
-        .outerjoin(Neighborhood, Neighborhood.id == ConfirmedCase.neighborhood_id)
+        _with_refs(select(ConfirmedCase, Neighborhood.name, CaseImportBatch.code))
         .where(*conditions)
         .order_by(ConfirmedCase.confirmed_on.desc(), ConfirmedCase.id.desc())
     ).all()
-    items = [_case_item(case, name, period) for case, name in rows]
+    items = [_case_item(case, name, code, period) for case, name, code in rows]
     return {"items": items, "total": len(items), "reference_date": period.reference, "window_days": period.window_days}
 
 
@@ -239,11 +244,11 @@ def case_detail(case_id: int, db: Session = Depends(get_db), admin: User = Depen
     found = _case_with_neighborhood(db, case_id)
     if found is None:
         raise HTTPException(status_code=404, detail="Caso no encontrado")
-    case, name = found
+    case, name, batch_code = found
     # Ver la ubicación exacta es una consulta sensible: se audita sin copiar datos del caso.
     db.add(ConfirmedCaseAudit(case_id=case.id, actor_id=admin.id, action="view_detail"))
     db.commit()
-    return _case_detail(case, name)
+    return _case_detail(case, name, batch_code)
 
 
 @router.patch("/cases/{case_id}", response_model=CaseDetail)
@@ -305,77 +310,100 @@ def _field_error(field: str, message: str) -> dict:
     return {"loc": ["body", field], "msg": message, "type": "value_error"}
 
 
+def case_rules(
+    db: Session, *, latitude: float, longitude: float, address: str | None, confirmed_on: date,
+    symptoms_on: date | None, notified_on: date | None, epi_year: int | None, epi_week: int | None,
+    neighborhood_id: int | None, today: date,
+) -> tuple[list[tuple[str, str]], dict]:
+    """Reglas de un caso, compartidas por la carga manual (B) y la importación SISA (C).
+
+    Devuelve los errores como (campo, mensaje), en el orden de validación, y los datos derivados: dirección limpia,
+    SE calculada o enviada y barrio (sugerido por punto-en-polígono si no viene). Sin efectos en la base.
+    """
+    errors: list[tuple[str, str]] = []
+    inside = inside_city(latitude, longitude)
+    if not inside:
+        errors += [("latitude", OUTSIDE_CITY_MESSAGE), ("longitude", OUTSIDE_CITY_MESSAGE)]
+
+    cleaned = ""
+    try:
+        cleaned = clean_anonymous_text(address) or ""
+    except ValueError as error:
+        errors.append(("address", str(error)))
+    else:
+        if not cleaned:
+            errors.append(("address", "La dirección no puede quedar vacía"))
+        elif len(cleaned) > ADDRESS_MAX_LENGTH:
+            errors.append(("address", f"La dirección admite hasta {ADDRESS_MAX_LENGTH} caracteres"))
+
+    if confirmed_on > today:
+        errors.append(("confirmed_on", "La fecha no puede ser futura"))
+    if notified_on is not None and notified_on > today:
+        errors.append(("notified_on", "La fecha no puede ser futura"))
+    if symptoms_on is not None and symptoms_on > confirmed_on:
+        errors.append(("symptoms_on", "La fecha de síntomas no puede ser posterior a la confirmación"))
+
+    # SE: la calculada con el calendario verificado (también valida el límite) o la enviada, que debe contener
+    # la fecha de confirmación y se audita como «manual».
+    calculated = None
+    try:
+        calculated = calendar_week(confirmed_on)
+    except EpiCalendarError as error:
+        errors.append(("confirmed_on", str(error)))
+    year, number, source = None, None, None
+    if (epi_year is None) != (epi_week is None):
+        missing = "epi_week" if epi_year is not None else "epi_year"
+        errors.append((missing, "Año y semana epidemiológica deben indicarse juntos"))
+    elif epi_year is not None:
+        year, number, source = epi_year, epi_week, "manual"
+        try:
+            start, end = epi_week_bounds(year, number)
+        except EpiCalendarError as error:
+            errors.append(("epi_year", str(error)))
+        else:
+            if not start <= confirmed_on <= end:
+                errors.append(("epi_week", "La semana epidemiológica indicada no contiene la fecha de confirmación"))
+    elif calculated is not None:
+        year, number = calculated
+        source = "calculada"
+
+    # Barrio: el enviado debe existir; si no viene (o viene null), se sugiere con punto-en-polígono.
+    found_id = neighborhood_id
+    if neighborhood_id is not None:
+        if db.get(Neighborhood, neighborhood_id) is None:
+            errors.append(("neighborhood_id", "El barrio indicado no existe"))
+    elif inside:
+        found = locate_neighborhood(db, latitude, longitude)
+        found_id = found.id if found is not None else None
+
+    facts = {
+        "latitude": latitude, "longitude": longitude, "address": cleaned, "neighborhood_id": found_id,
+        "confirmed_on": confirmed_on, "symptoms_on": symptoms_on, "notified_on": notified_on,
+        "epi_year": year, "epi_week": number, "epi_source": source,
+    }
+    return errors, facts
+
+
 @router.post("/cases", response_model=CaseDetail, status_code=201)
 def create_case(
     payload: CaseCreate,
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
-    errors: list[dict] = []
-    inside = inside_city(payload.latitude, payload.longitude)
-    if not inside:
-        errors += [_field_error("latitude", OUTSIDE_CITY_MESSAGE), _field_error("longitude", OUTSIDE_CITY_MESSAGE)]
-
-    address = ""
-    try:
-        address = clean_anonymous_text(payload.address) or ""
-    except ValueError as error:
-        errors.append(_field_error("address", str(error)))
-    else:
-        if not address:
-            errors.append(_field_error("address", "La dirección no puede quedar vacía"))
-        elif len(address) > ADDRESS_MAX_LENGTH:
-            errors.append(_field_error("address", f"La dirección admite hasta {ADDRESS_MAX_LENGTH} caracteres"))
-
-    today = argentina_today()
-    if payload.confirmed_on > today:
-        errors.append(_field_error("confirmed_on", "La fecha no puede ser futura"))
-    if payload.notified_on is not None and payload.notified_on > today:
-        errors.append(_field_error("notified_on", "La fecha no puede ser futura"))
-    if payload.symptoms_on is not None and payload.symptoms_on > payload.confirmed_on:
-        errors.append(_field_error("symptoms_on", "La fecha de síntomas no puede ser posterior a la confirmación"))
-
-    # SE: la calculada con el calendario verificado (también valida el límite) o la enviada, que debe contener
-    # la fecha de confirmación y se audita como «manual».
-    calculated = None
-    try:
-        calculated = calendar_week(payload.confirmed_on)
-    except EpiCalendarError as error:
-        errors.append(_field_error("confirmed_on", str(error)))
-    epi_year, epi_number, epi_source = None, None, None
-    if (payload.epi_year is None) != (payload.epi_week is None):
-        missing = "epi_week" if payload.epi_year is not None else "epi_year"
-        errors.append(_field_error(missing, "Año y semana epidemiológica deben indicarse juntos"))
-    elif payload.epi_year is not None:
-        epi_year, epi_number, epi_source = payload.epi_year, payload.epi_week, "manual"
-        try:
-            start, end = epi_week_bounds(epi_year, epi_number)
-        except EpiCalendarError as error:
-            errors.append(_field_error("epi_year", str(error)))
-        else:
-            if not start <= payload.confirmed_on <= end:
-                errors.append(_field_error("epi_week", "La semana epidemiológica indicada no contiene la fecha de confirmación"))
-    elif calculated is not None:
-        epi_year, epi_number = calculated
-        epi_source = "calculada"
-
-    # Barrio: el enviado debe existir; si no viene (o viene null), se sugiere con punto-en-polígono.
-    neighborhood_id = payload.neighborhood_id
-    if neighborhood_id is not None:
-        if db.get(Neighborhood, neighborhood_id) is None:
-            errors.append(_field_error("neighborhood_id", "El barrio indicado no existe"))
-    elif inside:
-        found = locate_neighborhood(db, payload.latitude, payload.longitude)
-        neighborhood_id = found.id if found is not None else None
-
+    errors, facts = case_rules(
+        db, latitude=payload.latitude, longitude=payload.longitude, address=payload.address,
+        confirmed_on=payload.confirmed_on, symptoms_on=payload.symptoms_on, notified_on=payload.notified_on,
+        epi_year=payload.epi_year, epi_week=payload.epi_week, neighborhood_id=payload.neighborhood_id,
+        today=argentina_today(),
+    )
     if errors:
-        raise HTTPException(status_code=422, detail=errors)
+        raise HTTPException(status_code=422, detail=[_field_error(field, message) for field, message in errors])
 
     case = ConfirmedCase(
-        latitude=payload.latitude, longitude=payload.longitude, address=address, neighborhood_id=neighborhood_id,
-        confirmed_on=payload.confirmed_on, symptoms_on=payload.symptoms_on, notified_on=payload.notified_on,
-        epi_year=epi_year, epi_week=epi_number, classification=payload.classification, origin="manual",
-        status="activo", is_fictitious=False, created_by=admin.id,
+        latitude=facts["latitude"], longitude=facts["longitude"], address=facts["address"],
+        neighborhood_id=facts["neighborhood_id"], confirmed_on=facts["confirmed_on"], symptoms_on=facts["symptoms_on"],
+        notified_on=facts["notified_on"], epi_year=facts["epi_year"], epi_week=facts["epi_week"],
+        classification=payload.classification, origin="manual", status="activo", is_fictitious=False, created_by=admin.id,
     )
     db.add(case)
     db.flush()
@@ -384,7 +412,7 @@ def create_case(
         case_id=case.id,
         actor_id=admin.id,
         action="create",
-        changes_json=json.dumps({"to": saved, "epi_week_source": epi_source}, ensure_ascii=False),
+        changes_json=json.dumps({"to": saved, "epi_week_source": facts["epi_source"]}, ensure_ascii=False),
     ))
     db.commit()
     return _case_detail(*_case_with_neighborhood(db, case.id))
@@ -422,9 +450,10 @@ def case_summary(
 
 
 def _last_load(db: Session) -> dict | None:
-    """Último caso creado. `rows` cuenta los de su mismo origen y minuto sólo en cargas SISA (en manual, null)."""
+    """Último caso creado. En cargas SISA `rows` son los casos de su lote; sin lote (datos sembrados) cuenta los de
+    su mismo origen y minuto. En manual, null."""
     last = db.execute(
-        select(ConfirmedCase.created_at, ConfirmedCase.origin)
+        select(ConfirmedCase.created_at, ConfirmedCase.origin, ConfirmedCase.batch_id)
         .order_by(ConfirmedCase.created_at.desc(), ConfirmedCase.id.desc())
         .limit(1)
     ).first()
@@ -432,7 +461,9 @@ def _last_load(db: Session) -> dict | None:
         return None
     created_at, origin = as_utc(last.created_at), last.origin
     rows = None
-    if origin == "excel_sisa":
+    if origin == "excel_sisa" and last.batch_id is not None:
+        rows = db.scalar(select(func.count()).select_from(ConfirmedCase).where(ConfirmedCase.batch_id == last.batch_id))
+    elif origin == "excel_sisa":
         minute = created_at.replace(second=0, microsecond=0)
         rows = db.scalar(
             select(func.count()).select_from(ConfirmedCase).where(

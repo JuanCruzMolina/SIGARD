@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .schemas import clean_anonymous_text
+from .sisa_columns import CASE_FIELDS
 
 
 # Windows no trae base de zonas horarias del sistema y no se agrega ninguna dependencia: Argentina no
@@ -90,6 +91,22 @@ class CaseCreate(BaseModel):
     epi_year: int | None = None
     epi_week: int | None = Field(default=None, ge=1, le=53)
     classification: Literal["confirmado"]
+
+
+class ImportMappingUpdate(BaseModel):
+    """Elige qué columna del Excel provee un campo del caso (`column: null` quita el proveedor). Cerrado."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    target: str
+    column: int | None
+
+    @field_validator("target")
+    @classmethod
+    def known_field(cls, value: str) -> str:
+        if value not in CASE_FIELDS:
+            raise ValueError("Campo del caso desconocido")
+        return value
 
 
 class NeighborhoodItem(BaseModel):

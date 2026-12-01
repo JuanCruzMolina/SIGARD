@@ -1,6 +1,7 @@
 """Situación actual, Iteración 0: capa de barrios. Datos ficticios generados en la prueba."""
 import importlib.util
 import json
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -317,6 +318,9 @@ def test_locate_cache_detects_direct_writes_by_version(client):
         assert locate_neighborhood(db, -29.415, -66.855).code == "barrio-alfa"
         row = db.scalar(select(Neighborhood).where(Neighborhood.code == "barrio-alfa"))
         row.geom = geojson_value(db, {"type": "MultiPolygon", "coordinates": [[square(-66.75, -29.50, -66.74, -29.49)]]})
-        row.updated_at = utcnow()
+        # Estrictamente posterior a la importación: en Windows el reloj de pared (GetSystemTimeAsFileTime) puede
+        # devolver el mismo instante para la importación y esta escritura si caen en el mismo tick, y entonces la
+        # versión (URL, cantidad, max(updated_at)) no cambia. Era la causa de la falla intermitente en la regresión.
+        row.updated_at = utcnow() + timedelta(seconds=1)
         db.commit()
         assert locate_neighborhood(db, -29.415, -66.855) is None

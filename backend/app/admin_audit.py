@@ -75,6 +75,8 @@ RULE_FIELDS = ("name", "capability", "model", "radio_ids", "threshold", "consecu
 # Situación actual: nombres de campos de casos y clima; sólo el estado de un caso admite valores (cerrados).
 CASE_FIELDS = ("address", "neighborhood_id", "confirmed_on", "symptoms_on", "epi_year", "epi_week", "status")
 CASE_STATUSES = ("activo", "retirado")
+# Importación SISA: sólo el código del lote y conteos (la auditoría nunca guarda valores de casos).
+IMPORT_COUNTS = ("rows_read", "rows_inserted", "rows_error", "rows_duplicate")
 WEATHER_FIELDS = ("temp_max", "temp_min", "temp_mean", "rain", "rain_days", "humidity_mean", "source")
 FILTER_FIELDS = ("category", "action", "actor_id", "date_from", "date_to", "page", "page_size")
 
@@ -182,6 +184,11 @@ def details(db: Session, rows, viewer_audit):
                 weather = changes.get("changes") if isinstance(changes.get("changes"), dict) else {}
                 summary["created"] = changes.get("created") is True
                 summary["changed_fields"] = [field for field in WEATHER_FIELDS if field in weather]
+            elif action == "import":
+                code = text_or_none(changes.get("batch_code"), 40)
+                if code:
+                    target["batch_code"] = code
+                summary = {field: changes[field] for field in IMPORT_COUNTS if isinstance(changes.get(field), int)}
             else:
                 if case_id is not None:
                     target["case_id"] = case_id
