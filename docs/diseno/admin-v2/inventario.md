@@ -839,6 +839,24 @@ Implementada en la rama `MapaSitActual-Admin` (01/12/2026). Alcance y decisiones
   `frontend/security/admin-shell.test.mjs`. Resultados: ver informe de verificación.
 - **Datos:** `backend/tests/situation_fixture.py` genera datos ficticios (`is_fictitious`), no es carga real.
 
+## Situación actual · Iteración C (C1–C5, Excel SISA)
+
+- **Pantalla nueva:** `/admin/situacion/excel` (`frontend/src/pages/AdminSituacionExcel.jsx` y `AdminSituacionExcel.css`).
+  Stepper de tres pasos con `aria-current`; C1 subir, C2 errores de archivo, C3 mapeo y validación, C4 importando (progreso
+  indeterminado con `aria-busy`) y C5 resultado. Se entra desde «Subir Excel SISA» en el mapa (encabezado y estado vacío) y
+  en la carga manual.
+- **Servicio:** `services/situation.mjs` (`previewImport`, `updateImportMapping`, `confirmImport`, `getImport`, `listImports`,
+  `downloadTemplate`, `downloadErrorsCsv`) y funciones puras (validación previa, etiquetas, contadores, mapeo permitido,
+  `saveBlob`). `services/citizenReports.js` suma `apiUpload` y `apiDownload`, sin cambiar `apiRequest`.
+- **Pruebas:** `frontend/security/situation-excel.test.mjs` (`npm run test:situation`) y
+  `frontend/scripts/situation-excel.browser.mjs` (`npm run test:situation:excel:browser`, con `situation_browser_fixture.py --sisa`).
+- **Contrato final:** selector «Hoja» (C3) cuando el libro tiene más de una; «No se usan» (`unused_columns`) separado de
+  «Se ignoran al importar» (identidad); la nota FIS aparece en C1, C3 y C5; «Columnas que se usan» lista coordenadas,
+  domicilio y FIS como obligatorias, y la semana FIS y la clasificación como opcionales.
+- **Desvíos del diseño:** el resultado no muestra barrios ni semanas cubiertas (la API no los devuelve); latitud y longitud
+  pueden venir separadas o combinadas; el texto de C4 no promete que una interrupción deje casos marcados (la importación
+  es atómica).
+
 ## Situación actual · Iteración B (B1–B3 y edición)
 
 Implementada en la rama `MapaSitActual-Admin` (01/12/2026). Alcance y decisiones en el SPEC

@@ -100,6 +100,13 @@ PATCH /api/v1/admin/situation/cases/{case_id}
 GET   /api/v1/admin/situation/summary
 GET   /api/v1/admin/situation/weather/{epi_year}/{epi_week}
 POST  /api/v1/admin/situation/weather
+POST  /api/v1/admin/situation/imports/preview
+GET   /api/v1/admin/situation/imports
+GET   /api/v1/admin/situation/imports/template.xlsx
+GET   /api/v1/admin/situation/imports/{batch_id}
+PATCH /api/v1/admin/situation/imports/{batch_id}/mapping
+POST  /api/v1/admin/situation/imports/{batch_id}/confirm
+GET   /api/v1/admin/situation/imports/{batch_id}/errors.csv
 ```
 
 Los endpoints epidemiológicos públicos leen exclusivamente el lote marcado
@@ -204,6 +211,69 @@ Código en `app/situation.py` (rutas), `app/situation_schemas.py` (contratos) y 
 - `GET /api/v1/admin/situation/neighborhoods/locate?lat=&lng=` (admin) devuelve
   `{neighborhood: {id, code, name, review_status} | null, inside_city: bool}`. Fuera de la ciudad responde
   200 con `inside_city: false` y `neighborhood: null`; fuera de rango global de coordenadas responde 422.
+
+#### Importación de Excel SISA, Iteración C (admin)
+
+Código en `app/situation_imports.py` (rutas), `app/sisa_workbook.py` (lectura en memoria y elección de hoja),
+`app/sisa_rows.py` (validación y duplicadas), `app/sisa_columns.py` (alias) y `app/situation.py` (`case_rules`, reglas
+compartidas con B). Dependencias agregadas: `openpyxl==3.1.5` y `python-multipart==0.0.34`. Migración
+`20261201_03_case_imports` (`case_import_batches` con `sheet_name` y `reference_date_source`, `case_import_rows` y la FK
+`confirmed_cases.batch_id`).
+
+Formato real de SISA (01/12/2026): dos hojas, «Revision» (sin coordenadas) y «Hoja 1» (con `geocod_latitud_longitud`).
+
+- **Sin disco.** El archivo se parsea en memoria (python-multipart) y el libro se abre desde un `BytesIO`. No se usa
+  `UploadFile` de Starlette, que en 0.38 vuelca a disco cualquier parte mayor de 1 MB. Ningún archivo ni valor de
+  identidad se guarda, se devuelve en un error o se registra en logs.
+- **Identidad, no leída.** `Id Evento caso` y `Grupo etario diagnóstico` (también apellido, nombre, DNI, teléfono,
+  fecha de nacimiento y correo, si el archivo los trae). Su nombre canónico queda en `ignored_columns`.
+- **Sin uso, no leída.** Las columnas reconocidas sin uso y las no reconocidas. Sus encabezados (sólo nombres) van en
+  `unused_columns`.
+- **Staging.** `case_import_rows.cells_json` guarda, sólo para las columnas de caso, `{"v", "bad"}` normalizado. Así el
+  remapeo revalida sin volver al archivo.
+
+| Método y ruta | Comportamiento |
+|---|---|
+| `POST /imports/preview` (201) | `multipart/form-data` con `file` (`.xlsx`, ≤ 10 MB) y, opcional, `sheet` (nombre de hoja). Crea un lote `validado` (código `SISA-AAAA-MM-DD-NN`) y devuelve `{batch, mapping, counts, unused_columns, sheet, sheets, rows}`. `sheets` es `[{name, recognized, has_coordinates}]`; `rows` son las primeras 200 filas: `source_row`, `status` `valida\|error\|duplicada`, `reason`, `latitude`, `longitude`, `address`, `symptoms_on` (la FIS), `neighborhood`. Cambiar de hoja es reenviar el archivo con otro `sheet`: crea un lote nuevo. |
+| `PATCH /imports/{id}/mapping` | Cuerpo `{target, column}` (`column: null` quita el proveedor). Sólo acepta una columna del mismo campo; revalida y devuelve lo mismo que el preview. 409 si el lote no está `validado`. |
+| `POST /imports/{id}/confirm` | Importa las válidas (`origin="excel_sisa"`, `batch_id`, `source_row`, `is_fictitious=false`), revalida duplicadas contra la base y registra la auditoría `import`. Devuelve `{batch, mapping, counts}`. |
+| `GET /imports/{id}` | Estado, conteos, mapeo y `progress: {total, processed}` (0 hasta terminar; la importación es síncrona). |
+| `GET /imports/{id}/errors.csv` | Filas con error o duplicadas: `fila, estado, motivo, latitud, longitud, domicilio, fis`. `safe_cell` y `Cache-Control: no-store`. |
+| `GET /imports` | Últimas 10 cargas. |
+| `GET /imports/template.xlsx` | Plantilla con `Calle Domicilio, Numero Domicilio, geocod_latitud, geocod_longitud, Fecha de inicio de síntomas, Semana Epi FIS, CLASIFICACION CASO` (sin identidad), generada en memoria. |
+
+**Destinos del mapeo** (`PATCH .../mapping`): `latitude`, `longitude`, `coordinates`, `street`, `street_number`,
+`address`, `symptoms_on` (FIS), `epi_week_fis` y `classification`. Cada columna sólo sirve a su campo.
+
+**Errores (422).** Formato distinto de `.xlsx`, tipo de archivo no admitido, más de 10 MB, archivo vacío o sin firma
+ZIP, `.xlsx` dañado, hoja inexistente, encabezado no reconocido, sin filas de datos, sin columnas de coordenadas
+(latitud y longitud, o combinada), sin columnas de domicilio (calle, o domicilio), sin FIS (`Falta la columna Fecha de
+inicio de síntomas (FIS).`), columna de identidad, no usada o de otro campo en el mapeo. El 404 es para lotes
+inexistentes; el 409, para lotes que ya no están en `validado` (mapeo) o que están en curso (confirmación).
+
+**Motivos por fila.** `Sin coordenadas` (hay domicilio), `Sin coordenadas ni domicilio`, `Sin domicilio`
+(hay coordenadas), `Coordenadas no numéricas` (separadas), `Coordenadas inválidas` (combinada), `Sin fecha de
+inicio de síntomas`, `Fecha de inicio de síntomas inválida`, `La SE FIS no coincide con la fecha`, `No es un caso
+confirmado`, `Sin clasificación`, y los de `case_rules` (fuera de la ciudad, FIS futura, fuera del calendario, domicilio
+con datos personales). Duplicadas: `Repetida dentro del archivo` y `Ya cargada en la base` (punto a 5 decimales y misma FIS).
+
+**Decisiones y límites.**
+- Hoja: sin `sheet` se usa la primera con coordenadas con valores; «Revision» de la fixture, sin valores, no se elige sola.
+  `has_coordinates` no devuelve valores: sólo indica si hay alguna celda no vacía en esas columnas.
+- Fecha de referencia: la FIS para todo caso importado (`confirmed_on = symptoms_on = FIS`), por decisión del responsable
+  del 01/12/2026. La ventana de transmisión de estos casos se cuenta desde la FIS y no es directamente comparable con
+  la de los casos manuales, que usan la confirmación.
+- Sin columna de clasificación se asume «confirmado»; con la columna, una celda vacía es error de fila.
+- La SE del archivo sólo verifica la FIS: sin columna de SE no se compara nada, y un texto no numérico se ignora.
+- Las columnas de notificación y de confirmación no se importan (`notified_on` queda vacío).
+- Sin valores de identidad, las filas de identidad no cuentan: una fila sin datos en las columnas de caso se descarta
+  como vacía (no entra en `rows_read`).
+- La importación es síncrona; `confirm` reclama el lote con un UPDATE condicional (`validado` → `importando`).
+  Reconfirmar un lote `importado` responde 200 con el mismo resultado y no crea casos.
+- `created_at` de los casos del lote es el mismo instante; `summary.last_load.rows` cuenta los casos de su lote.
+- `is_fictitious` es `false` en toda carga por API (criterio de B). Los datos ficticios de prueba no se marcan
+  como tales al importarse.
+- Las celdas con fórmula se leen con su valor calculado; sin valor quedan vacías.
 
 ## Contenido preventivo editable — módulo 6
 

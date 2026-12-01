@@ -29,10 +29,16 @@ un **prototipo académico**: no es un sistema operativo de vigilancia.
 | 14 | Barrios digitalizados: límites aproximados, 49 nombres dudosos y PostGIS sin verificar | Modelo / datos | Medio | Medio |
 | 15 | Situación actual: ventana de transmisión de 8–12 días (por defecto 10) sin validación epidemiológica | Situación actual | Medio | Medio (requiere decisión) |
 | 16 | Situación actual: clima por SE sin fuente oficial definida | Situación actual / datos | Medio | Medio |
-| 17 | Situación actual: sin Excel SISA en pantalla (Iteración C); PostGIS sin verificar | Situación actual | Medio | Medio |
+| 17 | Situación actual: PostGIS sin verificar (incluida la migración de lotes de Excel SISA) | Situación actual | Medio | Medio |
 | 18 | Situación actual: calendario epidemiológico validado hasta el 02/01/2027 | Situación actual / datos | Medio | Medio |
 | 19 | Carga manual: enlaces cortos de mapas sin resolver y coordenadas sólo por texto | Situación actual | Bajo | Bajo |
 | 20 | Carga manual sin fecha de síntomas ni de notificación | Situación actual | Medio | Medio |
+| 21 | Fecha de referencia FIS en importaciones: la ventana y la SE de los casos importados se cuentan desde el inicio de síntomas; los manuales, desde la confirmación | Situación actual | Medio | Medio |
+| 22 | Excel SISA: importación síncrona (progreso indeterminado); duplicadas sólo por punto a 5 decimales y misma fecha de FIS | Situación actual | Bajo | Bajo |
+| 23 | Excel SISA: la revisión muestra las primeras 200 filas; el resultado no informa barrios ni semanas cubiertas | Situación actual | Bajo | Bajo |
+| 24 | Excel SISA: hoja elegida por coordenadas y columna combinada «lat, lng» (coma o punto y coma); sin columna de barrio; hasta 10 MB y 20.000 filas de datos | Situación actual | Bajo | Bajo |
+| 25 | Excel SISA: tras importar, el staging de error y duplicadas de cada lote se conserva para el reporte; los lotes sin importar se purgan a los 7 días | Situación actual | Bajo | Bajo |
+| 26 | Excel SISA: en PostgreSQL, dos lotes distintos confirmados a la vez pueden importar el mismo punto y la misma FIS | Situación actual / datos | Medio | Medio |
 
 ## Administración y auditoría
 
@@ -221,23 +227,19 @@ puertos libres, no en paralelo con las suites de navegador.
 - **Posible solución:** definir la fuente oficial (servicio meteorológico o institucional), registrarla
   en el campo `source` y, si corresponde, importar el dato de forma automática y auditada.
 
-### 17. Carga pendiente y PostGIS sin verificar
-- **Qué pasa:** la carga manual de un caso está en la pantalla desde la Iteración B; «Subir Excel SISA» sigue deshabilitado
-  hasta la Iteración C. Los lotes llegan hoy sólo por la API o por el fixture
-  ficticio. La migración `20261201_02` y el punto-en-polígono (`ST_Contains`) no se verificaron en PostGIS.
-- **Impacto:** los casos se cargan de a uno desde la pantalla o por la API; no hay carga por lotes
-  desde la interfaz hasta la Iteración C. Las pruebas de las Iteraciones A y B corren sobre SQLite; la verificación en
-  PostgreSQL/PostGIS está pendiente. Resultados en el informe de verificación.
-- **Posible solución:** completar C con sus pruebas, y ejecutar la migración y las consultas en
-  PostGIS real, sin iniciar Docker fuera de una autorización explícita.
+### 17. PostGIS sin verificar (Situación actual)
+- **Qué pasa:** la carga manual (Iteración B) y la importación de Excel SISA (Iteración C) están en la pantalla. La migración
+  `20261201_02` y la de lotes `20261201_03`, el punto-en-polígono (`ST_Contains`) y la consulta de lotes no se verificaron en PostGIS.
+- **Impacto:** las pruebas de las Iteraciones A, B y C corren sobre SQLite; la verificación en PostgreSQL/PostGIS está pendiente.
+  Resultados en el informe de verificación.
 
 ### 18. Calendario epidemiológico validado hasta el 02/01/2027
 - **Qué pasa:** el calendario `ar-snvs-2020-2026-v1` llega hasta el sábado 02/01/2027. Desde el 03/01/2027 no
   se pueden guardar ni editar casos con fecha posterior a ese límite, porque la SE no se puede derivar, y el
   resumen sin filtros responde `current_epi_week: null`.
 - **Impacto:** la pantalla avisa del límite, deshabilita el selector de SE y muestra los casos por fecha
-  («Confirmados entre»). La consulta por fecha sigue funcionando. La carga manual y el Excel SISA aplicarán la
-  misma regla cuando se implementen. No se extrapola el calendario.
+  («Confirmados entre»). La consulta por fecha sigue funcionando. La carga manual (B) y el Excel SISA (C) ya
+  aplican la misma regla. No se extrapola el calendario.
 - **Posible solución:** incorporar el calendario oficial 2027 como una nueva versión de `epi_calendar.py`, con
   su prueba de límites, y actualizar `calendar_rules.py` del ML en el mismo cambio.
 
@@ -256,6 +258,62 @@ puertos libres, no en paralelo con las suites de navegador.
 - **Impacto:** los análisis que usen inicio de síntomas o notificación sólo tendrán datos de la carga por lote (Excel
   SISA, Iteración C).
 - **Posible solución:** sumar los campos al formulario si el diseño lo incorpora, o tomarlos del Excel SISA.
+
+### 21. Fecha de referencia FIS en importaciones
+- **Qué pasa:** por decisión del responsable (01/12/2026), los casos importados desde el Excel SISA toman como fecha de
+  referencia la FIS (inicio de síntomas): `confirmed_on = symptoms_on = FIS`. Los casos cargados a mano usan la fecha de
+  confirmación.
+- **Impacto:** la ventana de transmisión de los casos importados se cuenta desde el inicio de síntomas y la de los manuales,
+  desde la confirmación. Las dos fuentes no son directamente comparables en un mismo análisis.
+- **Posible solución:** si el análisis necesita una sola referencia, separar la fuente en las consultas
+  (`origin`/`batch_id`, `reference_date_source` del lote) o recalcular con un criterio común, con nueva decisión.
+
+### 22. Importación síncrona y duplicadas por punto
+- **Qué pasa:** la importación es una sola petición: el progreso es indeterminado hasta la respuesta. Una fila es duplicada
+  si el punto (redondeado a 5 decimales) y la fecha de inicio de síntomas coinciden, dentro del archivo o contra la base,
+  también contra casos retirados. La revalidación al confirmar se hace dentro de la transacción del reclamo del lote; el
+  caso de dos lotes en paralelo sobre PostgreSQL es el ítem 26.
+- **Impacto:** un archivo grande puede tardar sin avance visible. Dos casos distintos en el mismo punto y el mismo día se
+  marcan como duplicados y no se importan.
+- **Posible solución:** progreso real por lotes y un criterio de duplicado que use el identificador del evento, con
+  decisión del responsable.
+
+### 23. Revisión limitada y resultado sin barrios ni semanas
+- **Qué pasa:** la API devuelve las primeras 200 filas del lote; las pestañas filtran sólo esas. El resultado no muestra
+  barrios ni semanas cubiertas porque la respuesta de confirmación no los trae.
+- **Impacto:** en lotes de más de 200 filas, la revisión en pantalla no cubre todas; el resto se ve en el reporte de errores
+  y en el mapa.
+- **Posible solución:** paginar las filas en la API y agregar a la respuesta de confirmación el resumen por barrio y SE.
+
+### 24. Hoja y formato de la importación
+- **Qué pasa:** se usa la primera hoja con coordenadas con valor, o la que se elige en «Hoja». La coordenada combinada
+  «lat, lng» acepta coma o punto y coma como separador. No se usa una columna de barrio del archivo: el barrio se calcula con
+  la ubicación. Las columnas sin alias conocido no se leen. El archivo tiene como máximo 10 MB y 20.000 filas de datos en la
+  hoja elegida; por encima, responde 422 y no crea lote. El número de domicilio admite hasta 10 caracteres alfanuméricos
+  («123», «123 B», «S/N»).
+- **Impacto:** un libro con otro formato (por ejemplo, sin encabezado SISA) se rechaza con mensaje; la pantalla no adapta
+  columnas por su cuenta.
+- **Posible solución:** ampliar los alias o ofrecer un mapeo manual de columnas no reconocidas, con decisión de alcance.
+
+### 25. Staging de Excel SISA tras la importación
+- **Qué pasa:** al confirmar, las filas válidas salen de `case_import_rows` porque ya son casos. Las de error y duplicadas
+  se conservan, con sólo celdas ya validadas y sin columnas de identidad, para que `errors.csv` siga disponible después de
+  importar. Quedan mientras exista el lote importado: no tienen purga propia. Los lotes validado o fallido, sin importar, se
+  purgan con su staging al crear un lote nuevo si tienen más de 7 días; hasta entonces conservan su staging.
+- **Impacto:** un lote importado con muchos errores deja filas de staging sin valores de identidad. El tamaño es el de
+  su archivo, como mucho 20.000 filas.
+- **Posible solución:** generar el reporte al confirmar y guardarlo en el lote, o purgar las filas de un lote importado a
+  los N días; con decisión del responsable sobre la retención.
+
+### 26. Duplicados entre lotes confirmados a la vez en PostgreSQL
+- **Qué pasa:** el reclamo del lote (`validado` → `importando`) y la revalidación de duplicadas van en una sola transacción.
+  En SQLite el bloqueo de escritura serializa las confirmaciones, así que dos lotes no se pisan. En PostgreSQL, dos lotes
+  distintos confirmados en paralelo leen la base antes de que el otro confirme y pueden importar el mismo punto con la misma
+  FIS. El mismo lote sí se protege: el reclamo lo bloquea.
+- **Impacto:** no se da con el uso previsto (un archivo a la vez por admin). Un doble envío de dos archivos simultáneos
+  puede duplicar casos. La verificación en PostgreSQL sigue pendiente (ítem 17).
+- **Posible solución:** serializar las importaciones con un bloqueo de aplicación (bloqueo consultivo de PostgreSQL) o una
+  restricción única sobre el punto redondeado y la fecha. Esta última necesita migración y tratar los casos existentes.
 
 ## Pendientes institucionales relacionados
 

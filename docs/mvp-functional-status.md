@@ -44,6 +44,19 @@ Cierre funcional del 21/10/2026: rama `entrenamiento-ML`. Alcance: prototipo aca
 no sistema sanitario operativo. Esta matriz contrasta documentación con código;
 no toma los estados históricos del plan como prueba de implementación.
 
+## Situación actual · Iteración C (importación de Excel SISA, admin) — 01/12/2026
+
+Pantallas C1–C5 del SPEC `docs/specs/admin-situacion-actual.md` (§8), en `/admin/situacion/excel`. Implementada en SQLite
+(backend y frontend); PostGIS sin verificar.
+
+- **Backend:** subida multipart en memoria (sin escribir el archivo), normalización de encabezados, validación por fila,
+  remapeo, confirmación idempotente, reporte de errores neutralizado y plantilla.
+- **Frontend:** stepper de tres pasos, selector de hoja, mapeo con selects, contadores y pestañas, progreso indeterminado,
+  resultado y descargas autenticadas. Validación previa de extensión y tamaño; el navegador no lee el archivo. La ventana y la
+  SE de los casos importados se cuentan desde el inicio de síntomas (FIS).
+- **Pruebas:** `npm run test:situation` (validación, etiquetas, transporte y privacidad), `npm run test:situation:excel:browser`
+  (recorrido C1–C5 con libros ficticios generados en memoria) y `backend/tests/test_situation_imports.py`.
+
 ## Situación actual · Iteración B (carga manual y edición, admin) — 01/12/2026
 
 Pantallas B1–B3 del SPEC `docs/specs/admin-situacion-actual.md` (§7), solo para administración, en

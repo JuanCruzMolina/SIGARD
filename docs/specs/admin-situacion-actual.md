@@ -260,7 +260,7 @@ En esta iteración también se implementan `epi_calendar.py` (§3) y el seed fic
 
 **Estado del backend (01/12/2026).** Implementado en SQLite (`backend/app/situation.py`, `situation_schemas.py`,
 `tests/test_situation_create.py`). Sin migración: las columnas de A bastan. La verificación en PostGIS queda
-pendiente, igual que en A. El frontend de B queda para su capa.
+pendiente, igual que en A. El frontend de B se documenta más abajo.
 
 Decisiones tomadas en la implementación:
 - **Errores por campo.** Las validaciones de contenido se hacen en la ruta y responden 422 con
@@ -319,21 +319,76 @@ Decisiones tomadas en la implementación:
 
 **Backend** (agrega `openpyxl` y `python-multipart`)
 
-1. `POST /api/v1/admin/situation/imports/preview` (multipart, archivo `.xlsx` de hasta 10 MB):
+1. `POST /api/v1/admin/situation/imports/preview` (multipart, archivo `.xlsx` de hasta 10 MB y 20.000 filas de datos en la hoja elegida; al superar el tope la lectura se corta y responde 422):
    - Lee **en memoria** con `openpyxl.load_workbook(read_only=True, data_only=True)`. **No escribe el archivo en disco.**
    - Detecta la fila de encabezado; puede portar la lógica de `ml/src/sigard_ml/official/excel.py` sin importarla.
    - Normaliza los nombres (sin tildes, minúsculas) y mapea con los alias de `ml/src/sigard_ml/official/settings.py:44-69`, portados a `backend/app/sisa_columns.py`.
    - **Las columnas de identidad no se leen:** se registran sólo sus nombres en `ignored_columns`.
    - Valida cada fila. Estados posibles: `valida`, `error` (sin coordenadas ni domicilio, fecha inválida o futura, fuera de la ciudad) y `duplicada` (mismo punto redondeado a 5 decimales y misma fecha de confirmación, dentro del archivo o contra la base).
    - Crea un `case_import_batches` en estado `validado`.
-   - Guarda las filas válidas normalizadas en una tabla de staging o en JSON asociado al lote, **sin columnas de identidad**.
+   - Guarda las filas normalizadas en `case_import_rows`, **sin columnas de identidad** ni valores crudos que no hayan pasado la validación (ver «Domicilio»).
    - Devuelve `{batch, mapping:[{source, target, status}], counts, rows:[…primeras 200…]}`.
-2. `PATCH /imports/{batch_id}/mapping`: corrige la asignación de una columna y revalida.
-3. `POST /imports/{batch_id}/confirm`: importa las filas válidas con `origin="excel_sisa"`, `batch_id` y `source_row`, y registra auditoría `import`. Es idempotente: un lote importado no se reimporta.
+2. `PATCH /imports/{batch_id}/mapping`: corrige la asignación de una columna y revalida, sólo si el lote sigue `validado` (escritura bloqueada sobre el lote; si cambió, 409).
+3. `POST /imports/{batch_id}/confirm`: importa las filas válidas con `origin="excel_sisa"`, `batch_id` y `source_row`, y registra auditoría `import`. Es idempotente: un lote importado no se reimporta. El reclamo (`validado` → `importando`), la revalidación de duplicadas y la importación van en una sola transacción. Al terminar, las filas válidas salen del staging.
 4. `GET /imports/{batch_id}`: estado y progreso. Si la importación es síncrona, el progreso se informa al terminar.
 5. `GET /imports/{batch_id}/errors.csv`: reporte de errores con `safe_cell`, sin columnas de identidad.
 6. `GET /imports`: últimas cargas.
 7. `GET /imports/template.xlsx`: plantilla con los encabezados aceptados, generada con openpyxl.
+
+**Estado del backend (01/12/2026, formato real de SISA).** Implementado en SQLite (`backend/app/situation_imports.py`,
+`sisa_workbook.py`, `sisa_rows.py`, `sisa_columns.py`; migración `20261201_03_case_imports`; pruebas
+`tests/test_situation_imports.py` con el fixture `tests/sisa_fixture.py`). Las reglas de caso de B están en
+`situation.case_rules`, compartida por la carga manual y la importación. La verificación en PostGIS queda pendiente, igual
+que en A y B. El frontend de C está en `AdminSituacionExcel.jsx` (ver «Estado del frontend»).
+
+Decisiones tomadas en la implementación:
+- **Hojas.** `preview` acepta el campo de formulario `sheet`. Sin él se elige la primera hoja con coordenadas con valores;
+  si ninguna, la primera con columnas de coordenadas en el encabezado; si no, la primera con encabezado reconocido. Así
+  «Revision» (sin coordenadas) no se usa salvo que se pida. La respuesta trae `sheet` (la usada) y
+  `sheets: [{name, recognized, has_coordinates}]`. `has_coordinates` exige un encabezado de coordenadas y al menos una
+  celda no vacía en esas columnas; nunca devuelve sus valores. El lote guarda la hoja (`sheet_name`). Cambiar de hoja es
+  reenviar el archivo con otro `sheet`, que crea un lote nuevo: el archivo no se guarda.
+- **Fecha de referencia (decisión del responsable, 01/12/2026).** Todo caso importado por Excel tiene
+  `confirmed_on = symptoms_on = FIS`, y el lote guarda `reference_date_source = "fis"`. La columna de confirmación y la de
+  notificación no se importan. Sin columna FIS, el archivo responde 422 «Falta la columna Fecha de inicio de síntomas
+  (FIS)». Una FIS vacía, inválida, futura o fuera del calendario verificado es un error de fila.
+- **Coordenadas.** Campos `latitude`/`longitude` (alias `geocod_latitud`, `geocod_longitud`) y `coordinates`, la columna
+  combinada (`geocod_latitud_longitud`, `georreferencia`, `coordenadas`, `lat long`, `latitud longitud`) con «lat, lng» o
+  «lat; lng», y «−» como signo. Una fila usa las separadas si trae ambas; si no, la combinada. Combinada no numérica:
+  «Coordenadas inválidas». Separada no numérica: «Coordenadas no numéricas».
+- **Domicilio.** `street` (`Calle Domicilio`) y `street_number` (`Numero Domicilio`, entero o texto) se concatenan. Si no
+  hay calle, vale `address` (`geocod_direccion_normalizada` o `Domicilio`). El texto compuesto pasa por
+  `clean_anonymous_text` y el límite de 160 caracteres. `Numero Domicilio` pasa por `clean_anonymous_text` y debe tener hasta 10
+  caracteres alfanuméricos («123», «123 B», «S/N»). Lo que no cumple, o trae un teléfono, DNI o correo, se guarda como
+  `{"v": null, "bad": motivo}` sin el valor, y la fila es un error. Lo mismo para calle y dirección normalizada, que sólo
+  guardan el texto validado.
+- **SE de la FIS.** `epi_week_fis` (`Semana Epi FIS`): un número (o float entero) debe coincidir con la SE calculada de la
+  FIS; si no, «La SE FIS no coincide con la fecha». Un texto no numérico se ignora. La comparación es sólo con la SE, nunca
+  con el año calendario (SE 52/53 en enero y SE 1 en diciembre).
+- **Clasificación.** `classification` (`CLASIFICACION CASO`): «caso confirmado» o «confirmado» son válidas; otro valor,
+  «No es un caso confirmado»; vacío, «Sin clasificación». Sin columna, se asume confirmado.
+- **Identidad y no usadas.** `Id Evento caso` y `Grupo etario diagnóstico` son identidad: no se leen y su nombre canónico
+  queda en `ignored_columns`. Las columnas reconocidas sin uso (localidad, departamento, provincia, país, sitio de
+  adquisición, fechas de confirmación y de notificación, `geocod_*` no usadas) y las no reconocidas no se leen. Sus
+  encabezados, sólo nombres, van en `unused_columns` y en `mapping_json`; nunca sus valores. Sustituye a la versión
+  anterior, que los identificaba como «Columna N».
+- **Duplicadas.** Punto a 5 decimales y FIS (la fecha de referencia). Se comparan con toda la base, también con los casos
+  retirados, y se revalidan al confirmar, dentro de la misma transacción del reclamo. Dos lotes distintos confirmados a la vez
+  sobre PostgreSQL pueden no detectar el duplicado entre ellos (límite en `limitaciones.md`, ítem 26).
+- **Staging.** Al confirmar, las filas válidas se borran de `case_import_rows` (ya son casos). Error y duplicadas se conservan
+  para `errors.csv`, con sólo celdas ya validadas. Los lotes validado o fallido de más de 7 días se purgan, con su staging,
+  al crear un lote nuevo; un lote importado no se purga.
+- **Límite de filas.** Más de 20.000 filas de datos en la hoja elegida responde 422 «El archivo supera 20.000 filas; dividilo en
+  partes.» y no crea lote.
+- **Remapeo.** `PATCH /imports/{id}/mapping` recibe `{target, column}`. Targets válidos: `latitude`, `longitude`,
+  `coordinates`, `street`, `street_number`, `address`, `symptoms_on`, `epi_week_fis`, `classification`. Sólo admite una
+  columna del mismo campo: la combinada no sirve para latitud ni al revés. Identidad, columnas no usadas e inexistentes
+  responden 422. Fuera de `validado`, 409.
+- **Plantilla.** Encabezados `Calle Domicilio`, `Numero Domicilio`, `geocod_latitud`, `geocod_longitud`,
+  `Fecha de inicio de síntomas`, `Semana Epi FIS`, `CLASIFICACION CASO`. Sin identidad.
+- **CSV de errores.** `fila, estado, motivo, latitud, longitud, domicilio, fis`, con `safe_cell`.
+- **Sin cambios.** Staging `case_import_rows`, lectura en memoria, confirmación idempotente con reclamo atómico, auditoría
+  `import` sin valores de casos, `last_load` por lote, `is_fictitious = false` y las fórmulas leídas con su valor calculado.
 
 **Frontend.** `pages/AdminSituacionExcel.jsx` en `/admin/situacion/excel`, con stepper de 3 pasos:
 1. **Subir.** Zona de arrastre, «Columnas que se usan», «Se ignoran al importar» y «Últimas cargas».
@@ -341,6 +396,34 @@ Decisiones tomadas en la implementación:
 3. **Importar y resultado.** Barra de progreso, resultado y descarga del reporte.
 
 Estados de error: formato no admitido y faltan columnas obligatorias (C2).
+
+**Estado del frontend (corrección de C).** La tarjeta del archivo envuelve el nombre y los controles: a 390 px el nombre ocupa
+la fila completa y hoja y botón van debajo (`excel-file-actions`); el nombre se corta antes de la extensión. El stepper lleva
+línea entre pasos desde 560 px. «Id Evento caso» y «Grupo etario diagnóstico» tienen su rótulo en `IDENTITY_LABELS`.
+Verificación: `test:situation` (`situation-excel.test.mjs`) y `test:situation:excel:browser`, que mide el nombre a 390 px (≥150 px)
+y los controles recortados.
+
+**Estado del frontend (01/12/2026).** Implementado: `pages/AdminSituacionExcel.jsx` y `AdminSituacionExcel.css` en `/admin/situacion/excel`
+(stepper de tres pasos con `aria-current`); servicio `services/situation.mjs` (`previewImport`, `updateImportMapping`, `confirmImport`,
+`getImport`, `listImports`, `downloadTemplate`, `downloadErrorsCsv`) y funciones puras; `services/citizenReports.js` con `apiUpload` y
+`apiDownload`, sin cambiar `apiRequest`. «Subir Excel SISA» queda habilitado en A (encabezado y estado vacío) y en B (encabezado).
+Verificación: `npm run test:situation` (`frontend/security/situation-excel.test.mjs`) y `npm run test:situation:excel:browser`, con
+`backend/tests/situation_browser_fixture.py --sisa` (SQLite descartable, libros ficticios generados en memoria, sin disco).
+
+Decisiones tomadas en la implementación:
+- **Fecha de referencia.** Por decisión del responsable, la ventana y la SE de los casos importados se cuentan desde la fecha de inicio de síntomas (FIS). La pantalla lo indica en C1, C3 y C5 (`FIS_NOTE`) y muestra la columna FIS.
+- **Hojas y contrato.** El selector «Hoja» aparece si la API envía más de una hoja; cambiar de hoja reenvía el mismo archivo (guardado sólo en memoria) con `sheet` y crea un lote nuevo. «No se usan» (`unused_columns`) va separada de «Se ignoran al importar» (identidad). Los targets son los del contrato final (`epi_week_fis`, coordenadas combinadas, calle y número, FIS y clasificación) y las filas traen `symptoms_on`, no la fecha de confirmación.
+- **Archivo.** Se sube tal cual en multipart; el navegador no lo lee ni lo guarda. Validación previa sólo de extensión, vacío y 10 MB; el resto lo responde la API.
+- **Mapeo.** El selector de cada columna elige «usar para» el campo o «no usar esta columna»; la API sólo cambia la columna que provee un campo. Las columnas de identidad, ignoradas o no reconocidas no tienen selector.
+- **Errores.** C2 muestra el mensaje del servidor, el título y cómo resolverlo. 409 y 500 de la importación se tratan aparte.
+- **Resultado.** Importados, rechazados y filas leídas, con «Ver en el mapa» (SE de la fecha más reciente de las filas válidas), reporte de errores y «Subir otro archivo». No muestra barrios ni semanas cubiertas: la API no los devuelve.
+- **Progreso.** Indeterminado (`role="progressbar"`, `aria-busy`) hasta la respuesta, porque la importación es síncrona.
+- **Pestañas.** Filtran las primeras 200 filas que devuelve la API. Son un `tablist` con `tabindex` roving: Tab entra en la pestaña
+  elegida, las flechas izquierda y derecha dan la vuelta y Inicio y Fin van a la primera y la última.
+- **Desvíos del diseño:** el texto de C4 no dice que una interrupción deja casos marcados (la importación es atómica); el resultado no muestra barrios ni semanas cubiertas (la API no los devuelve); «Columnas que se usan» lista coordenadas, domicilio y FIS como obligatorias, y la semana FIS y la clasificación como opcionales.
+- **Fixture.** `situation_browser_fixture.py` acepta `--port` y `--sisa`. Con `--sisa` agrega un caso existente, fija la fecha de referencia en 22/11/2026 y devuelve los libros en base64 por la primera línea de salida; ni los libros ni sus bytes se escriben en disco.
+
+Límites: ver `docs/tecnica/limitaciones.md`, ítems 21–24. Pendiente: PostGIS (migración `20261201_03`) sin verificar.
 
 **Fixtures.** `backend/tests/sisa_fixture.py` genera en memoria un `.xlsx` **ficticio** con columnas SISA, incluidas columnas de identidad con valores inventados para probar que se descartan, y filas válidas, con error y duplicadas. Nunca se guarda en el repo: `*.xlsx` ya está en `.gitignore`.
 
@@ -350,7 +433,7 @@ Estados de error: formato no admitido y faltan columnas obligatorias (C2).
 - [ ] Un archivo que no es xlsx, que pesa más de 10 MB o que no tiene columnas de coordenadas ni de domicilio responde 422 con un mensaje claro.
 - [ ] Los contadores coinciden con el fixture y las duplicadas se detectan dentro del archivo y contra la base.
 - [ ] Confirmar es idempotente; el CSV de errores está protegido contra inyección.
-- [ ] Puppeteer recorre C1 → C3 → C5 y C2.
+- [x] Puppeteer recorre C1 → C3 → C5 y C2 (`frontend/scripts/situation-excel.browser.mjs`, con fixture SQLite descartable).
 
 ## 9. Iteración D · Mapa público por barrio (D1–D3)
 

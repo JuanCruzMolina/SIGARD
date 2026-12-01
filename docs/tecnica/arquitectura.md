@@ -119,7 +119,7 @@ flowchart TB
 
 - SPA React 19 + Vite 8 + Leaflet. Rutas públicas: `/`, `/mapa`, `/actividad` y `/prevencion`;
   las retiradas `/validacion` y `/metodologia` redirigen a `/`. Rutas administrativas: `/admin/reportes` y, desde la Iteración A, `/admin/situacion`
-  (mapa de situación actual: casos, barrios, clima por SE) y, desde la Iteración B, `/admin/situacion/cargar` (carga manual) y `/admin/situacion/casos/:id/editar` (edición).
+  (mapa de situación actual: casos, barrios, clima por SE) y, desde la Iteración B, `/admin/situacion/cargar` (carga manual) y `/admin/situacion/casos/:id/editar` (edición); desde la Iteración C, `/admin/situacion/excel` (importación de Excel SISA).
 - El **visor predictivo** existe sólo con `import.meta.env.DEV` y origen `127.0.0.1:5173`. El
   bundle público muestra el mapa de contexto en su lugar.
 - Las lecturas iniciales se reintentan **una vez** ante falla de red o 5xx
@@ -144,6 +144,7 @@ flowchart TB
   calendario epidemiológico portado a `app/epi_calendar.py`. La auditoría de casos y clima se une a
   la consulta de `app.admin_audit` (categoría «casos»). La ubicación exacta de los casos es sólo para
   administración: ninguna ruta pública la expone. PostGIS todavía no verificado.
+- Situación actual (Iteración C): sin tablas nuevas en el frontend. La importación usa la FIS como fecha de referencia (contrato del backend), elige la hoja por `sheet` y muestra las columnas no usadas por separado de la identidad. `services/citizenReports.js` suma `apiUpload` (multipart) y `apiDownload` (Blob con autenticación) junto a `apiRequest`, que no cambia.
 - Situación actual (Iteración B): sin migración. `POST /api/v1/admin/situation/cases` da de alta un caso con origen `manual` y
   auditoría `create`; `GET /api/v1/admin/situation/neighborhoods/locate` sugiere el barrio por punto-en-polígono, sin red externa.
   Frontend: `pages/AdminSituacionCargar.jsx` (alta y edición, en `/admin/situacion/cargar` y `/admin/situacion/casos/:id/editar`),

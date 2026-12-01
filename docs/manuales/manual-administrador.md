@@ -451,9 +451,52 @@ el primer y el último día incluidos. Un caso fuera de ventana no cuenta en los
   campos que cambiaste; si no cambiaste nada, lo dice y no envía nada.
 - Al guardar, vuelve al mapa con el caso seleccionado y un aviso. La edición queda auditada.
 
+**Importar un Excel SISA**
+
+Se abre con **Subir Excel SISA** (encabezado del mapa o de la carga manual). Son tres pasos, con el paso actual marcado.
+
+1. **Subir archivo.** Elegí el `.xlsx` con **Elegir archivo** (también con el teclado) o arrastrándolo a la zona. Se admite
+   hasta 10 MB y 20.000 filas de datos; un archivo más grande se rechaza con un aviso y hay que dividirlo. Se usa la primera
+   hoja con coordenadas (o la que elijas después) y se detecta la fila de encabezado.
+   **Descargar plantilla .xlsx** baja la plantilla con los encabezados aceptados. «Columnas que se usan» indica qué se
+   lee: coordenadas (separadas o en una columna «lat, lng»), domicilio (calle y número, o dirección normalizada) y la fecha de
+   inicio de síntomas (FIS), que son obligatorias; la semana epidemiológica FIS y la clasificación son opcionales. «Se
+   ignoran al importar» lista los datos identificatorios, que no se leen ni se guardan, y «No se usan» lista las demás
+   columnas del archivo. **Últimas cargas** muestra los lotes recientes.
+2. **Revisar columnas y filas.** Cada columna reconocida tiene una variable de SIGARD. Si un campo puede venir de dos
+   columnas, elegí cuál usar en el selector; la revisión se recalcula sola. Si el libro tiene más de una hoja, el selector
+   **Hoja** permite cambiarla: cada cambio crea un lote nuevo con esa hoja. Una hoja sin coordenadas se rechaza con un aviso.
+   Los contadores muestran filas leídas, válidas, con error y duplicadas. Las pestañas filtran las filas (con las flechas del
+   teclado se cambia de pestaña, e Inicio y Fin van a la primera y a la última); la tabla muestra las primeras 200 y lo indica
+   si hay más. **Importar N casos** queda deshabilitado si no hay filas válidas.
+3. **Confirmar importación.** Mientras se importa, la pantalla espera la respuesta: no la cierres. El resultado indica
+   cuántos casos se importaron y cuántos se rechazaron, y ofrece **Ver en el mapa** (con la semana más reciente del
+   lote), **Descargar reporte de errores (.csv)** y **Subir otro archivo**. Al importar, las filas válidas se quitan del
+   servidor porque ya son casos; el reporte de errores sigue disponible con las filas con error y duplicadas. Un lote que
+   nunca se importó se borra a los 7 días al subir otro archivo.
+
+Estados de cada fila:
+- **Válida:** se importa.
+- **Con error:** no se importa. El motivo dice qué corregir: sin coordenadas, sin domicilio, sin fecha, fecha futura,
+  fecha anterior al calendario validado, fuera de la ciudad, semana que no contiene la fecha, o un domicilio o número con datos
+  personales, o un número de más de 10 caracteres.
+- **Duplicada:** el mismo punto (a 5 decimales) con la misma fecha, repetido dentro del archivo o ya cargado en la base.
+  No se importa.
+
+Reglas que conviene saber:
+- **La ventana y la SE de los casos importados se cuentan desde el inicio de síntomas (FIS).** La pantalla lo indica en la
+  carga, en la revisión y en el resultado. Los casos cargados a mano usan la fecha de confirmación.
+- Las coordenadas pueden venir en columnas separadas de latitud y longitud, o en una sola columna «lat, lng» (con coma o
+  punto y coma).
+- El barrio no se toma del archivo: se calcula con la ubicación.
+- **Reimportar el mismo archivo no duplica casos:** las filas ya cargadas salen como duplicadas. Confirmar un lote que ya
+  se importó devuelve el mismo resultado sin crear casos.
+- El reporte de errores (columnas: fila, estado, motivo, latitud, longitud, domicilio y FIS) no contiene datos identificatorios
+  y neutraliza las celdas que empiezan con «=», «+», «-» o «@».
+- Las cargas quedan auditadas con el código del lote y los conteos, sin valores de casos.
+
 **Qué todavía no está**
 
-- **Subir Excel SISA** aparece deshabilitado: la carga por lotes llega con la próxima iteración.
 - La fecha de síntomas y la de notificación no se cargan desde la pantalla.
 - Los enlaces cortos no se resuelven: ver «Cargar un caso».
 - Si entre los casos que se ven hay ficticios, aparece la etiqueta **Datos ficticios**. Esos casos no son reales.

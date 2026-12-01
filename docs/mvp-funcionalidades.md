@@ -108,6 +108,7 @@ forma parte del mapa público. Los datos de prueba son ficticios.
 Desde la Iteración B también se carga un caso a mano (ubicación por mapa, enlace o coordenadas, barrio sugerido y
 semana calculada) y se editan su dirección, barrio o fechas; la ubicación no se edita. Los enlaces cortos de mapas
 no se admiten: se pega la URL completa o las coordenadas.
+Desde la Iteración C también se importan casos desde un Excel SISA (`.xlsx`, hasta 10 MB): se elige la hoja, se revisa el mapeo y cada fila con su motivo, se descarga un reporte de errores y reimportar el mismo archivo no duplica casos. La ventana y la SE de los casos importados se cuentan desde el inicio de síntomas. Los datos identificatorios del archivo no se leen.
 
 ## Datos que consume el frontend
 

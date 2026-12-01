@@ -203,7 +203,7 @@ def render():
            '> falla si quedó desactualizado.', '',
            'SIGARD usa **dos bases separadas**:', '',
            '| Base | Uso | Migraciones | Origen de este modelo |', '|---|---|---|---|',
-           '| API pública (PostgreSQL/PostGIS; SQLite en demos y pruebas) | Reportes ciudadanos, cuentas, contenido preventivo, alertas internas, publicación, barrios y situación actual | `backend/migrations` (Alembic, 20260819_01…20261201_02) | SQL de `alembic upgrade head --sql` (sin conexión) |',
+           '| API pública (PostgreSQL/PostGIS; SQLite en demos y pruebas) | Reportes ciudadanos, cuentas, contenido preventivo, alertas internas, publicación, barrios y situación actual | `backend/migrations` (Alembic, 20260819_01…20261201_03) | SQL de `alembic upgrade head --sql` (sin conexión) |',
            '| Investigación (PostgreSQL 16/PostGIS 3, clúster local 55439) | Ingesta SISA, territorio, analítica, consolidación y registro del motor | `backend/epidemiology_migrations` (epi01…epi15) | SQL que aplican esas migraciones, en orden de revisión |',
            '', 'Las dos bases no comparten tablas ni conexiones. Los modelos y la API de investigación leen paquetes',
            'offline verificados por hash, no estas tablas en línea. Las vistas no se incluyen en los diagramas.', '',
