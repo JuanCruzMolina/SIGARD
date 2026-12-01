@@ -2,7 +2,8 @@
 
 Attached exclusively by `alerts_local` (like the predictive viewer); `app.main`, the demo and any
 deployment never mount it. One GET route lists, newest first, the events already recorded by:
-accounts (`admin_account_audit`), citizen reports (`citizen_report_audit`), preventive content
+accounts (`admin_account_audit`), citizen reports (`citizen_report_audit`), situation cases and weather
+(`confirmed_case_audit`), preventive content
 (`prevention_audit`), internal alerts (`internal_alert_audit`), private viewer queries
 (`predictive_view_audit`) and the queries to this trail itself (`admin_audit_view`).
 
@@ -28,8 +29,8 @@ from sqlalchemy.orm import Session
 
 from .alert_rules import DISCARD_REASONS
 from .database import get_db
-from .models import (AdminAccountAudit, CitizenReport, CitizenReportAudit, InternalAlertAudit, PreventionAudit,
-                     PreventionSection, User)
+from .models import (AdminAccountAudit, CitizenReport, CitizenReportAudit, ConfirmedCaseAudit, InternalAlertAudit,
+                     PreventionAudit, PreventionSection, User)
 from .schemas import ReportStatus
 from .security import get_current_admin
 
@@ -58,6 +59,7 @@ view_log = Table(
 ACTIONS = {
     "cuentas": ("created", "password_rotated", "deactivated"),
     "reportes": ("view_detail", "export_csv", "update"),
+    "casos": ("view_detail", "create", "update", "withdraw", "import", "weather_upsert"),
     "contenido": ("seed_import", "create", "update", "publish", "unpublish"),
     "alertas": ("rule_created", "rule_updated", "evaluation_run", "evaluation_no_data", "candidate_approved",
                 "candidate_discarded", "citizen_publication_blocked", "candidates_exported"),
@@ -70,6 +72,10 @@ REPORT_FIELDS = ("status", "public_status_message", "internal_notes", "possible_
 REPORT_STATUSES = {status.value for status in ReportStatus}
 CONTENT_FIELDS = ("title", "body", "position", "source_label", "source_url")
 RULE_FIELDS = ("name", "capability", "model", "radio_ids", "threshold", "consecutive_weeks", "enabled")
+# Situación actual: nombres de campos de casos y clima; sólo el estado de un caso admite valores (cerrados).
+CASE_FIELDS = ("address", "neighborhood_id", "confirmed_on", "symptoms_on", "epi_year", "epi_week", "status")
+CASE_STATUSES = ("activo", "retirado")
+WEATHER_FIELDS = ("temp_max", "temp_min", "temp_mean", "rain", "rain_days", "humidity_mean", "source")
 FILTER_FIELDS = ("category", "action", "actor_id", "date_from", "date_to", "page", "page_size")
 
 
@@ -106,6 +112,7 @@ def sources(viewer_audit):
     return {
         "cuentas": (AdminAccountAudit.id, AdminAccountAudit.actor_user_id, AdminAccountAudit.action, AdminAccountAudit.created_at),
         "reportes": (CitizenReportAudit.id, CitizenReportAudit.actor_user_id, CitizenReportAudit.action, CitizenReportAudit.created_at),
+        "casos": (ConfirmedCaseAudit.id, ConfirmedCaseAudit.actor_id, ConfirmedCaseAudit.action, ConfirmedCaseAudit.created_at),
         "contenido": (PreventionAudit.id, PreventionAudit.actor_user_id, PreventionAudit.action, PreventionAudit.created_at),
         "alertas": (InternalAlertAudit.id, InternalAlertAudit.actor_user_id, InternalAlertAudit.action, InternalAlertAudit.created_at),
         **({"visor": (viewer_audit.c.id, viewer_audit.c.actor_user_id, view_audit_action, viewer_audit.c.created_at)} if viewer_audit is not None else {}),
@@ -157,6 +164,33 @@ def details(db: Session, rows, viewer_audit):
             elif action == "export_csv" and isinstance(changes.get("count"), int):
                 summary["count"] = changes["count"]
             result[("reportes", audit_id)] = ({"tracking_code": tracking_code} if tracking_code else {}, summary)
+
+    ids = by_category.get("casos")
+    if ids:
+        audits = db.execute(select(ConfirmedCaseAudit.id, ConfirmedCaseAudit.action, ConfirmedCaseAudit.case_id,
+                                   ConfirmedCaseAudit.changes_json).where(ConfirmedCaseAudit.id.in_(ids))).all()
+        for audit_id, action, case_id, changes_json in audits:
+            try:
+                changes = json.loads(changes_json) if changes_json else {}
+            except ValueError:
+                changes = {}
+            changes = changes if isinstance(changes, dict) else {}
+            target, summary = {}, {}
+            if action == "weather_upsert":
+                if isinstance(changes.get("epi_year"), int) and isinstance(changes.get("epi_week"), int):
+                    target = {"epi_year": changes["epi_year"], "epi_week": changes["epi_week"]}
+                weather = changes.get("changes") if isinstance(changes.get("changes"), dict) else {}
+                summary["created"] = changes.get("created") is True
+                summary["changed_fields"] = [field for field in WEATHER_FIELDS if field in weather]
+            else:
+                if case_id is not None:
+                    target["case_id"] = case_id
+                if action in ("update", "withdraw"):
+                    summary["changed_fields"] = [field for field in CASE_FIELDS if field in changes]
+                    status = changes.get("status") if isinstance(changes.get("status"), dict) else None
+                    if status and status.get("from") in CASE_STATUSES and status.get("to") in CASE_STATUSES:
+                        summary["status_from"], summary["status_to"] = status["from"], status["to"]
+            result[("casos", audit_id)] = (target, summary)
 
     ids = by_category.get("contenido")
     if ids:

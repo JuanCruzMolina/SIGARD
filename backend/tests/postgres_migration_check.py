@@ -30,6 +30,7 @@ PORT = 55439
 ALERT_TABLES = {"internal_alert_rules", "internal_alert_evaluations", "internal_alert_candidates", "internal_alert_audit"}
 PREVENTION_TABLES = {"prevention_sections", "prevention_audit"}
 NEIGHBORHOOD_TABLES = {"neighborhoods"}
+CASE_TABLES = {"confirmed_cases", "confirmed_case_audit", "weekly_weather"}
 
 
 def guarded_url(raw, database):
@@ -105,7 +106,7 @@ def main():
         with engine.connect() as db:
             head = db.scalar(text("SELECT version_num FROM alembic_version"))
             tables = set(inspect(db).get_table_names())
-        step("upgrade_head", head == "20261201_01" and ALERT_TABLES | PREVENTION_TABLES | NEIGHBORHOOD_TABLES <= tables, head=head, tables=len(tables))
+        step("upgrade_head", head == "20261201_02" and ALERT_TABLES | PREVENTION_TABLES | NEIGHBORHOOD_TABLES | CASE_TABLES <= tables, head=head, tables=len(tables))
 
         from app.database import build_session_factory
         from app.prevention_seed import seed_from_file
@@ -155,7 +156,7 @@ def main():
         with engine.connect() as db:
             tables = set(inspect(db).get_table_names())
             head = db.scalar(text("SELECT version_num FROM alembic_version"))
-        step("downgrade_06", head == "20261114_05" and not (ALERT_TABLES | NEIGHBORHOOD_TABLES) & tables and PREVENTION_TABLES <= tables, head=head)
+        step("downgrade_06", head == "20261114_05" and not (ALERT_TABLES | NEIGHBORHOOD_TABLES | CASE_TABLES) & tables and PREVENTION_TABLES <= tables, head=head)
         command.downgrade(config, "20261020_04")
         with engine.connect() as db:
             tables = set(inspect(db).get_table_names())
@@ -167,7 +168,7 @@ def main():
             head = db.scalar(text("SELECT version_num FROM alembic_version"))
         with session() as db:
             reseeded = seed_from_file(db)
-        step("upgrade_again_and_reseed", head == "20261201_01" and ALERT_TABLES | PREVENTION_TABLES | NEIGHBORHOOD_TABLES <= tables and reseeded == first, head=head, reseeded=reseeded)
+        step("upgrade_again_and_reseed", head == "20261201_02" and ALERT_TABLES | PREVENTION_TABLES | NEIGHBORHOOD_TABLES | CASE_TABLES <= tables and reseeded == first, head=head, reseeded=reseeded)
 
         from fastapi.testclient import TestClient
         from app.main import create_app

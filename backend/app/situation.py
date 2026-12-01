@@ -1,16 +1,43 @@
-"""Situación actual (administración). Iteración 0: capa de barrios; casos y clima llegan en la Iteración A."""
+"""Situación actual (administración). Neighborhoods desde la Iteración 0; casos, resumen y clima desde la A.
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
+Todas las rutas exigen `get_current_admin`. Los casos guardan sólo datos no identificatorios: la ubicación
+exacta es sólo para el admin y ninguna ruta pública la expone.
+"""
+
+import json
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .database import get_db
+from .epi_calendar import CALENDAR_VERSION, EpiCalendarError, epi_week as calendar_week, epi_week_bounds, verified_until
 from .geo_utils import geojson_column, parse_geojson
-from .models import Neighborhood, User
+from .models import ConfirmedCase, ConfirmedCaseAudit, Neighborhood, User, WeeklyWeather, utcnow
 from .security import get_current_admin
+from .situation_schemas import (
+    CaseDetail,
+    CaseList,
+    CaseStatus,
+    CaseSummary,
+    CaseUpdate,
+    WeatherOut,
+    WeatherUpsert,
+    argentina_today,
+    as_utc,
+)
 
 
 router = APIRouter(prefix="/api/v1/admin/situation", tags=["situación actual"])
+
+DEFAULT_WINDOW_DAYS, MIN_WINDOW_DAYS, MAX_WINDOW_DAYS = 10, 8, 12
+# Con include_outside_window=true se listan también los casos de los 30 días previos a la referencia.
+OUTSIDE_WINDOW_LOOKBACK_DAYS = 30
+# Campos editables con su nombre en changes_json (los valores van en {"from","to"}).
+EDITABLE_CASE_FIELDS = ("address", "neighborhood_id", "confirmed_on", "symptoms_on", "epi_year", "epi_week", "status")
+WEATHER_FIELDS = ("temp_max", "temp_min", "temp_mean", "rain", "rain_days", "humidity_mean", "source")
 
 
 @router.get("/neighborhoods")
@@ -32,3 +59,337 @@ def list_neighborhoods(db: Session = Depends(get_db), _: User = Depends(get_curr
             ],
         },
     }
+
+
+# ---------------------------------------------------------------- período y ventana
+
+@dataclass(frozen=True)
+class Period:
+    reference: date
+    window_days: int
+    confirmed_from: date | None
+    confirmed_to: date | None
+
+
+def _epi_week_bounds_or_422(epi_year: int, epi_week_number: int) -> tuple[date, date]:
+    try:
+        return epi_week_bounds(epi_year, epi_week_number)
+    except EpiCalendarError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+def _epi_week_end(epi_year: int, epi_week_number: int) -> date:
+    return _epi_week_bounds_or_422(epi_year, epi_week_number)[1]
+
+
+def period_params(
+    epi_year: int | None = None,
+    epi_week: int | None = Query(default=None, ge=1, le=53),
+    confirmed_from: date | None = None,
+    confirmed_to: date | None = None,
+    window_days: int = Query(default=DEFAULT_WINDOW_DAYS, ge=MIN_WINDOW_DAYS, le=MAX_WINDOW_DAYS),
+) -> Period:
+    """Fecha de referencia: min(confirmed_to, hoy); si no, la SE pedida como min(sábado de la SE, hoy); si no, hoy.
+
+    Nunca se usa una fecha futura: una SE futura colapsa a hoy y un «Hasta» futuro se acota a hoy. «Desde»
+    futuro no tiene casos posibles y se rechaza.
+    """
+    if (epi_year is None) != (epi_week is None):
+        raise HTTPException(status_code=422, detail="Año y semana epidemiológica deben indicarse juntos")
+    today = argentina_today()
+    if confirmed_from and confirmed_from > today:
+        raise HTTPException(status_code=422, detail="La fecha Desde no puede ser posterior a hoy")
+    if confirmed_from and confirmed_to and confirmed_from > confirmed_to:
+        raise HTTPException(status_code=422, detail="La fecha Desde no puede ser posterior a Hasta")
+    if confirmed_to:
+        reference = min(confirmed_to, today)
+    elif epi_year is not None:
+        reference = min(_epi_week_end(epi_year, epi_week), today)
+    else:
+        reference = today
+    return Period(reference, window_days, confirmed_from, confirmed_to)
+
+
+def period_conditions(period: Period, include_outside_window: bool = False) -> list:
+    lookback = OUTSIDE_WINDOW_LOOKBACK_DAYS if include_outside_window else period.window_days
+    conditions = [
+        ConfirmedCase.confirmed_on <= period.reference,
+        ConfirmedCase.confirmed_on >= period.reference - timedelta(days=lookback),
+    ]
+    if period.confirmed_from:
+        conditions.append(ConfirmedCase.confirmed_on >= period.confirmed_from)
+    if period.confirmed_to:
+        conditions.append(ConfirmedCase.confirmed_on <= period.confirmed_to)
+    return conditions
+
+
+# ---------------------------------------------------------------- serialización
+
+def _neighborhood_ref(case: ConfirmedCase, name: str | None) -> dict | None:
+    return {"id": case.neighborhood_id, "name": name} if case.neighborhood_id is not None and name is not None else None
+
+
+def _plain(value):
+    return value.isoformat() if isinstance(value, date) else value
+
+
+def _case_item(case: ConfirmedCase, name: str | None, period: Period) -> dict:
+    window_ends_on = case.confirmed_on + timedelta(days=period.window_days)
+    return {
+        "id": case.id,
+        "latitude": case.latitude,
+        "longitude": case.longitude,
+        "address": case.address,
+        "neighborhood": _neighborhood_ref(case, name),
+        "confirmed_on": case.confirmed_on,
+        "epi_year": case.epi_year,
+        "epi_week": case.epi_week,
+        "window_ends_on": window_ends_on,
+        "in_window": case.confirmed_on <= period.reference <= window_ends_on,
+        "origin": case.origin,
+        "batch_code": None,  # el código de lote se resuelve en la Iteración C
+        "source_row": case.source_row,
+        "is_fictitious": case.is_fictitious,
+    }
+
+
+def _case_detail(case: ConfirmedCase, name: str | None) -> dict:
+    return {
+        "id": case.id,
+        "latitude": case.latitude,
+        "longitude": case.longitude,
+        "address": case.address,
+        "neighborhood": _neighborhood_ref(case, name),
+        "confirmed_on": case.confirmed_on,
+        "symptoms_on": case.symptoms_on,
+        "notified_on": case.notified_on,
+        "epi_year": case.epi_year,
+        "epi_week": case.epi_week,
+        "classification": case.classification,
+        "origin": case.origin,
+        "batch_code": None,
+        "source_row": case.source_row,
+        "status": case.status,
+        "is_fictitious": case.is_fictitious,
+        "created_at": as_utc(case.created_at),
+        "updated_at": as_utc(case.updated_at),
+    }
+
+
+def _case_with_neighborhood(db: Session, case_id: int):
+    return db.execute(
+        select(ConfirmedCase, Neighborhood.name)
+        .outerjoin(Neighborhood, Neighborhood.id == ConfirmedCase.neighborhood_id)
+        .where(ConfirmedCase.id == case_id)
+    ).first()
+
+
+# ---------------------------------------------------------------- casos
+
+@router.get("/cases", response_model=CaseList)
+def list_cases(
+    neighborhood_id: int | None = Query(default=None, ge=1),
+    status: CaseStatus = "activo",
+    include_outside_window: bool = False,
+    period: Period = Depends(period_params),
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_admin),
+):
+    conditions = period_conditions(period, include_outside_window) + [ConfirmedCase.status == status]
+    if neighborhood_id is not None:
+        conditions.append(ConfirmedCase.neighborhood_id == neighborhood_id)
+    rows = db.execute(
+        select(ConfirmedCase, Neighborhood.name)
+        .outerjoin(Neighborhood, Neighborhood.id == ConfirmedCase.neighborhood_id)
+        .where(*conditions)
+        .order_by(ConfirmedCase.confirmed_on.desc(), ConfirmedCase.id.desc())
+    ).all()
+    items = [_case_item(case, name, period) for case, name in rows]
+    return {"items": items, "total": len(items), "reference_date": period.reference, "window_days": period.window_days}
+
+
+@router.get("/cases/{case_id}", response_model=CaseDetail)
+def case_detail(case_id: int, db: Session = Depends(get_db), admin: User = Depends(get_current_admin)):
+    found = _case_with_neighborhood(db, case_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Caso no encontrado")
+    case, name = found
+    # Ver la ubicación exacta es una consulta sensible: se audita sin copiar datos del caso.
+    db.add(ConfirmedCaseAudit(case_id=case.id, actor_id=admin.id, action="view_detail"))
+    db.commit()
+    return _case_detail(case, name)
+
+
+@router.patch("/cases/{case_id}", response_model=CaseDetail)
+def update_case(
+    case_id: int,
+    payload: CaseUpdate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    case = db.get(ConfirmedCase, case_id)
+    if case is None:
+        raise HTTPException(status_code=404, detail="Caso no encontrado")
+    sent = payload.model_dump(exclude_unset=True)
+
+    if sent.get("neighborhood_id") is not None and db.get(Neighborhood, sent["neighborhood_id"]) is None:
+        raise HTTPException(status_code=422, detail="El barrio indicado no existe")
+    confirmed_on = sent.get("confirmed_on", case.confirmed_on)
+    symptoms_on = sent["symptoms_on"] if "symptoms_on" in sent else case.symptoms_on
+    if symptoms_on is not None and symptoms_on > confirmed_on:
+        raise HTTPException(status_code=422, detail="La fecha de síntomas no puede ser posterior a la confirmación")
+
+    # SE: la enviada debe contener la fecha de confirmación resultante y se audita; si cambia la fecha
+    # de confirmación sin SE, se recalcula.
+    if "epi_year" in sent:
+        start, end = _epi_week_bounds_or_422(sent["epi_year"], sent["epi_week"])
+        if not start <= confirmed_on <= end:
+            raise HTTPException(status_code=422, detail="La semana epidemiológica indicada no contiene la fecha de confirmación")
+    elif "confirmed_on" in sent:
+        try:
+            sent["epi_year"], sent["epi_week"] = calendar_week(confirmed_on)
+        except EpiCalendarError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+
+    current = {field: getattr(case, field) for field in EDITABLE_CASE_FIELDS}
+    target = {**current, **sent}
+    changes = {
+        field: {"from": _plain(current[field]), "to": _plain(target[field])}
+        for field in EDITABLE_CASE_FIELDS if current[field] != target[field]
+    }
+    if changes:
+        for field in changes:
+            setattr(case, field, target[field])
+        case.updated_at = utcnow()
+        withdrawn = changes.get("status", {}).get("to") == "retirado"
+        db.add(ConfirmedCaseAudit(
+            case_id=case.id,
+            actor_id=admin.id,
+            action="withdraw" if withdrawn else "update",
+            changes_json=json.dumps(changes, ensure_ascii=False),
+        ))
+        db.commit()
+    found = _case_with_neighborhood(db, case_id)
+    return _case_detail(*found)
+
+
+def _current_epi_week(reference: date) -> dict | None:
+    """SE que contiene la referencia, o None si cae fuera del calendario verificado (no se extrapola)."""
+    try:
+        year, number = calendar_week(reference)
+    except EpiCalendarError:
+        return None
+    start, end = epi_week_bounds(year, number)
+    return {"epi_year": year, "epi_week": number, "start": start, "end": end}
+
+
+@router.get("/summary", response_model=CaseSummary)
+def case_summary(
+    period: Period = Depends(period_params),
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_admin),
+):
+    in_window = db.scalars(
+        select(ConfirmedCase.neighborhood_id).where(*period_conditions(period), ConfirmedCase.status == "activo")
+    ).all()
+    return {
+        "reference_date": period.reference,
+        "window_days": period.window_days,
+        "active_in_window": len(in_window),
+        "current_epi_week": _current_epi_week(period.reference),
+        "calendar_limit": {"verified_until": verified_until(), "version": CALENDAR_VERSION},
+        "neighborhoods_with_cases": len({item for item in in_window if item is not None}),
+        "neighborhoods_total": db.scalar(select(func.count()).select_from(Neighborhood)) or 0,
+        "last_load": _last_load(db),
+    }
+
+
+def _last_load(db: Session) -> dict | None:
+    """Último caso creado. `rows` cuenta los de su mismo origen y minuto sólo en cargas SISA (en manual, null)."""
+    last = db.execute(
+        select(ConfirmedCase.created_at, ConfirmedCase.origin)
+        .order_by(ConfirmedCase.created_at.desc(), ConfirmedCase.id.desc())
+        .limit(1)
+    ).first()
+    if last is None:
+        return None
+    created_at, origin = as_utc(last.created_at), last.origin
+    rows = None
+    if origin == "excel_sisa":
+        minute = created_at.replace(second=0, microsecond=0)
+        rows = db.scalar(
+            select(func.count()).select_from(ConfirmedCase).where(
+                ConfirmedCase.origin == origin,
+                ConfirmedCase.created_at >= minute,
+                ConfirmedCase.created_at < minute + timedelta(minutes=1),
+            )
+        )
+    return {"at": created_at, "origin": origin, "rows": rows}
+
+
+# ---------------------------------------------------------------- clima
+
+def _weather_out(row: WeeklyWeather) -> dict:
+    start, end = epi_week_bounds(row.epi_year, row.epi_week)
+    return {
+        "epi_year": row.epi_year,
+        "epi_week": row.epi_week,
+        "start": start,
+        "end": end,
+        "temp_max": row.temp_max,
+        "temp_min": row.temp_min,
+        "temp_mean": row.temp_mean,
+        "rain": row.rain,
+        "rain_days": row.rain_days,
+        "humidity_mean": row.humidity_mean,
+        "source": row.source,
+        "updated_at": as_utc(row.updated_at),
+    }
+
+
+@router.get("/weather/{epi_year}/{epi_week}", response_model=WeatherOut)
+def get_weather(epi_year: int, epi_week: int, db: Session = Depends(get_db), _: User = Depends(get_current_admin)):
+    _epi_week_end(epi_year, epi_week)
+    row = db.scalar(select(WeeklyWeather).where(WeeklyWeather.epi_year == epi_year, WeeklyWeather.epi_week == epi_week))
+    if row is None:
+        raise HTTPException(status_code=404, detail="No hay clima cargado para esa semana epidemiológica")
+    return _weather_out(row)
+
+
+@router.post("/weather", response_model=WeatherOut)
+def upsert_weather(payload: WeatherUpsert, db: Session = Depends(get_db), admin: User = Depends(get_current_admin)):
+    _epi_week_end(payload.epi_year, payload.epi_week)
+    values = {field: getattr(payload, field) for field in WEATHER_FIELDS}
+    row = db.scalar(
+        select(WeeklyWeather).where(WeeklyWeather.epi_year == payload.epi_year, WeeklyWeather.epi_week == payload.epi_week)
+    )
+    if row is None:
+        row = WeeklyWeather(epi_year=payload.epi_year, epi_week=payload.epi_week, updated_by=admin.id, **values)
+        db.add(row)
+        changes = {field: {"from": None, "to": value} for field, value in values.items()}
+        created = True
+    else:
+        changes = {
+            field: {"from": getattr(row, field), "to": value}
+            for field, value in values.items() if getattr(row, field) != value
+        }
+        created = False
+        if changes:
+            for field in changes:
+                setattr(row, field, values[field])
+            row.updated_by = admin.id
+            row.updated_at = utcnow()
+    if created or changes:
+        # Clima no es un caso: case_id queda NULL y el año+SE va en changes_json.
+        db.add(ConfirmedCaseAudit(
+            case_id=None,
+            actor_id=admin.id,
+            action="weather_upsert",
+            changes_json=json.dumps(
+                {"epi_year": payload.epi_year, "epi_week": payload.epi_week, "created": created, "changes": changes},
+                ensure_ascii=False,
+            ),
+        ))
+    db.commit()
+    db.refresh(row)
+    return _weather_out(row)
