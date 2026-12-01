@@ -92,6 +92,12 @@ POST  /api/v1/admin/prevention/{id}/publish
 POST  /api/v1/admin/prevention/{id}/unpublish
 GET   /api/v1/admin/prevention/{id}/history
 GET   /api/v1/admin/situation/neighborhoods
+GET   /api/v1/admin/situation/cases
+GET   /api/v1/admin/situation/cases/{case_id}
+PATCH /api/v1/admin/situation/cases/{case_id}
+GET   /api/v1/admin/situation/summary
+GET   /api/v1/admin/situation/weather/{epi_year}/{epi_week}
+POST  /api/v1/admin/situation/weather
 ```
 
 Los endpoints epidemiológicos públicos leen exclusivamente el lote marcado
@@ -137,6 +143,43 @@ cd backend
 
 La importación valida todo el archivo antes de escribir y es idempotente por `code`. Procedencia y
 límites de la digitalización: [docs/barrios-dgeyc-2025.md](../docs/barrios-dgeyc-2025.md).
+
+### Situación actual, Iteración A (admin)
+
+Código en `app/situation.py` (rutas), `app/situation_schemas.py` (contratos) y `app/epi_calendar.py`
+(calendario `ar-snvs-2020-2026-v1`, portado sin importar ML). Migración `20261201_02`
+(`confirmed_cases`, `confirmed_case_audit`, `weekly_weather`). Todas las rutas exigen
+`get_current_admin` y responden `Cache-Control: no-store`.
+
+- **Período.** `epi_year` y `epi_week` van juntos. La fecha de referencia es `min(confirmed_to, hoy)` si se
+  envía `confirmed_to`; si no, `min(sábado de la SE pedida, hoy)`; si no, hoy (UTC−3 fijo, equivalente a
+  America/Argentina/Cordoba). Nunca se usa una fecha futura: una SE futura colapsa a hoy (no se rechaza) y un
+  `confirmed_to` futuro se acota a hoy. Un `confirmed_from` posterior a hoy responde 422. Los años fuera de
+  2020–2026 responden 422, con un mensaje que indica el límite del calendario validado.
+- **Ventana.** `window_days` entre 8 y 12 (por defecto 10, **a validar**). `in_window` es verdadero si
+  `confirmed_on ≤ referencia ≤ confirmed_on + window_days`, con día 0 y día N incluidos.
+  `confirmed_from` y `confirmed_to` acotan la fecha de confirmación dentro de esa ventana.
+  `include_outside_window=true` agrega los casos de los 30 días previos a la referencia, con `in_window: false`.
+- **Casos.** `GET /cases` devuelve por defecto los `activo`. `GET /cases/{id}` registra la auditoría
+  `view_detail`. `PATCH /cases/{id}` edita dirección, barrio, fechas y SE (no coordenadas ni origen);
+  `status: "retirado"` equivale a «Quitar del mapa» y exige al menos un cambio.
+- **Resumen.** `GET /summary` devuelve casos activos en ventana, la SE actual, barrios con casos sobre
+  el total de la capa y la última carga (`rows` sólo para cargas SISA). Si la fecha de referencia queda
+  fuera del calendario verificado, `current_epi_week` es `null` y la respuesta sigue siendo 200.
+  `calendar_limit` ({`verified_until`, `version`}) informa hasta qué fecha llega el calendario.
+- **Calendario.** No se extrapola: sin el calendario oficial 2027 no se pueden cargar ni editar casos con
+  fecha posterior al 02/01/2027 (la SE no se puede derivar). La consulta por fecha sigue funcionando.
+- **Clima.** `GET /weather/{año}/{SE}` responde 404 si no hay registro. `POST /weather` es un upsert por
+  (año, SE): valida `temp_mín ≤ temp_media ≤ temp_máx`, humedad 0–100 y días de lluvia 0–7. Sin lluvia
+  (`rain=false`) no admite días; con lluvia, 0 días se rechaza (se envía vacío o 1–7). Si no se envía la
+  media, se calcula, se redondea a un decimal y se acota al rango mín–máx. La fuente por defecto es
+  «Pendiente de definir».
+  Usa POST porque CORS no admite PUT.
+- **Auditoría.** `view_detail`, `update`, `withdraw` y `weather_upsert` (en el clima `case_id` queda
+  nulo y el año y la SE van en `changes_json`). `create` e `import` llegan con las iteraciones B y C.
+- **Identidad.** Las respuestas incluyen `is_fictitious`. No hay columnas ni campos de identidad.
+- **Datos ficticios.** `tests/situation_fixture.py` genera barrios `fixture-*`, 30 casos y clima de dos
+  semanas, todo marcado como ficticio. Es sólo para pruebas y demos; no es carga real.
 
 ## Contenido preventivo editable — módulo 6
 

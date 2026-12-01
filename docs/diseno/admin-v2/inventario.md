@@ -812,3 +812,29 @@ el backend ni `data/` (salvo la evidencia privada de la corrida final).
   `data/interim/official/ux-admin-v2-f4/ancho-fluido/ancho-<pantalla>-<ancho>.private.png`.
 - **Capturas de manuales**: las 13 imágenes de Administración se regeneraron desde corridas con
   fixtures ficticias (`SIGARD_DIAG_PHASE=admin-ancho`), a 1440 px como antes.
+
+## Situación actual · Iteración A (A1–A4)
+
+Implementada en la rama `MapaSitActual-Admin` (01/12/2026). Alcance y decisiones en el SPEC
+`docs/specs/admin-situacion-actual.md` (§6). Sólo administración; sin pantalla pública.
+
+- **Pantalla nueva:** `/admin/situacion` (`frontend/src/pages/AdminSituacion.jsx` y `AdminSituacion.css`).
+  Entrada «Situación actual» en el grupo Operación de `ADMIN_SECTIONS` (`frontend/src/services/adminShell.mjs`),
+  después de Inicio; ruta registrada en `AdminArea.jsx`.
+- **Componentes y servicio:** `components/SituationMap.jsx` (Leaflet con casos y delimitación de barrios,
+  capas y leyenda); `components/SituationWeatherDialog.jsx` (modal accesible de clima); `services/situation.mjs`
+  (cliente con transporte inyectado, filtros con allowlist, fechas y pines).
+- **Estados:** A1 mapa con lista de casos en la ventana; A2 detalle con «Quitar del mapa» y confirmación;
+  A3 estado vacío; A4 «Cargar clima».
+- **Acciones deshabilitadas:** «Cargar caso» y «Subir Excel SISA» (iteraciones B y C). «Editar» queda
+  diferido a B: la API ya acepta el `PATCH`, la pantalla no.
+- **APIs** (`backend/app/situation.py`, prefijo `/api/v1/admin/situation`): `GET /neighborhoods`, `GET /cases`,
+  `GET /cases/{id}`, `PATCH /cases/{id}`, `GET /summary`, `GET /weather/{año}/{SE}`, `POST /weather`.
+  Todas exigen `get_current_admin`.
+- **Modelo:** `confirmed_cases`, `confirmed_case_audit` y `weekly_weather` (migración `20261201_02`).
+- **Pruebas (scripts, sin resultados aquí):** backend `backend/tests/test_situation_cases.py` y
+  `backend/tests/test_epi_calendar.py`; frontend `npm run test:situation` (`frontend/security/situation.test.mjs`),
+  `npm run test:situation:browser` (`frontend/scripts/situation.browser.mjs`, con
+  `backend/tests/situation_browser_fixture.py` en SQLite descartable) y la prueba de menú en
+  `frontend/security/admin-shell.test.mjs`. Resultados: ver informe de verificación.
+- **Datos:** `backend/tests/situation_fixture.py` genera datos ficticios (`is_fictitious`), no es carga real.

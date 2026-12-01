@@ -52,7 +52,7 @@ flowchart LR
 | Elemento | Despliegue previsto | Estado en el prototipo |
 |---|---|---|
 | Sitio web | Vercel (sólo el frontend estático) | Local con Vite (`dev`, `dev:demo`; `dev:alerts` es alias de `dev`) y build de producción probado con `vite preview` |
-| API pública | Servidor institucional con PostgreSQL/PostGIS | Probada en SQLite y con la cadena de migraciones en PostGIS real (11/11) hasta `20261114_06`; `20261201_01` (barrios) pendiente en PostGIS |
+| API pública | Servidor institucional con PostgreSQL/PostGIS | Probada en SQLite y con la cadena de migraciones en PostGIS real (11/11) hasta `20261114_06`; `20261201_01` (barrios) y `20261201_02` (casos y clima) pendientes en PostGIS |
 | API predictiva de investigación | **Sólo loopback local**, dentro de la API administrativa local (127.0.0.1:8767, sesión de administrador; F2) | No se despliega: `app.main` no contiene sus rutas. El bundle público no la contiene |
 | API de alertas internas | Local (127.0.0.1:8767) con SQLite privado | Prototipo. En un despliegue sería parte de la API administrativa |
 | Consulta de la auditoría (F6.6) | **Sólo la API administrativa local** (127.0.0.1:8767) | En un despliegue la auditoría **se registra** (tablas de `app.main`) pero **no tiene pantalla**: `app.main` y la demo no exponen `GET /api/v1/admin/audit` |
@@ -118,7 +118,8 @@ flowchart TB
 ### 4.1 Frontend (`frontend/`)
 
 - SPA React 19 + Vite 8 + Leaflet. Rutas públicas: `/`, `/mapa`, `/actividad` y `/prevencion`;
-  las retiradas `/validacion` y `/metodologia` redirigen a `/`. Ruta administrativa: `/admin/reportes`.
+  las retiradas `/validacion` y `/metodologia` redirigen a `/`. Rutas administrativas: `/admin/reportes` y, desde la Iteración A, `/admin/situacion`
+  (mapa de situación actual: casos, barrios, clima por SE).
 - El **visor predictivo** existe sólo con `import.meta.env.DEV` y origen `127.0.0.1:5173`. El
   bundle público muestra el mapa de contexto en su lugar.
 - Las lecturas iniciales se reintentan **una vez** ante falla de red o 5xx
@@ -132,12 +133,17 @@ flowchart TB
 - FastAPI + SQLAlchemy + Alembic. Prefijo `/api/v1`.
 - Público: reportes anónimos y su estado, geocodificación, prevención publicada, actividad
   registrada (404 salvo autorización) y delimitación de barrios (`/api/v1/public/neighborhoods`, 404 si no hay carga).
-- Administrativo: 27 rutas previas y la de barrios de situación actual (`/api/v1/admin/situation/neighborhoods`), todas con `get_current_admin` (JWT HS256 con `token_version`).
+- Administrativo: 34 rutas protegidas además del login (`POST /api/v1/admin/session`): las 27 previas, la de barrios (`/api/v1/admin/situation/neighborhoods`) y seis de situación actual (`GET /cases`, `GET` y `PATCH /cases/{id}`, `GET /summary`, `GET /weather/{epi_year}/{epi_week}` y `POST /weather`), todas con `get_current_admin` (JWT HS256 con `token_version`).
 - Auditoría transaccional de reportes, cuentas, contenido y alertas. Retención de reportes
   fuera del proceso web (`app/retention.py`).
 - Situación actual (Iteración 0): tabla `neighborhoods` (migración `20261201_01`), importador
   `app/neighborhood_import.py` y punto-en-polígono en `app/geo_utils.py` (`ST_Contains` en
   PostgreSQL/PostGIS; Python puro en SQLite). PostGIS todavía no verificado.
+- Situación actual (Iteración A): tablas `confirmed_cases`, `confirmed_case_audit` y `weekly_weather`
+  (migración `20261201_02`, nuevo head), rutas `/api/v1/admin/situation/*` en `app/situation.py` y
+  calendario epidemiológico portado a `app/epi_calendar.py`. La auditoría de casos y clima se une a
+  la consulta de `app.admin_audit` (categoría «casos»). La ubicación exacta de los casos es sólo para
+  administración: ninguna ruta pública la expone. PostGIS todavía no verificado.
 
 ### 4.3 Servicios locales de investigación
 
@@ -183,6 +189,7 @@ flowchart TB
 | Publicación ciudadana de alertas imposible | Ruta 409 auditada + `CHECK` de estado |
 | Auditoría estática del repositorio | `tools/check_repository_security.py` |
 | Consulta de la auditoría administrativa sin texto libre ni secretos, sólo local | `admin_audit.py` (listas cerradas, `admin_audit_view`) |
+| Situación actual: casos sin columnas de identidad; ubicación exacta sólo para administración | `situation_schemas.py` (`extra="forbid"`), `situation.py` (`get_current_admin`) |
 
 Las decisiones de diseño están justificadas en el [registro de decisiones](decisiones.md).
 

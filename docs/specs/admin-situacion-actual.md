@@ -112,7 +112,7 @@ Aplican a todas las iteraciones y se suman a `AGENTS.md`.
 
 ## 4. Modelo de datos (Alembic · cadena principal)
 
-Una migración por iteración: `backend/migrations/versions/2026MMDD_0N_<nombre>.py`, encadenada al head actual, que desde la Iteración 0 es `20261201_01` (antes `20261114_06`).
+Una migración por iteración: `backend/migrations/versions/2026MMDD_0N_<nombre>.py`, encadenada al head actual, que desde la Iteración A es `20261201_02` (antes `20261201_01`, desde la Iteración 0; y `20261114_06` antes).
 - Hay que actualizar el head en `backend/tests/postgres_migration_check.py:107,169`.
 - La geometría usa `PortableGeometry` (`backend/app/models.py:31-42`).
 - La verificación con PostGIS queda **pendiente y declarada**: no se inicia Docker.
@@ -120,10 +120,12 @@ Una migración por iteración: `backend/migrations/versions/2026MMDD_0N_<nombre>
 | Tabla (iteración) | Columnas principales |
 |---|---|
 | `neighborhoods` (0) | `id`, `code` (único, slug), `name`, `source` (`"DGEyC 2025 · digitalización aproximada"`), `source_version`, `geom` (MultiPolygon 4326), `area_m2`, `review_status` (`ok\|dudoso`) |
-| `confirmed_cases` (A) | `id`, `latitude`, `longitude`, `address` (≤160, sin datos personales), `neighborhood_id` (FK, nullable), `confirmed_on` (date), `symptoms_on` (date, null), `notified_on` (date, null), `epi_year`, `epi_week`, `classification` (`confirmado`), `origin` (`manual\|excel_sisa`), `batch_id` (FK null), `source_row` (int null), `status` (`activo\|retirado`), `is_fictitious` (bool), `created_by`, `created_at`, `updated_at` |
-| `confirmed_case_audit` (A) | `id`, `case_id`, `actor_id`, `action` (`create\|update\|withdraw\|import`), `changes_json`, `created_at` |
+| `confirmed_cases` (A) | `id`, `latitude`, `longitude`, `address` (≤160, sin datos personales), `neighborhood_id` (FK, nullable), `confirmed_on` (date), `symptoms_on` (date, null), `notified_on` (date, null), `epi_year`, `epi_week`, `classification` (`confirmado`), `origin` (`manual\|excel_sisa`), `batch_id` (int null, sin FK hasta C), `source_row` (int null), `status` (`activo\|retirado`), `is_fictitious` (bool), `created_by`, `created_at`, `updated_at` |
+| `confirmed_case_audit` (A) | `id`, `case_id` (null en `weather_upsert`), `actor_id`, `action` (`create\|update\|withdraw\|import\|view_detail\|weather_upsert`), `changes_json`, `created_at` |
 | `weekly_weather` (A) | `id`, `epi_year`, `epi_week` (único por año+SE), `temp_max`, `temp_min`, `temp_mean`, `rain` (bool), `rain_days` (null), `humidity_mean`, `source` (texto, puede ser «Pendiente de definir»), `updated_by`, `updated_at` |
 | `case_import_batches` (C) | `id`, `code` (`SISA-AAAA-MM-DD-NN`), `file_name`, `file_sha256`, `rows_read`, `rows_valid`, `rows_error`, `rows_duplicate`, `ignored_columns` (JSON de nombres, sin valores), `status` (`validado\|importando\|importado\|fallido`), `created_by`, `created_at`, `finished_at` |
+
+**Semana epidemiológica.** `epi_year` y `epi_week` son obligatorios y se derivan de `confirmed_on` con el calendario verificado; no se guardan casos con fecha fuera de ese calendario (ver §6, «Calendario fuera de rango»).
 
 **Sin datos personales.** Ninguna tabla tiene columnas de identidad, y `address` se valida con `clean_anonymous_text` (`backend/app/schemas.py:11-22`).
 
@@ -181,6 +183,30 @@ Los criterios de aceptación de esta sección se verifican en el informe de veri
 
 ## 6. Iteración A · Mapa de situación actual (A1–A4)
 
+**Estado (01/12/2026).** Implementada en SQLite (backend y frontend); la verificación en PostGIS queda
+pendiente. Las pruebas y sus resultados están en el informe de verificación.
+
+Decisiones tomadas en la implementación:
+- **Fecha de referencia:** `min(confirmed_to, hoy)` si se envía; si no, `min(sábado de la SE pedida, hoy)`; si no, hoy (UTC−3 fijo). Una SE futura colapsa a hoy (no se rechaza) y un `confirmed_to` futuro se acota a hoy. Un `confirmed_from` posterior a hoy responde 422.
+- **Con «Hasta».** El selector de SE queda fijo y muestra la SE de la referencia efectiva. El KPI «Semana epidemiológica», el selector y la tarjeta de clima muestran esa misma SE. Sin «Hasta» vuelve a mostrar la SE elegida.
+- **Fechas de los filtros.** «Desde» y «Hasta» no admiten fechas posteriores a hoy (`max` en la pantalla y 422 en la API).
+- **Encabezado.** En escritorio (≥ 1024 px) las acciones quedan a la derecha del título y la insignia «Datos ficticios» va en la línea de migas. El título conserva al menos 360 px y el bloque de acciones mide como máximo 320 px (su nota se parte); si no entran en una fila, las acciones pasan debajo del título en lugar de comprimirlo. Es una variante local de `ui-screen-header`.
+- **Encuadre del mapa.** Se reencuadra al cambiar los datos, los filtros o el breakpoint de 768 px. Un cambio de tamaño de la ventana sólo reencuadra si el usuario todavía no desplazó ni acercó el mapa (p. ej. al ocultarse la barra de direcciones en móvil se conserva su vista).
+- **`include_outside_window`:** lista los casos de los 30 días previos a la referencia, con `in_window: false`.
+- **Respuestas:** incluyen `is_fictitious`. Los nombres de campos quedan en inglés (`epi_year`, `start`, `end`,
+  `at`, `rows`) y las respuestas añaden `reference_date` y `window_days`.
+- **Auditoría:** `view_detail` al abrir un caso; `weather_upsert` para el clima, con `case_id` nulo y año y SE en
+  `changes_json`. `create` e `import` llegan con B y C.
+- **Pantalla:** «Cargar caso» y «Subir Excel SISA» quedan deshabilitados hasta B y C. «Editar» queda diferido a B:
+  la API ya acepta el `PATCH` de dirección, barrio y fechas, pero la pantalla no lo ofrece. `batch_code` es nulo hasta C.
+
+- **Calendario fuera de rango.** Desde el 03/01/2027 (hoy fuera de `ar-snvs-2020-2026-v1`, con límite `2027-01-02`) el resumen sin filtros responde 200 con `current_epi_week: null` y `calendar_limit: {verified_until, version}`; la pantalla muestra un aviso, deshabilita el selector de SE y pide los casos por fecha. No se extrapola: cargar o editar un caso con fecha posterior al límite requiere ampliar el calendario (decisión pendiente de la fuente oficial 2027). El `PATCH` con esa fecha responde 422 con un mensaje que indica el 02/01/2027 y el calendario oficial 2027.
+- **Coherencia SE–fecha.** `PATCH` con `epi_year`/`epi_week` responde 422 si la SE no contiene la fecha de confirmación resultante (la enviada o la existente).
+- **Clima.** `rain=false` con días de lluvia y `rain=true` con 0 días responden 422. La media calculada se acota a [mín, máx] tras redondear. La pantalla no envía días cuando no llovió.
+
+Pendientes: PostGIS (migración y `ST_Contains`), validación de la ventana de 8–12 días (por defecto 10) y fuente
+oficial del dato de clima (por defecto «Pendiente de definir»).
+
 **Backend** (`backend/app/situation.py`, prefijo `/api/v1/admin/situation`)
 
 | Método y ruta | Comportamiento |
@@ -188,9 +214,9 @@ Los criterios de aceptación de esta sección se verifican en el informe de veri
 | `GET /cases` | Filtros `epi_year`, `epi_week`, `confirmed_from`, `confirmed_to`, `window_days` (8–12, por defecto 10), `neighborhood_id`, `status` (por defecto `activo`) y `include_outside_window` (bool). Devuelve `{items:[{id, latitude, longitude, address, neighborhood:{id,name}, confirmed_on, epi_year, epi_week, window_ends_on, in_window, origin, batch_code, source_row}], total}`. `window_ends_on = confirmed_on + window_days`. |
 | `GET /cases/{id}` | Detalle; registra la auditoría `view_detail`. |
 | `PATCH /cases/{id}` | Edita dirección, barrio y fechas; `status: "retirado"` equivale a «Quitar del mapa». Aplica `model_validator` («al menos un cambio») y auditoría. |
-| `GET /summary` | Indicadores: `active_in_window`, `current_epi_week` {año, SE, inicio, fin}, `neighborhoods_with_cases` / `neighborhoods_total` y `last_load` {cuándo, origen, filas}. Acepta los mismos filtros de período. |
+| `GET /summary` | Indicadores: `active_in_window`, `current_epi_week` {año, SE, inicio, fin} o `null` fuera del calendario, `calendar_limit` {`verified_until`, `version`}, `neighborhoods_with_cases` / `neighborhoods_total` y `last_load` {cuándo, origen, filas}. Acepta los mismos filtros de período. |
 | `GET /weather/{epi_year}/{epi_week}` | Clima de la SE, o 404 si no hay. |
-| `POST /weather` | Upsert (CORS no admite `PUT`) por (año, SE). Valida `temp_min ≤ temp_mean ≤ temp_max`, humedad entre 0 y 100 y `rain_days` entre 0 y 7. Calcula `temp_mean` por defecto si no viene. Registra auditoría. |
+| `POST /weather` | Upsert (CORS no admite `PUT`) por (año, SE). Valida `temp_min ≤ temp_mean ≤ temp_max`, humedad entre 0 y 100, `rain_days` entre 0 y 7 y su coherencia con `rain`. Calcula `temp_mean` por defecto (acotada al rango) si no viene. Registra auditoría. |
 
 En esta iteración también se implementan `epi_calendar.py` (§3) y el seed ficticio `backend/tests/situation_fixture.py`, con 30 casos y clima de 2 semanas.
 
@@ -362,6 +388,11 @@ Reglas para las pruebas:
 - Iteración D: `docs/actividad-registrada-publica.md` (relación con el mapa por barrio) y `docs/tecnica/limitaciones.md`.
 
 Estado de la Iteración 0: documentación actualizada en `backend/README.md`, `docs/tecnica/modelo-datos.md` (generado por `tools/generate_erd.py`), `docs/tecnica/arquitectura.md` §4, `docs/tecnica/limitaciones.md`, `docs/mvp-functional-status.md` y `docs/barrios-dgeyc-2025.md`. El manual, `docs/mvp-funcionalidades.md` e inventario quedan para las iteraciones A–D, cuando haya interfaz.
+
+Estado de la Iteración A: documentación actualizada en `backend/README.md`, `docs/tecnica/modelo-datos.md`
+(regenerado con `tools/generate_erd.py`), `docs/tecnica/arquitectura.md` §4 y §5, `docs/tecnica/limitaciones.md`
+(ítems 15–18), `docs/manuales/manual-administrador.md` §8, `docs/mvp-functional-status.md`,
+`docs/mvp-funcionalidades.md` e `docs/diseno/admin-v2/inventario.md`. Las iteraciones B–D quedan para sus turnos.
 
 ## 12. Commits por iteración
 

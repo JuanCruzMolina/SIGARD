@@ -68,7 +68,7 @@ Semiautomático. Herramienta y parámetros en [tools/barrios/README.md](../tools
 
 ## 5. Backend
 
-- **Tabla `neighborhoods`:** migración `20261201_01`, head actual de Alembic. Columnas: `code`
+- **Tabla `neighborhoods`:** migración `20261201_01` (head en la Iteración 0; desde la Iteración A el head es `20261201_02`). Columnas: `code`
   (único, slug), `name`, `source`, `source_version`, `geom`, `area_m2` (sólo informativa) y
   `review_status` (`ok` | `dudoso`). La columna `geom` es `geometry(GEOMETRY,4326)`: la base acepta
   cualquier geometría de ese tipo. El importador la normaliza a MultiPolygon antes de escribir.

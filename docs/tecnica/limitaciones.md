@@ -16,7 +16,7 @@ un **prototipo académico**: no es un sistema operativo de vigilancia.
 | 1 | La auditoría no registra ingresos, intentos fallidos ni cierres de sesión | Auditoría | Medio | Medio |
 | 2 | Las cuentas desactivadas no se pueden reactivar | Cuentas | Bajo | Bajo |
 | 3 | El historial de un reporte se borra con el reporte al vencer la retención | Auditoría / reportes | Medio | Medio (requiere decisión) |
-| 4 | Las fechas de la auditoría usan un desfase fijo UTC−3 | Auditoría | Bajo | Bajo |
+| 4 | Las fechas de la auditoría y de la situación actual usan un desfase fijo UTC−3 | Auditoría / situación actual | Bajo | Bajo |
 | 5 | Alertas: sin conteo histórico en «Reglas activas» ni «próxima semana pendiente» | Alertas internas | Bajo | Bajo–medio |
 | 6 | La auditoría no tiene pantalla en un despliegue | Auditoría | Medio | Medio |
 | 7 | 6 pruebas PostGIS no se ejecutaron | Pruebas | Medio | Bajo (requiere autorización) |
@@ -27,6 +27,9 @@ un **prototipo académico**: no es un sistema operativo de vigilancia.
 | 12 | Clima de un único punto para toda la ciudad | Modelo / datos | Medio | Alto |
 | 13 | Limitaciones conocidas del modelo predictivo | Modelo | Alto | Alto |
 | 14 | Barrios digitalizados: límites aproximados, 49 nombres dudosos y PostGIS sin verificar | Modelo / datos | Medio | Medio |
+| 15 | Situación actual: ventana de transmisión de 8–12 días (por defecto 10) sin validación epidemiológica | Situación actual | Medio | Medio (requiere decisión) |
+| 16 | Situación actual: clima por SE sin fuente oficial definida | Situación actual / datos | Medio | Medio |
+| 17 | Situación actual: sin carga manual ni Excel SISA en pantalla; PostGIS sin verificar | Situación actual | Medio | Medio |
 
 ## Administración y auditoría
 
@@ -63,7 +66,8 @@ un **prototipo académico**: no es un sistema operativo de vigilancia.
   el plazo y el contenido que se conserva.
 
 ### 4. Desfase fijo UTC−3
-- **Qué pasa:** los filtros de fecha de la auditoría usan un desfase fijo UTC−3. Argentina no
+- **Qué pasa:** los filtros de fecha de la auditoría y las fechas de referencia de la situación actual
+  usan un desfase fijo UTC−3. Argentina no
   tiene horario de verano desde 2009 y en Windows la biblioteca estándar de Python no trae base de
   zonas horarias (no se agregó `tzdata`).
 - **Impacto:** ninguno hoy. Si volviera el horario de verano, los eventos cerca de la medianoche
@@ -194,6 +198,45 @@ puertos libres, no en paralelo con las suites de navegador.
 - **Posible solución:** revisar a mano los `dudoso` contra el plano y la cartografía vigente, resolver
   los dos nombres faltantes y ejecutar la migración `20261201_01` y la búsqueda por punto en PostGIS
   real. Detalle en [barrios DGEyC 2025](../barrios-dgeyc-2025.md).
+
+## Situación actual (administración)
+
+### 15. Ventana de transmisión sin validar
+- **Qué pasa:** la ventana de 8 a 12 días (por defecto 10) que decide qué casos cuentan como activos
+  es un supuesto técnico. La pantalla lo marca «A validar» y el README del backend lo indica igual.
+- **Impacto:** los indicadores «casos activos en ventana» y el mapa dependen de ese valor; con otra
+  ventana cambian los conteos, aunque los casos no cambien.
+- **Posible solución:** validar la duración con el área epidemiológica competente antes de usar los
+  indicadores para algo más que el estudio retrospectivo; fijar el valor definitivo en la API y en
+  el SPEC.
+
+### 16. Clima por semana sin fuente oficial
+- **Qué pasa:** el clima se carga a mano por semana epidemiológica para toda la ciudad. La fuente por
+  defecto es «Pendiente de definir» y no hay integración con un servicio meteorológico.
+- **Impacto:** el dato es de contexto, no un valor verificado; una carga errónea no tiene validación
+  contra fuente alguna. El clima no se asocia a casos ni a barrios.
+- **Posible solución:** definir la fuente oficial (servicio meteorológico o institucional), registrarla
+  en el campo `source` y, si corresponde, importar el dato de forma automática y auditada.
+
+### 17. Carga pendiente y PostGIS sin verificar
+- **Qué pasa:** la pantalla no puede cargar casos todavía: «Cargar caso» y «Subir Excel SISA» están
+  deshabilitados hasta las iteraciones B y C. Los casos llegan hoy sólo por la API o por el fixture
+  ficticio. La migración `20261201_02` y el punto-en-polígono (`ST_Contains`) no se verificaron en PostGIS.
+- **Impacto:** en la práctica el mapa muestra lo que se haya cargado por API; no hay un flujo de
+  carga desde la interfaz. Las pruebas de la Iteración A corren sobre SQLite; la verificación en
+  PostgreSQL/PostGIS está pendiente. Resultados en el informe de verificación.
+- **Posible solución:** completar B y C con sus pruebas, y ejecutar la migración y las consultas en
+  PostGIS real, sin iniciar Docker fuera de una autorización explícita.
+
+### 18. Calendario epidemiológico validado hasta el 02/01/2027
+- **Qué pasa:** el calendario `ar-snvs-2020-2026-v1` llega hasta el sábado 02/01/2027. Desde el 03/01/2027 no
+  se pueden guardar ni editar casos con fecha posterior a ese límite, porque la SE no se puede derivar, y el
+  resumen sin filtros responde `current_epi_week: null`.
+- **Impacto:** la pantalla avisa del límite, deshabilita el selector de SE y muestra los casos por fecha
+  («Confirmados entre»). La consulta por fecha sigue funcionando. La carga manual y el Excel SISA aplicarán la
+  misma regla cuando se implementen. No se extrapola el calendario.
+- **Posible solución:** incorporar el calendario oficial 2027 como una nueva versión de `epi_calendar.py`, con
+  su prueba de límites, y actualizar `calendar_rules.py` del ML en el mismo cambio.
 
 ## Pendientes institucionales relacionados
 

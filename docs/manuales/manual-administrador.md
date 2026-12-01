@@ -25,7 +25,7 @@ levantar el sistema, ver el [manual de instalación](manual-instalacion.md).
 
 Dentro de Administración (diseño v2, F4) la pantalla tiene dos partes fijas:
 
-- **Menú lateral** (verde oscuro): grupos **Operación** (Inicio, Módulo predictivo, Alertas
+- **Menú lateral** (verde oscuro): grupos **Operación** (Inicio, Situación actual, Módulo predictivo, Alertas
   internas, Reportes ciudadanos) y **Gestión** (Contenido preventivo, Cuentas, Auditoría). La
   sección abierta se marca en verde claro. Los números naranjas salen de la API: alertas
   candidatas pendientes y reportes en estado «Recibido»; si la API no da un número, no se muestra.
@@ -354,7 +354,8 @@ En **Auditoría** (`/admin/auditoria`) se consulta, sólo para leer, quién hizo
 - consultas al detalle de reportes, exportaciones y cambios de estado;
 - borradores y publicaciones de contenido;
 - reglas, evaluaciones y decisiones de alertas;
-- consultas del visor con valores exactos.
+- consultas del visor con valores exactos;
+- casos de Situación actual: consultas de detalle, cambios y «Quitar del mapa»; cargas de clima.
 
 Se puede filtrar por categoría, acción, usuario y rango de fechas (en hora de Argentina; «Hasta»
 incluye el día completo). Los filtros y la página quedan en la dirección, así que se puede
@@ -367,7 +368,71 @@ recargar o compartir la vista.
 - Sólo está disponible en el entorno local de administración (`npm run dev`). En la demo y en
   producción la pantalla lo indica.
 
-## 8. Buenas prácticas de privacidad
+## 8. Situación actual
+
+Se abre en **Situación actual** (`/admin/situacion`), en el grupo Operación del menú. Muestra los casos
+confirmados que el equipo cargó y que siguen en su ventana de transmisión. **Es sólo para uso interno**:
+la ubicación exacta de los casos nunca se publica en el mapa ciudadano.
+
+**Qué muestra**
+
+- **Indicadores:** casos activos en la ventana, la semana epidemiológica elegida con sus fechas,
+  barrios con casos sobre el total de la capa y la última carga.
+- **Mapa:** un punto por caso y la delimitación aproximada de los barrios. Un punto relleno es un
+  caso en ventana; un punto con contorno punteado está fuera de ventana y no se ve salvo que actives
+  **Fuera de ventana**. Las capas **Casos** y **Delimitación de barrios** se pueden apagar.
+  El mapa se ajusta a los casos visibles cada vez que cambian los filtros; si lo desplazaste o acercaste,
+  conserva tu vista aunque cambie el tamaño de la ventana.
+- **Lista de casos en la ventana**, ordenada por fecha de confirmación. Al elegir uno se abre su
+  detalle: dirección, barrio, coordenadas, fechas, origen y fin de su ventana.
+
+**Filtros**
+
+- **Semana epidemiológica:** por defecto, la actual.
+- **Confirmados entre:** «Desde» y «Hasta». No se puede elegir una fecha posterior a hoy. Si completás
+  «Hasta», esa fecha es la de referencia (si es posterior a hoy, vale hoy), el selector de semana queda fijo
+  y muestra la semana de esa fecha. Si no, se usa la semana elegida.
+- **Calendario.** Si hoy queda después del 02/01/2027, el calendario epidemiológico validado no llega hasta
+  hoy: la pantalla avisa, no hay semana para elegir y se muestran los casos por fecha con «Confirmados entre».
+  No se pueden cargar casos con fecha posterior al 02/01/2027 hasta que se incorpore el calendario oficial 2027.
+- **Ventana de transmisión:** 8, 9, 10, 11 o 12 días; por defecto, 10. Está marcada **«A validar»**:
+  ese valor todavía no tiene validación epidemiológica.
+- **Barrio:** uno puntual o todos.
+- **Limpiar filtros** vuelve a los valores iniciales.
+
+Un caso está en ventana desde su fecha de confirmación hasta esa fecha más los días de la ventana, con
+el primer y el último día incluidos. Un caso fuera de ventana no cuenta en los indicadores.
+
+**Clima por semana**
+
+- Cada semana tiene un registro de clima de la ciudad: temperaturas, precipitación, humedad y fuente.
+  Es contexto del mapa; no se asocia a casos ni a barrios.
+- **Cargar clima** abre el formulario. Se revisa que la mínima no supere a la media ni la media a la
+  máxima, que la humedad esté entre 0 y 100 y que, si llovió, los días con lluvia estén entre 1 y 7 (o
+  queden vacíos). Si dejás la
+  media vacía, se calcula. Guardar reemplaza el registro de esa semana y queda auditado.
+- Si la semana no tiene clima, la tarjeta dice «Sin datos de clima para esta SE». La fuente todavía no
+  está definida: registrá en el campo **Fuente** de dónde sale el dato.
+
+**Quitar del mapa**
+
+- En el detalle del caso, **Quitar del mapa** pide confirmación. El caso deja de contarse en los
+  indicadores y de verse en el mapa. El registro **no se borra**: queda guardado y auditado.
+
+**Qué todavía no está**
+
+- **Cargar caso** y **Subir Excel SISA** aparecen deshabilitados. Se habilitan con las próximas
+  iteraciones. Hasta entonces, los casos llegan sólo por la API o por datos ficticios.
+- Si entre los casos que se ven hay ficticios, aparece la etiqueta **Datos ficticios**. Esos casos no son reales.
+
+**Privacidad**
+
+- La dirección y la ubicación exacta son datos sensibles. No las copies ni las captures para terceros.
+- No se guardan nombres, documentos, teléfonos ni fechas de nacimiento.
+- Ver el detalle de un caso queda registrado en la auditoría (categoría «Casos y clima»).
+- Ninguna ruta pública devuelve casos ni coordenadas.
+
+## 9. Buenas prácticas de privacidad
 
 1. **Nunca copies** ubicaciones exactas, descripciones ni exportaciones a mapas públicos, redes,
    chats o servicios de terceros.

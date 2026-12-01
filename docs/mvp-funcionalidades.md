@@ -98,6 +98,14 @@ El inventario incluye 24 CAPS y 3 hospitales. En la revisión vigente, 23 CAPS
 están marcados `vigencia_por_confirmar`; la interfaz no los presenta como
 abiertos en tiempo real.
 
+### 7. Ver la situación actual (sólo administración)
+
+La ruta administrativa `/admin/situacion` muestra los casos confirmados que siguen en su
+ventana de transmisión, sobre el mapa y con la delimitación aproximada de barrios. Permite
+filtrar por semana, fechas, ventana (8 a 12 días) y barrio; cargar el clima de cada semana y
+quitar un caso del mapa sin borrarlo. La ubicación exacta es sólo para uso interno y no
+forma parte del mapa público. Los datos de prueba son ficticios.
+
 ## Datos que consume el frontend
 
 El MVP carga artefactos estáticos versionados desde `frontend/public/data/`:
@@ -128,6 +136,10 @@ misma semana objetivo.
    limitado.
 5. El frontend puede desplegarse de forma independiente; el entrenamiento se
    ejecuta fuera del backend y la API sólo debe servir resultados ya generados.
+6. La situación actual es de uso interno y sólo está en Administración. Los
+   casos confirmados se cargan por API o con datos ficticios hasta las
+   iteraciones B y C; la ventana de 8 a 12 días no está validada y el clima por
+   semana no tiene fuente oficial.
 
 ## Próximo paso para evolucionar el producto
 

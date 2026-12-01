@@ -44,6 +44,31 @@ Cierre funcional del 21/10/2026: rama `entrenamiento-ML`. Alcance: prototipo aca
 no sistema sanitario operativo. Esta matriz contrasta documentación con código;
 no toma los estados históricos del plan como prueba de implementación.
 
+## Situación actual · Iteración A (mapa de situación, admin) — 01/12/2026
+
+Pantallas A1–A4 del SPEC `docs/specs/admin-situacion-actual.md` (§6), solo para administración, en
+`/admin/situacion`. **Implementada en SQLite; la verificación en PostGIS queda pendiente.** Los casos son
+de uso interno y la ubicación exacta no se publica. Los datos de prueba son ficticios.
+
+- **Backend:** tablas `confirmed_cases`, `confirmed_case_audit` y `weekly_weather` (migración
+  `20261201_02`, nuevo head). Calendario epidemiológico `ar-snvs-2020-2026-v1` portado a
+  `app/epi_calendar.py`. Rutas `GET/PATCH /cases`, `GET /summary` y `GET/POST /weather`, con auditoría.
+- **Frontend:** entrada «Situación actual» en el menú admin (grupo Operación). Mapa con casos y barrios,
+  indicadores, filtros (SE, fechas, ventana 8–12 días, barrio), lista y detalle del caso con «Quitar del
+  mapa», y carga de clima por SE en un diálogo.
+- **Decisiones:**
+  - la SE elegida fija la fecha de referencia como `min(sábado de la SE, hoy)`; con «Hasta», la referencia es `min(Hasta, hoy)` y el selector queda fijo mostrando esa SE;
+  - ventana de 8 a 12 días, por defecto 10, **a validar**;
+  - `include_outside_window` lista los 30 días previos a la referencia;
+  - «Quitar del mapa» cambia el estado a `retirado`; el registro no se borra;
+  - las respuestas incluyen `is_fictitious`;
+  - los cambios de clima se auditan con año y SE;
+  - «Cargar caso» y «Subir Excel SISA» quedan deshabilitados hasta las iteraciones B y C;
+  - «Editar» queda diferido a B: la API ya acepta cambios de dirección, barrio y fechas, pero la pantalla no los ofrece.
+- **Pruebas:** ver informe de verificación.
+- **Pendiente:** PostGIS (migración y `ST_Contains`), validación de la ventana, fuente oficial del clima
+  y las iteraciones B, C y D.
+
 ## Situación actual · Iteración 0 (barrios) — 30/11/2026
 
 Base del módulo «Situación actual» del admin (SPEC `docs/specs/admin-situacion-actual.md`, §5).
