@@ -838,3 +838,27 @@ Implementada en la rama `MapaSitActual-Admin` (01/12/2026). Alcance y decisiones
   `backend/tests/situation_browser_fixture.py` en SQLite descartable) y la prueba de menú en
   `frontend/security/admin-shell.test.mjs`. Resultados: ver informe de verificación.
 - **Datos:** `backend/tests/situation_fixture.py` genera datos ficticios (`is_fictitious`), no es carga real.
+
+## Situación actual · Iteración B (B1–B3 y edición)
+
+Implementada en la rama `MapaSitActual-Admin` (01/12/2026). Alcance y decisiones en el SPEC
+`docs/specs/admin-situacion-actual.md` (§7). Sólo administración; sin pantalla pública.
+
+- **Pantalla nueva:** `/admin/situacion/cargar` (`frontend/src/pages/AdminSituacionCargar.jsx` y `AdminSituacionCargar.css`)
+  y edición de un caso en `/admin/situacion/casos/:id/editar`, la misma pantalla con `editing`. No hay entrada nueva en el
+  menú: queda activa «Situación actual».
+- **Componentes y servicios:** `components/SituationLocationMap.jsx` (mini-mapa Leaflet con pin arrastrable, clic y límites
+  de barrio); `components/useLoad.js` (carga con cancelación, compartida con A); `services/coordinates.mjs` (parser de
+  enlaces y coordenadas, sin red); `services/situation.mjs` (`createCase`, `locateNeighborhood`, `updateCase`, validaciones
+  y mapeo de errores 422).
+- **Estados:** B1 formulario en tres secciones, con «Antes de guardar» y «Uso interno»; B2 resumen de errores con foco y
+  mensajes por campo; B3 confirmación con «Ver en el mapa», «Cargar otro caso» y «Editar».
+- **Acciones habilitadas:** «Cargar caso» (encabezado y estado vacío de A) y «Editar» (detalle del caso).
+  «Subir Excel SISA» sigue deshabilitado hasta C.
+- **APIs usadas:** `POST /api/v1/admin/situation/cases`, `GET /neighborhoods/locate`, `PATCH /cases/{id}`,
+  `GET /neighborhoods`, `GET /cases` y `GET /summary`.
+- **Pruebas (scripts, sin resultados aquí):** `frontend/security/coordinates.test.mjs` y
+  `frontend/security/situation-cargar.test.mjs` (`npm run test:situation`); `frontend/scripts/situation-cargar.browser.mjs`
+  (`npm run test:situation:cargar:browser`, con `backend/tests/situation_browser_fixture.py` en SQLite descartable).
+  Resultados: ver informe de verificación.
+- **Datos:** ficticios; la carga real es sólo local.

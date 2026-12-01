@@ -44,6 +44,26 @@ Cierre funcional del 21/10/2026: rama `entrenamiento-ML`. Alcance: prototipo aca
 no sistema sanitario operativo. Esta matriz contrasta documentación con código;
 no toma los estados históricos del plan como prueba de implementación.
 
+## Situación actual · Iteración B (carga manual y edición, admin) — 01/12/2026
+
+Pantallas B1–B3 del SPEC `docs/specs/admin-situacion-actual.md` (§7), solo para administración, en
+`/admin/situacion/cargar`, y edición de un caso en `/admin/situacion/casos/:id/editar`. **Implementada en SQLite;
+la verificación en PostGIS queda pendiente.** Los datos de prueba son ficticios; la carga real es sólo local.
+
+- **Backend:** `POST /api/v1/admin/situation/cases` y `GET /neighborhoods/locate`, sin migración. Auditoría `create`.
+  Los errores de contenido responden 422 con un mensaje por campo.
+- **Frontend:** formulario en tres secciones (ubicación con mapa, pegar enlace o coordenadas y barrio sugerido;
+  domicilio y barrio; fechas con SE calculada), panel «Antes de guardar», validación al salir del campo con
+  resumen de errores enfocado, y confirmación B3 con «Ver en el mapa» y «Cargar otro caso». La edición reutiliza el
+  formulario: ubicación de sólo lectura y sólo se envían los cambios.
+- **Decisiones:** los enlaces cortos no se resuelven (sin red); «Sin barrio» no se admite al cargar; la fecha de
+  síntomas no se pide (el diseño no la muestra); la vista previa usa la ventana por defecto de 10 días.
+- **Pruebas:** `npm run test:situation` (incluye `coordinates.test.mjs` y `situation-cargar.test.mjs`) y
+  `npm run test:situation:cargar:browser` (`frontend/scripts/situation-cargar.browser.mjs`, con la fixture SQLite
+  descartable). Resultados en el informe de verificación.
+- **Pendiente:** PostGIS (`ST_Contains` en la carga), validación epidemiológica de la ventana y fuente del clima.
+  Límites nuevos en `docs/tecnica/limitaciones.md`, ítems 17 y 19–20.
+
 ## Situación actual · Iteración A (mapa de situación, admin) — 01/12/2026
 
 Pantallas A1–A4 del SPEC `docs/specs/admin-situacion-actual.md` (§6), solo para administración, en

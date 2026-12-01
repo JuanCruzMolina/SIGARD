@@ -119,7 +119,7 @@ flowchart TB
 
 - SPA React 19 + Vite 8 + Leaflet. Rutas públicas: `/`, `/mapa`, `/actividad` y `/prevencion`;
   las retiradas `/validacion` y `/metodologia` redirigen a `/`. Rutas administrativas: `/admin/reportes` y, desde la Iteración A, `/admin/situacion`
-  (mapa de situación actual: casos, barrios, clima por SE).
+  (mapa de situación actual: casos, barrios, clima por SE) y, desde la Iteración B, `/admin/situacion/cargar` (carga manual) y `/admin/situacion/casos/:id/editar` (edición).
 - El **visor predictivo** existe sólo con `import.meta.env.DEV` y origen `127.0.0.1:5173`. El
   bundle público muestra el mapa de contexto en su lugar.
 - Las lecturas iniciales se reintentan **una vez** ante falla de red o 5xx
@@ -133,7 +133,7 @@ flowchart TB
 - FastAPI + SQLAlchemy + Alembic. Prefijo `/api/v1`.
 - Público: reportes anónimos y su estado, geocodificación, prevención publicada, actividad
   registrada (404 salvo autorización) y delimitación de barrios (`/api/v1/public/neighborhoods`, 404 si no hay carga).
-- Administrativo: 34 rutas protegidas además del login (`POST /api/v1/admin/session`): las 27 previas, la de barrios (`/api/v1/admin/situation/neighborhoods`) y seis de situación actual (`GET /cases`, `GET` y `PATCH /cases/{id}`, `GET /summary`, `GET /weather/{epi_year}/{epi_week}` y `POST /weather`), todas con `get_current_admin` (JWT HS256 con `token_version`).
+- Administrativo: 36 rutas protegidas además del login (`POST /api/v1/admin/session`): las 27 previas, la de barrios (`/api/v1/admin/situation/neighborhoods`) y ocho de situación actual (`GET /cases`, `POST /cases`, `GET` y `PATCH /cases/{id}`, `GET /neighborhoods/locate`, `GET /summary`, `GET /weather/{epi_year}/{epi_week}` y `POST /weather`), todas con `get_current_admin` (JWT HS256 con `token_version`).
 - Auditoría transaccional de reportes, cuentas, contenido y alertas. Retención de reportes
   fuera del proceso web (`app/retention.py`).
 - Situación actual (Iteración 0): tabla `neighborhoods` (migración `20261201_01`), importador
@@ -144,6 +144,11 @@ flowchart TB
   calendario epidemiológico portado a `app/epi_calendar.py`. La auditoría de casos y clima se une a
   la consulta de `app.admin_audit` (categoría «casos»). La ubicación exacta de los casos es sólo para
   administración: ninguna ruta pública la expone. PostGIS todavía no verificado.
+- Situación actual (Iteración B): sin migración. `POST /api/v1/admin/situation/cases` da de alta un caso con origen `manual` y
+  auditoría `create`; `GET /api/v1/admin/situation/neighborhoods/locate` sugiere el barrio por punto-en-polígono, sin red externa.
+  Frontend: `pages/AdminSituacionCargar.jsx` (alta y edición, en `/admin/situacion/cargar` y `/admin/situacion/casos/:id/editar`),
+  `services/coordinates.mjs` (parser de enlaces y coordenadas; no resuelve enlaces cortos) y `components/SituationLocationMap.jsx`.
+  PostGIS todavía no verificado.
 
 ### 4.3 Servicios locales de investigación
 

@@ -29,7 +29,10 @@ un **prototipo académico**: no es un sistema operativo de vigilancia.
 | 14 | Barrios digitalizados: límites aproximados, 49 nombres dudosos y PostGIS sin verificar | Modelo / datos | Medio | Medio |
 | 15 | Situación actual: ventana de transmisión de 8–12 días (por defecto 10) sin validación epidemiológica | Situación actual | Medio | Medio (requiere decisión) |
 | 16 | Situación actual: clima por SE sin fuente oficial definida | Situación actual / datos | Medio | Medio |
-| 17 | Situación actual: sin carga manual ni Excel SISA en pantalla; PostGIS sin verificar | Situación actual | Medio | Medio |
+| 17 | Situación actual: sin Excel SISA en pantalla (Iteración C); PostGIS sin verificar | Situación actual | Medio | Medio |
+| 18 | Situación actual: calendario epidemiológico validado hasta el 02/01/2027 | Situación actual / datos | Medio | Medio |
+| 19 | Carga manual: enlaces cortos de mapas sin resolver y coordenadas sólo por texto | Situación actual | Bajo | Bajo |
+| 20 | Carga manual sin fecha de síntomas ni de notificación | Situación actual | Medio | Medio |
 
 ## Administración y auditoría
 
@@ -219,13 +222,13 @@ puertos libres, no en paralelo con las suites de navegador.
   en el campo `source` y, si corresponde, importar el dato de forma automática y auditada.
 
 ### 17. Carga pendiente y PostGIS sin verificar
-- **Qué pasa:** la pantalla no puede cargar casos todavía: «Cargar caso» y «Subir Excel SISA» están
-  deshabilitados hasta las iteraciones B y C. Los casos llegan hoy sólo por la API o por el fixture
+- **Qué pasa:** la carga manual de un caso está en la pantalla desde la Iteración B; «Subir Excel SISA» sigue deshabilitado
+  hasta la Iteración C. Los lotes llegan hoy sólo por la API o por el fixture
   ficticio. La migración `20261201_02` y el punto-en-polígono (`ST_Contains`) no se verificaron en PostGIS.
-- **Impacto:** en la práctica el mapa muestra lo que se haya cargado por API; no hay un flujo de
-  carga desde la interfaz. Las pruebas de la Iteración A corren sobre SQLite; la verificación en
+- **Impacto:** los casos se cargan de a uno desde la pantalla o por la API; no hay carga por lotes
+  desde la interfaz hasta la Iteración C. Las pruebas de las Iteraciones A y B corren sobre SQLite; la verificación en
   PostgreSQL/PostGIS está pendiente. Resultados en el informe de verificación.
-- **Posible solución:** completar B y C con sus pruebas, y ejecutar la migración y las consultas en
+- **Posible solución:** completar C con sus pruebas, y ejecutar la migración y las consultas en
   PostGIS real, sin iniciar Docker fuera de una autorización explícita.
 
 ### 18. Calendario epidemiológico validado hasta el 02/01/2027
@@ -237,6 +240,22 @@ puertos libres, no en paralelo con las suites de navegador.
   misma regla cuando se implementen. No se extrapola el calendario.
 - **Posible solución:** incorporar el calendario oficial 2027 como una nueva versión de `epi_calendar.py`, con
   su prueba de límites, y actualizar `calendar_rules.py` del ML en el mismo cambio.
+
+### 19. Carga manual: enlaces cortos y coordenadas sin resolver
+- **Qué pasa:** los enlaces cortos de Google Maps (`maps.app.goo.gl`, `goo.gl/maps`) no traen coordenadas y no se
+  resuelven: la pantalla pide la URL completa o «Compartir › Copiar coordenadas». No hay geocodificación externa; el
+  barrio se sugiere sólo por punto-en-polígono sobre la capa DGEyC aproximada.
+- **Impacto:** cargar desde un enlace corto obliga a un paso manual. Un punto mal copiado puede caer en otro barrio;
+  el admin lo ve en el mapa y en el campo antes de guardar.
+- **Posible solución:** decidir si se admite resolver enlaces cortos con un servicio aprobado y con consentimiento
+  registrado. Mientras tanto, se mantiene el rechazo sin red.
+
+### 20. Carga manual sin fecha de síntomas ni de notificación
+- **Qué pasa:** el formulario de la Iteración B no pide la fecha de síntomas ni la de notificación, porque el diseño
+  no las muestra. La API las acepta y la edición no las cambia; un caso cargado a mano queda sin esas fechas.
+- **Impacto:** los análisis que usen inicio de síntomas o notificación sólo tendrán datos de la carga por lote (Excel
+  SISA, Iteración C).
+- **Posible solución:** sumar los campos al formulario si el diseño lo incorpora, o tomarlos del Excel SISA.
 
 ## Pendientes institucionales relacionados
 

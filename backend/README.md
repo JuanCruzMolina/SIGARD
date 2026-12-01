@@ -92,7 +92,9 @@ POST  /api/v1/admin/prevention/{id}/publish
 POST  /api/v1/admin/prevention/{id}/unpublish
 GET   /api/v1/admin/prevention/{id}/history
 GET   /api/v1/admin/situation/neighborhoods
+GET   /api/v1/admin/situation/neighborhoods/locate
 GET   /api/v1/admin/situation/cases
+POST  /api/v1/admin/situation/cases
 GET   /api/v1/admin/situation/cases/{case_id}
 PATCH /api/v1/admin/situation/cases/{case_id}
 GET   /api/v1/admin/situation/summary
@@ -180,6 +182,28 @@ Código en `app/situation.py` (rutas), `app/situation_schemas.py` (contratos) y 
 - **Identidad.** Las respuestas incluyen `is_fictitious`. No hay columnas ni campos de identidad.
 - **Datos ficticios.** `tests/situation_fixture.py` genera barrios `fixture-*`, 30 casos y clima de dos
   semanas, todo marcado como ficticio. Es sólo para pruebas y demos; no es carga real.
+
+#### Carga manual de un caso, Iteración B (admin)
+
+- `POST /api/v1/admin/situation/cases` (201). Cuerpo: `latitude`, `longitude`, `address`, `confirmed_on`,
+  `classification: "confirmado"` y, opcionales, `neighborhood_id`, `symptoms_on`, `notified_on`, `epi_year` y
+  `epi_week` (juntos). `extra="forbid"`: cualquier campo de identidad o desconocido responde 422 (el mensaje
+  de FastAPI no repite el valor). Crea `origin="manual"`, `status="activo"` e `is_fictitious=false`; el
+  cliente no puede fijarlos. Respuesta: el mismo esquema de `GET /cases/{id}`.
+- **Errores por campo.** 422 con `detail` como lista `[{loc: ["body", campo], msg, type}]`, con un error por
+  campo y mensaje en español: `latitude`/`longitude` «Fuera de la ciudad»; `confirmed_on` futura o fuera del
+  calendario verificado; `symptoms_on` posterior a la confirmación; `notified_on` futura; `address` con
+  datos personales, vacía o de más de 160 caracteres; `epi_year`/`epi_week` sólo uno, o SE que no contiene
+  `confirmed_on`; `neighborhood_id` inexistente.
+- **Semana epidemiológica.** Si no se envía, se calcula con el calendario (`epi_week_source` `calculada`). Si se
+  envía, debe contener `confirmed_on`; se acepta y la auditoría la marca como `manual`.
+- **Barrio.** Si `neighborhood_id` no viene o viene `null`, se sugiere con punto-en-polígono (`null` si el
+  punto cae en ningún barrio). Si viene, debe existir y prevalece sobre la sugerencia.
+- **Auditoría.** `create` con `actor_id` y `changes_json` `{"to": {...}, "epi_week_source": "manual"|"calculada"}`.
+  `to` incluye dirección, barrio, fechas, SE y estado, pero no coordenadas.
+- `GET /api/v1/admin/situation/neighborhoods/locate?lat=&lng=` (admin) devuelve
+  `{neighborhood: {id, code, name, review_status} | null, inside_city: bool}`. Fuera de la ciudad responde
+  200 con `inside_city: false` y `neighborhood: null`; fuera de rango global de coordenadas responde 422.
 
 ## Contenido preventivo editable — módulo 6
 

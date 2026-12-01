@@ -258,6 +258,28 @@ En esta iteración también se implementan `epi_calendar.py` (§3) y el seed fic
 - Crea `origin="manual"` y registra auditoría `create`.
 - `GET /api/v1/admin/situation/neighborhoods/locate?lat&lng` devuelve el barrio sugerido.
 
+**Estado del backend (01/12/2026).** Implementado en SQLite (`backend/app/situation.py`, `situation_schemas.py`,
+`tests/test_situation_create.py`). Sin migración: las columnas de A bastan. La verificación en PostGIS queda
+pendiente, igual que en A. El frontend de B queda para su capa.
+
+Decisiones tomadas en la implementación:
+- **Errores por campo.** Las validaciones de contenido se hacen en la ruta y responden 422 con
+  `detail: [{loc: ["body", campo], msg, type}]`, un error por campo. No se usa `RequestValidationError`
+  porque el handler de validación del admin reemplaza su mensaje por uno genérico. Los errores de tipo y los
+  campos no admitidos (`extra="forbid"`) reciben ese mensaje genérico, que no repite el valor enviado.
+- **Barrio.** Si `neighborhood_id` viene ausente o `null`, se sugiere con `locate_neighborhood`, así que el
+  POST no puede dejar un caso «sin barrio» si el punto cae en uno. Para quitarlo se usa el `PATCH`.
+- **Clasificación.** `classification` es obligatorio y sólo admite `confirmado`.
+- **SE.** Si no se envía, se calcula y la auditoría registra `epi_week_source: "calculada"`. Si se envía
+  coherente, se acepta y se registra `"manual"`. Enviar sólo uno de `epi_year`/`epi_week` responde 422 en el
+  campo que falta. Si la fecha queda fuera del calendario verificado, responde 422 con el mismo mensaje
+  que el `PATCH`.
+- **Auditoría `create`.** `changes_json` tiene `to` (dirección, barrio, fechas, SE y estado, sin coordenadas)
+  y `epi_week_source`. `admin_audit.py` ya lista la acción `create`.
+- **Locate.** Fuera de la ciudad responde 200 con `inside_city: false` y `neighborhood: null`; fuera del rango
+  global de coordenadas responde 422.
+- **Resumen.** Sin cambios: `last_load` ya devuelve `origin: "manual"` con `rows: null`.
+
 **Frontend.** `pages/AdminSituacionCargar.jsx` en `/admin/situacion/cargar`, con tres secciones numeradas, como en el diseño:
 1. **Ubicación.** Mini-mapa con pin arrastrable; reutilizar el patrón `useMapEvents` de `components/CitizenReportForm.jsx`.
    - Campo para pegar un enlace o coordenadas, con un parser en `services/coordinates.mjs` que admite:
@@ -271,12 +293,27 @@ En esta iteración también se implementan `epi_calendar.py` (§3) y el seed fic
 - **Validación al salir del campo**, con resumen de errores (B2) y lista lateral «Antes de guardar».
 - **Éxito (B3)** con «Ver en el mapa» y «Cargar otro caso».
 
+**Estado del frontend (01/12/2026).** Implementado: parser `services/coordinates.mjs`; cliente y validaciones en `services/situation.mjs`; hook compartido `components/useLoad.js`; mini-mapa `components/SituationLocationMap.jsx`; pantalla `pages/AdminSituacionCargar.jsx` (alta y edición) y sus rutas en `AdminArea.jsx`. «Cargar caso» queda habilitado en A (encabezado y estado vacío) y «Editar» aparece en el detalle del caso. Verificación: `npm run test:situation`, `npm run test:situation:cargar:browser` (SQLite descartable, datos ficticios), y la prueba focalizada de `backend/tests/test_situation_create.py` (41 pruebas).
+
+Decisiones tomadas en la implementación:
+- **Enlaces.** `parseCoordinates` reconoce Google Maps (`@lat,lng`, `?q=`, `?ll=`, `?query=`), OSM (`#map=zoom/lat/lng`, `?mlat=&mlon=`) y texto `lat, lng` (también `lat lng`, con el signo «−»). Los enlaces cortos y los que no traen coordenadas responden «Sin coordenadas en el enlace»; no se resuelven por red.
+- **Límites de la ciudad.** Se reutiliza `REPORT_BOUNDS` de `services/citizenReportValidation.mjs`, que son los de `CITY_BOUNDS` del backend; no se crean rangos nuevos.
+- **SE.** El frontend la calcula con `epiWeekOf` (la regla de `epi_calendar.py`) y el backend la valida. Una SE elegida a mano que no contiene la fecha se marca en el campo antes de enviar. Una fecha posterior a `verified_until` no se acepta.
+- **Barrio.** Se sugiere con `GET /neighborhoods/locate` 400 ms después del último cambio de ubicación, cancelando la consulta anterior. Un cambio de ubicación vuelve a sugerir el barrio (salvo en la edición). «Sin barrio» no se admite al cargar; en la edición sí (`neighborhood_id: null`).
+- **Errores.** La validación del cliente replica las reglas de la API (ciudad, fecha futura, calendario, DNI, teléfono o correo en la dirección). Los 422 por campo del servidor se muestran en el mismo campo: `apiRequest` expone ahora `error.detail` sin cambiar el mensaje.
+- **Insignia «Datos ficticios».** En la carga aparece si `GET /cases?include_outside_window=true` (los 30 días previos a hoy) trae casos ficticios; en la edición, si el caso lo es. Es el mismo criterio de A, aplicado a lo que la pantalla puede ver sin elegir una SE.
+- **Edición.** Ubicación de sólo lectura; se envían sólo los campos cambiados y la SE sólo si el usuario la eligió. Al guardar vuelve al mapa con `?caso=ID&se=AAAA-SE` y un aviso por estado de navegación.
+- **Ver en el mapa.** Usa `?caso=ID&se=AAAA-SE`; la pantalla A lee esos parámetros para preseleccionar el caso y su SE. La ventana elegida en A no viaja por URL.
+- **Vista previa.** Usa la ventana por defecto de 10 días.
+- **Fecha de síntomas.** No se muestra porque el diseño no la incluye; la API la acepta y la pantalla no la envía.
+- **Desvíos del SPEC:** ninguno en el alcance de B. Los límites nuevos quedan en `docs/tecnica/limitaciones.md`, ítems 19 y 20.
+
 **Aceptación**
-- [ ] Parser de coordenadas con pruebas `node --test`: al menos 8 formatos válidos y 5 inválidos, incluido «sin coordenadas en el enlace».
+- [x] Parser de coordenadas con pruebas `node --test`: al menos 8 formatos válidos y 5 inválidos, incluido «sin coordenadas en el enlace».
 - [ ] Coordenadas fuera de `CITY_BOUNDS`, fecha futura o con datos personales → 422 con mensaje por campo.
 - [ ] El barrio sugerido coincide con el polígono que contiene el punto (prueba con 3 barrios ficticios).
 - [ ] La auditoría `create` registra el actor.
-- [ ] Puppeteer cubre B1 → guardar → B3 y B2 con errores.
+- [x] Puppeteer cubre B1 → guardar → B3 y B2 con errores.
 
 ## 8. Iteración C · Excel SISA (C1–C5)
 
@@ -393,6 +430,7 @@ Estado de la Iteración A: documentación actualizada en `backend/README.md`, `d
 (regenerado con `tools/generate_erd.py`), `docs/tecnica/arquitectura.md` §4 y §5, `docs/tecnica/limitaciones.md`
 (ítems 15–18), `docs/manuales/manual-administrador.md` §8, `docs/mvp-functional-status.md`,
 `docs/mvp-funcionalidades.md` e `docs/diseno/admin-v2/inventario.md`. Las iteraciones B–D quedan para sus turnos.
+Estado de la Iteración B (frontend y documentación): `docs/manuales/manual-administrador.md` §8, `docs/tecnica/arquitectura.md` §4.2, `docs/tecnica/limitaciones.md` (ítems 17 y 19–20), `docs/mvp-functional-status.md`, `docs/mvp-funcionalidades.md` y `docs/diseno/admin-v2/inventario.md`.
 
 ## 12. Commits por iteración
 

@@ -105,6 +105,9 @@ ventana de transmisión, sobre el mapa y con la delimitación aproximada de barr
 filtrar por semana, fechas, ventana (8 a 12 días) y barrio; cargar el clima de cada semana y
 quitar un caso del mapa sin borrarlo. La ubicación exacta es sólo para uso interno y no
 forma parte del mapa público. Los datos de prueba son ficticios.
+Desde la Iteración B también se carga un caso a mano (ubicación por mapa, enlace o coordenadas, barrio sugerido y
+semana calculada) y se editan su dirección, barrio o fechas; la ubicación no se edita. Los enlaces cortos de mapas
+no se admiten: se pega la URL completa o las coordenadas.
 
 ## Datos que consume el frontend
 
@@ -137,8 +140,8 @@ misma semana objetivo.
 5. El frontend puede desplegarse de forma independiente; el entrenamiento se
    ejecuta fuera del backend y la API sólo debe servir resultados ya generados.
 6. La situación actual es de uso interno y sólo está en Administración. Los
-   casos confirmados se cargan por API o con datos ficticios hasta las
-   iteraciones B y C; la ventana de 8 a 12 días no está validada y el clima por
+   casos confirmados se cargan a mano desde la pantalla o por API, y el Excel SISA llega con la
+   Iteración C. La ventana de 8 a 12 días no está validada y el clima por
    semana no tiene fuente oficial.
 
 ## Próximo paso para evolucionar el producto

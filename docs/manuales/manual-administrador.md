@@ -419,10 +419,43 @@ el primer y el último día incluidos. Un caso fuera de ventana no cuenta en los
 - En el detalle del caso, **Quitar del mapa** pide confirmación. El caso deja de contarse en los
   indicadores y de verse en el mapa. El registro **no se borra**: queda guardado y auditado.
 
+**Cargar un caso**
+
+- Desde **Cargar caso** (encabezado del mapa o estado vacío) se abre el formulario de un caso confirmado.
+  Se carga **un caso por vez**. Al guardar, un aviso confirma el alta con su origen «Carga manual».
+- **Ubicación.** Podés hacer clic en el mapa o arrastrar el pin; o pegar un enlace o unas coordenadas en
+  **Pegar enlace o coordenadas** y elegir **Extraer coordenadas** (también con Enter); o escribir la latitud y
+  la longitud. Las tres formas quedan sincronizadas. El punto debe estar dentro de la ciudad.
+- **Formatos de enlace admitidos:** Google Maps con `@lat,lng` (por ejemplo, un lugar o una ruta), `?q=lat,lng`,
+  `?ll=lat,lng` y `?query=lat,lng`; OpenStreetMap con `#map=zoom/lat/lng` o `?mlat=&mlon=`; y texto `lat, lng`
+  con punto decimal (también `lat lng`, y el signo menos «−»).
+- **Enlaces cortos no se admiten** (`maps.app.goo.gl`, `goo.gl/maps`). SIGARD no los abre ni consulta servicios
+  externos. Abrí el enlace en el navegador y copiá la URL completa, o usá **Compartir › Copiar coordenadas** y
+  pegá eso. Un enlace sin coordenadas responde «Sin coordenadas en el enlace».
+- **Domicilio y barrio.** La dirección es calle y número, sin datos personales: el formulario rechaza DNI,
+  teléfonos y correos. El barrio se sugiere con la ubicación y podés cambiarlo. Al cargar es obligatorio:
+  «Sin barrio» no se admite (para quitarlo, se edita el caso).
+- **Fechas.** La fecha de confirmación no puede ser futura. La semana epidemiológica se calcula desde la fecha;
+  si la cambiás a mano, tiene que contener la fecha de confirmación. La vista previa indica hasta cuándo se ve
+  el caso en el mapa (fecha de confirmación más 10 días). La clasificación es sólo «Confirmado».
+- **Errores.** Cada campo muestra su mensaje al salir de él. Al enviar, un resumen lista los campos a revisar y
+  recibe el foco; cada mensaje lleva a su campo. Si el servidor rechaza un dato, el mensaje aparece junto a ese campo.
+- **Después de guardar.** **Ver en el mapa** abre el caso seleccionado en su semana; **Cargar otro caso** limpia
+  el formulario. La carga queda auditada con el actor.
+
+**Editar un caso**
+
+- Desde el detalle de un caso del mapa, **Editar** abre el formulario con sus datos.
+- La ubicación es de sólo lectura: al editar no cambian las coordenadas.
+- Podés cambiar la dirección, el barrio («Sin barrio» sí se admite al editar) y las fechas. Sólo se envían los
+  campos que cambiaste; si no cambiaste nada, lo dice y no envía nada.
+- Al guardar, vuelve al mapa con el caso seleccionado y un aviso. La edición queda auditada.
+
 **Qué todavía no está**
 
-- **Cargar caso** y **Subir Excel SISA** aparecen deshabilitados. Se habilitan con las próximas
-  iteraciones. Hasta entonces, los casos llegan sólo por la API o por datos ficticios.
+- **Subir Excel SISA** aparece deshabilitado: la carga por lotes llega con la próxima iteración.
+- La fecha de síntomas y la de notificación no se cargan desde la pantalla.
+- Los enlaces cortos no se resuelven: ver «Cargar un caso».
 - Si entre los casos que se ven hay ficticios, aparece la etiqueta **Datos ficticios**. Esos casos no son reales.
 
 **Privacidad**
