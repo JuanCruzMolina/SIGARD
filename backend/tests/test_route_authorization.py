@@ -9,6 +9,7 @@ PUBLIC = {
     "GET /api/v1/public/weeks", "GET /api/v1/public/predictions/{cutoff_date}", "GET /api/v1/public/territorial-context",
     "GET /api/v1/public/experimental-spatial-history/{cutoff_date}", "GET /api/v1/public/metadata",
     "GET /api/v1/public/activity", "GET /api/v1/public/prevention", "GET /api/v1/public/neighborhoods",
+    "GET /api/v1/public/neighborhood-counts",
     "GET /", "GET /health", "GET /health/ready", "POST /api/v1/admin/session",
 }
 

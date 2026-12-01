@@ -8,7 +8,7 @@ import json
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -16,6 +16,7 @@ from .database import get_db
 from .epi_calendar import CALENDAR_VERSION, EpiCalendarError, epi_week as calendar_week, epi_week_bounds, verified_until
 from .geo_utils import geojson_column, locate_neighborhood, parse_geojson
 from .models import CaseImportBatch, ConfirmedCase, ConfirmedCaseAudit, Neighborhood, User, WeeklyWeather, utcnow
+from .neighborhood_counts import FLAG_FIXTURE, Period, admin_preview_payload, neighborhood_period
 from .reports import inside_city
 from .schemas import clean_anonymous_text
 from .security import get_current_admin
@@ -473,6 +474,21 @@ def _last_load(db: Session) -> dict | None:
             )
         )
     return {"at": created_at, "origin": origin, "rows": rows}
+
+
+# ---------------------------------------------------------------- vista previa del mapa público por barrio
+
+@router.get("/public-preview")
+def neighborhood_public_preview(
+    request: Request,
+    _: User = Depends(get_current_admin),
+    period: Period = Depends(neighborhood_period),
+    db: Session = Depends(get_db),
+):
+    """Lo que vería el público con los datos internos reales. Nunca publica: `published` es siempre false."""
+    config = request.app.state.public_neighborhood_counts
+    flag = "fixture" if config["mode"] == FLAG_FIXTURE else "off"
+    return admin_preview_payload(db, period, config["min_count"], flag, as_utc(utcnow()).isoformat())
 
 
 # ---------------------------------------------------------------- clima

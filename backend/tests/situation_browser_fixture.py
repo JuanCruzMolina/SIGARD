@@ -1,4 +1,4 @@
-"""Fixture descartable del navegador para «Situación actual» (Iteraciones A, B y C).
+"""Fixture descartable del navegador para «Situación actual» (Iteraciones A a D).
 
 Base SQLite temporal, administrador ficticio y los datos generados de situation_fixture.seed_situation
 (barrios, casos y clima ficticios con semilla fija). No lee .env, no usa PostgreSQL ni Docker. Al cerrarse
@@ -10,6 +10,8 @@ Opciones:
 - `--sisa`: además de lo anterior, agrega un caso existente (para la duplicada «contra la base»), fija la fecha
   de referencia en 22/11/2026 y devuelve en la primera línea de salida los libros ficticios de sisa_fixture en
   base64. Los libros nunca se escriben en disco: el navegador los crea en memoria.
+- `--public-counts off|fixture`: flag del mapa público por barrio (Iteración D), fijado sólo en este proceso
+  (no en el entorno). `off` (por defecto) responde 404; `fixture` sirve conteos ficticios sobre los barrios cargados.
 """
 
 import argparse
@@ -33,6 +35,9 @@ from app import config  # noqa: E402
 ADMIN_EMAIL = "situacion-admin@example.test"
 ADMIN_PASSWORD = "fictitious-situation-password"
 SISA_REFERENCE = date(2026, 11, 22)
+# Con `--public-counts fixture` la base usa la capa pública de barrios (ya versionada y aprobada, sólo lectura).
+# Los casos siguen siendo ficticios: sus coordenadas son generadas dentro de la ciudad.
+PUBLIC_NEIGHBORHOODS = Path(__file__).resolve().parents[2] / "frontend" / "public" / "data" / "barrios_la_rioja_2025.geojson"
 
 
 def seed_sisa(db, admin_id):
@@ -80,6 +85,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Fixture descartable de Situación actual para pruebas de navegador.")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--sisa", action="store_true", help="Datos y libros de la importación SISA (Iteración C).")
+    parser.add_argument("--public-counts", choices=("off", "fixture"), default="off", help="Flag de conteos públicos por barrio (Iteración D).")
     args = parser.parse_args(argv)
     temporary_root = Path(__file__).resolve().parents[1] / ".tmp"
     temporary_root.mkdir(exist_ok=True)
@@ -90,6 +96,8 @@ def main(argv=None):
             database_url=database_url,
             auto_create_schema=True, admin_bootstrap_email=None, admin_bootstrap_password=None,
             cors_origins=os.environ.get("SIGARD_BROWSER_FRONTEND_URL", "http://127.0.0.1:5175"), admin_login_rate_limit=100,
+            # Sólo este proceso: el flag no se toma del entorno ni de un archivo .env.
+            sigard_public_neighborhood_counts=args.public_counts,
         )
         # Set BEFORE any app module resolves get_settings (Depends captures the function at import time).
         config.get_settings = lambda: settings
@@ -105,6 +113,10 @@ def main(argv=None):
             admin = User(email=ADMIN_EMAIL, password_hash=hash_password(ADMIN_PASSWORD), rol="admin")
             db.add(admin)
             db.flush()
+            if args.public_counts == "fixture":
+                from app.neighborhood_import import import_neighborhoods
+
+                import_neighborhoods(db, PUBLIC_NEIGHBORHOODS)
             seeded = seed_situation(db, reference=date(2026, 11, 22))
             sisa = seed_sisa(db, admin.id) if args.sisa else None
             db.commit()
@@ -118,7 +130,7 @@ def main(argv=None):
             async def stop_on_input():
                 await asyncio.to_thread(sys.stdin.readline)
                 server.should_exit = True
-            ready = {"port": listener.getsockname()[1], "fixture": "sigard-situacion-actual", "postgis": False, "seeded": seeded}
+            ready = {"port": listener.getsockname()[1], "fixture": "sigard-situacion-actual", "postgis": False, "seeded": seeded, "public_counts": args.public_counts}
             if sisa is not None:
                 ready["sisa"] = sisa
             print(json.dumps(ready, default=str), flush=True)

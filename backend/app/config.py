@@ -24,6 +24,12 @@ class Settings(BaseSettings):
     sigard_public_activity: str | None = None
     public_activity_dir: str | None = None
     public_activity_authorization: str | None = None
+    # Conteos públicos por barrio (Situación actual, Iteración D): apagados salvo el literal "fixture", que sirve
+    # sólo conteos ficticios. Cualquier otro valor, incluido "real", queda apagado: no hay modo real implementado.
+    sigard_public_neighborhood_counts: str | None = None
+    # Umbral de publicación: por debajo de este número de casos el barrio se muestra como «Menos de N».
+    # Mínimo 3: con U=2 «Menos de 2» equivale a exactamente 1 caso (conteo exacto publicado).
+    sigard_public_min_count: int = Field(default=5, ge=3, le=50)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

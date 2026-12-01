@@ -43,8 +43,9 @@ def _square(west: float, south: float, east: float, north: float) -> list:
 
 
 def _ensure_neighborhoods(db: Session) -> dict[str, Neighborhood]:
-    """Crea los barrios ficticios si no existen y devuelve los `fixture-*` por código."""
-    existing = db.scalars(select(Neighborhood).where(Neighborhood.code.startswith(FIXTURE_PREFIX))).all()
+    """Crea los barrios ficticios si la base no tiene ninguno. Si ya hay barrios (por ejemplo, la capa pública
+    importada por la fixture del mapa por barrio), los usa tal cual y no agrega cajas ficticias."""
+    existing = db.scalars(select(Neighborhood)).all()
     if not existing:
         for code, name, (west, south, east, north) in _boxes():
             geometry = {"type": "MultiPolygon", "coordinates": [[_square(west, south, east, north)]]}
@@ -55,7 +56,7 @@ def _ensure_neighborhoods(db: Session) -> dict[str, Neighborhood]:
                 geom=geojson_value(db, geometry), area_m2=area, review_status="ok",
             ))
         db.flush()
-        existing = db.scalars(select(Neighborhood).where(Neighborhood.code.startswith(FIXTURE_PREFIX))).all()
+        existing = db.scalars(select(Neighborhood)).all()
     return {item.code: item for item in existing}
 
 
