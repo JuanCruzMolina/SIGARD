@@ -7,6 +7,7 @@ export const ADMIN_HOME = '/admin/inicio'
 // Icon paths follow docs/diseno/admin-v2 (24×24, stroke). `when` hides a section in a mode.
 export const ADMIN_SECTIONS = [
   { key: 'inicio', group: 'operacion', label: 'Inicio', path: '/admin/inicio', icon: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
+  { key: 'situacion', group: 'operacion', label: 'Situación actual', path: '/admin/situacion', icon: 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' },
   { key: 'predictivo', group: 'operacion', label: 'Módulo predictivo', path: '/admin/predictivo', icon: 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14', when: mode => mode.localResearch },
   { key: 'alertas', group: 'operacion', label: 'Alertas internas', path: '/admin/alertas', icon: 'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0', when: mode => !mode.demo },
   { key: 'reportes', group: 'operacion', label: 'Reportes ciudadanos', path: '/admin/reportes', icon: 'M4 4h16v12H5.2L4 17.2zM8 9h8M8 12h5' },

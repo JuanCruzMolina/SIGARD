@@ -5,6 +5,8 @@
 .ui-breadcrumb { margin-bottom: 6px; color: var(--muted); font-size: .875rem; }
 .ui-breadcrumb a { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; color: var(--teal-deep); font-weight: 600; }
 .ui-breadcrumb [aria-current] { color: var(--muted); }
+.ui-breadcrumb-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 6px; }
+.ui-breadcrumb-line > .ui-breadcrumb { margin-bottom: 0; }
 .ui-screen-aside { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
 .ui-card { min-width: 0; padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }

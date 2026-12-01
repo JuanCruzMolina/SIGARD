@@ -15,13 +15,15 @@ const join = (...names) => names.filter(Boolean).join(' ')
 
 // Screen header: optional breadcrumb, title, subtitle and a badge or actions on the right.
 // Keeps the .admin-header hooks shared by every Administración screen (title and subtitle style).
-export function ScreenHeader({ breadcrumb, title, subtitle, aside, className }) {
+// crumbAside (opcional): un elemento en la misma línea de las migas, como la insignia «Datos ficticios» del diseño.
+export function ScreenHeader({ breadcrumb, crumbAside, title, subtitle, aside, className }) {
+  const crumbs = breadcrumb && <nav className="ui-breadcrumb" aria-label="Ruta">
+    {breadcrumb.map((item, index) => <span key={item.label}>{index > 0 && <span aria-hidden="true"> / </span>}
+      {item.to ? <Link to={item.to}>{item.label}</Link> : <span aria-current="page">{item.label}</span>}</span>)}
+  </nav>
   return <header className={join('admin-header ui-screen-header', className)}>
     <div>
-      {breadcrumb && <nav className="ui-breadcrumb" aria-label="Ruta">
-        {breadcrumb.map((item, index) => <span key={item.label}>{index > 0 && <span aria-hidden="true"> / </span>}
-          {item.to ? <Link to={item.to}>{item.label}</Link> : <span aria-current="page">{item.label}</span>}</span>)}
-      </nav>}
+      {crumbAside ? <div className="ui-breadcrumb-line">{crumbs}{crumbAside}</div> : crumbs}
       <h1>{title}</h1>
       {subtitle && <p>{subtitle}</p>}
     </div>
