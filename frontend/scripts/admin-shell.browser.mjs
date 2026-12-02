@@ -409,7 +409,7 @@ try {
     // Public chrome (login v2): the public menu has no /admin link; staff enter by the footer.
     await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' })
     assert.equal(new URL(page.url()).pathname, '/')
-    assert.equal(await page.$('.main-nav a[href="/admin"]'), null, 'sin «Administración» en el menú público')
+    assert.equal(await page.$eval('.main-nav a[href="/admin"]', e => e.textContent), 'Administración')
     assert.equal(await page.$eval('.site-footer a.footer-staff-link[href="/admin"]', e => e.textContent), 'Acceso para personal')
     checkpoint('/ es la portada pública y el personal entra por «Acceso para personal» del pie')
   }

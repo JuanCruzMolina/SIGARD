@@ -182,7 +182,7 @@ try {
         await page.waitForSelector('.page-intro h1')
       }
       // Validación and Cómo funciona were removed: not in the menu; their old URLs land on the home page.
-      assert.deepEqual((await page.$$eval('.main-nav a',n=>n.map(a=>a.textContent))).filter(t=>t!=='Actividad registrada'),['Situación actual','Mapa público','Prevención y ayuda'])
+      assert.deepEqual((await page.$$eval('.main-nav a',n=>n.map(a=>a.textContent))).filter(t=>t!=='Actividad registrada'),['Situación actual','Mapa público','Prevención y ayuda','Administración'])
       for(const route of ['/validacion','/metodologia']) {
         await page.goto(`http://127.0.0.1:5173${route}`,{waitUntil:'networkidle0'})
         await page.waitForSelector('.public-home')

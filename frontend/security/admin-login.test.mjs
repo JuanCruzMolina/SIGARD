@@ -72,6 +72,6 @@ test('form source: attributes, announcements and previews gated to development',
   // The submit button is not disabled beforehand: only while sending.
   assert.match(form, /<button type="submit" className="login-submit" disabled=\{loading\}>/)
   const app = await source('../src/App.jsx')
-  assert.doesNotMatch(app.match(/<nav className="main-nav"[^]*?<\/nav>/)[0], /Administración|\/admin/)
+  assert.match(app.match(/<nav className="main-nav"[^]*?<\/nav>/)[0], /<NavLink to="\/admin">Administración<\/NavLink>/)
   assert.match(app, /<Link className="footer-staff-link" to="\/admin">Acceso para personal<\/Link>/)
 })

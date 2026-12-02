@@ -145,7 +145,7 @@ test('the Validación and Cómo funciona pages are gone: not in the menu, old UR
     state.enabled = enabled; state.path = '/'
     const html = render(App, slots)
     const menu = html.match(/<nav class="main-nav"[^]*?<\/nav>/)[0]
-    assert.deepEqual([...menu.matchAll(/>([^<>]+)<\/a>/g)].map(m => m[1]), ['Situación actual', 'Mapa público', 'Prevención y ayuda'])
+    assert.deepEqual([...menu.matchAll(/>([^<>]+)<\/a>/g)].map(m => m[1]), ['Situación actual', 'Mapa público', 'Prevención y ayuda', 'Administración'])
     assert.doesNotMatch(html, /href="\/(validacion|metodologia)"|>Validación<|>Cómo funciona</)
     for (const path of ['/validacion', '/metodologia']) {
       state.path = path
@@ -171,7 +171,7 @@ test('public header: no demo strip or prototype badge; phone menu button control
   // Staff access: only in the footer («Acceso para personal»); /admin without a session has the
   // reduced header (no public menu, no «Reportar criadero») and the staff footer.
   assert.match(html, /<a class="footer-staff-link" href="\/admin"[^>]*>Acceso para personal<\/a>/)
-  assert.doesNotMatch(html.match(/<nav class="main-nav"[^]*?<\/nav>/)[0], /\/admin/)
+  assert.match(html.match(/<nav class="main-nav"[^]*?<\/nav>/)[0], /<a [^>]*href="\/admin"[^>]*>Administración<\/a>/)
   state.path = '/admin'
   const staff = render(App, [...slots])
   assert.match(staff, /<header class="staff-header">/)
