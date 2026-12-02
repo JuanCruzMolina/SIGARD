@@ -32,7 +32,7 @@
     "Consultá en el centro de salud más cercano; ante signos de alarma llamá al 107."
   ],
   "vector_control": {
-    "title": "Descacharreo y control vectorial no son lo mismo",
+    "title": "Descacharreo y fumigación no son lo mismo",
     "body": "La eliminación de criaderos es la medida principal. La fumigación actúa sobre mosquitos adultos durante la aplicación, no elimina por sí sola huevos, larvas ni pupas y corresponde a una evaluación de la autoridad sanitaria.",
     "request_label": "Solicitar evaluación para control vectorial"
   },

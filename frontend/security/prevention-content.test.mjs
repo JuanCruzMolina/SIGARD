@@ -84,8 +84,9 @@ test('emergency contacts are marked in the content itself and only those', () =>
 
 // --- /prevencion: PreventionGuide and SymptomsAlert carry no health sentence of their own.
 const COMPONENTS = ['frontend/src/components/PreventionGuide.jsx', 'frontend/src/components/SymptomsAlert.jsx']
-// Only labels, the SIGARD scope disclaimer and the call action; every health sentence is published content.
-const ALLOWED_TEXT = new Set(['Prevención', 'Síntomas', 'SIGARD brinda orientación general; no realiza diagnósticos.', 'Llamar al'])
+// Only labels (section eyebrows, the action counter), the SIGARD scope disclaimer and the call
+// action; every health sentence is published content.
+const ALLOWED_TEXT = new Set(['Prevención', 'Síntomas', 'Salud', 'acción', 'SIGARD brinda orientación general; no realiza diagnósticos.', 'Llamar al'])
 
 function writtenTexts(source) {
   const code = source.split('\n').filter(line => !/^\s*(import|\/\/)/.test(line)).join('\n')
@@ -113,7 +114,7 @@ async function loadComponent(file) {
   const target = new URL(file, root)
   let source = (await transformWithOxc(await readFile(target, 'utf8'), target.pathname, { jsx: { runtime: 'automatic' } })).code
   for (const [spec, url] of [
-    ['./InfoIcons', new URL('frontend/src/components/InfoIcons.jsx', root)],
+    ['./LineIcons', new URL('frontend/src/components/LineIcons.jsx', root)],
     ['./RestrictedMarkdown', new URL('frontend/src/components/RestrictedMarkdown.jsx', root)],
   ]) {
     const code = (await transformWithOxc(await readFile(url, 'utf8'), url.pathname, { jsx: { runtime: 'automatic' } })).code
@@ -134,7 +135,13 @@ test('/prevencion intro texts: published sections are used; otherwise the pendin
   const render = (Component, props) => renderToStaticMarkup(React.createElement(Component, props))
   const pendingGuide = render(PreventionGuide, { sections: base })
   assert.equal(pendingGuide.split(CONTENT_PENDING).length - 1, 1)
-  assert.match(pendingGuide, /<div class="prevention-principle"><svg[^>]*>.*?<\/svg><p class="content-pending" role="status">/)
+  assert.match(pendingGuide, /<div class="prevention-principle"><p class="content-pending" role="status">[^<]*<\/p><\/div>/)
+  // The action counter of the card counts the published list items (none in this fixture).
+  assert.doesNotMatch(pendingGuide, /prv-count/)
+  const listed = render(PreventionGuide, { sections: { ...base, prevencion: { ...base.prevencion, body: '- Uno ficticio.\n- Dos ficticio.\n- Tres ficticio.' } } })
+  assert.match(listed, /<span class="prv-count">3 acciones<\/span>/)
+  assert.equal(listed.match(/<li>/g).length, 3)
+  assert.match(render(PreventionGuide, { sections: { ...base, prevencion: { ...base.prevencion, body: '- Uno ficticio.' } } }), /<span class="prv-count">1 acción<\/span>/)
   const pendingSymptoms = render(SymptomsAlert, { sections: base, emergencyNumber: '0000' })
   assert.match(pendingSymptoms, /<h2 id="symptoms-title">Síntomas<\/h2>/)
   assert.equal(pendingSymptoms.split(CONTENT_PENDING).length - 1, 1)
@@ -143,7 +150,7 @@ test('/prevencion intro texts: published sections are used; otherwise the pendin
   const guide = render(PreventionGuide, { sections })
   assert.ok(!guide.includes(CONTENT_PENDING))
   assert.match(guide, /<div class="section-intro" data-slug="prevencion-resumen"><p><span>Texto ficticio de prevencion-resumen\.<\/span><\/p><small class="section-source">/)
-  assert.match(guide, /<strong>Título ficticio prevencion-principio<\/strong><p><span>Texto ficticio de prevencion-principio\.<\/span><\/p><small class="section-source">Fuente: /)
+  assert.match(guide, /<h3 id="prevention-principle-title">Título ficticio prevencion-principio<\/h3><p><span>Texto ficticio de prevencion-principio\.<\/span><\/p><small class="section-source">Fuente: /)
   const symptoms = render(SymptomsAlert, { sections, emergencyNumber: '0000' })
   assert.ok(!symptoms.includes(CONTENT_PENDING))
   assert.match(symptoms, /<h2 id="symptoms-title">Título ficticio sintomas-encabezado<\/h2>/)
@@ -153,4 +160,74 @@ test('/prevencion intro texts: published sections are used; otherwise the pendin
   assert.deepEqual(PAGE_SLUGS.slice(0, KNOWN_SLUGS.length), KNOWN_SLUGS)
   const page = await readFile(new URL('frontend/src/pages/Prevencion.jsx', root), 'utf8')
   assert.match(page, /sections\.filter\(section => !PAGE_SLUGS\.includes\(section\.slug\)\)/)
+})
+
+// --- /prevencion v2 page: index, phones, dates and wording (no API, browser or real data).
+const { activeSection, contactCards, longDate, shortDate } = await import('../src/services/preventionPage.mjs')
+const PAGE_FILES = ['pages/Prevencion.jsx', 'components/PreventionGuide.jsx', 'components/SymptomsAlert.jsx', 'components/HealthFacilitiesMap.jsx',
+  'components/CitizenReportForm.jsx', 'components/ReportStatusLookup.jsx', 'PreventionPage.css'].map(file => `frontend/src/${file}`)
+
+test('«En esta página» marks the section whose top passed the threshold; the last one at the end of the page', () => {
+  const tops = [['prevenir', -900], ['sintomas', -40], ['centros', 300], ['seguimiento', 1400]]
+  assert.equal(activeSection(tops, 200), 'sintomas')
+  assert.equal(activeSection(tops, 320), 'centros')
+  assert.equal(activeSection([['prevenir', 500], ['sintomas', 900]], 200), 'prevenir', 'before the first section the first chip stays current')
+  assert.equal(activeSection(tops, 200, true), 'seguimiento')
+  assert.equal(activeSection([], 200), null)
+})
+
+test('index chips: conditional entries, aria-current and the 44 px targets', async () => {
+  const page = await readFile(new URL('frontend/src/pages/Prevencion.jsx', root), 'utf8')
+  for (const [id, label] of [['prevenir', 'Prevención'], ['sintomas', 'Síntomas'], ['mas-informacion', 'Más información'], ['centros', 'Centros de salud'], ['contactos', 'Teléfonos'], ['reportar', 'Reportar'], ['seguimiento', 'Seguimiento']]) {
+    assert.ok(page.includes(`['${id}', '${label}']`), label)
+  }
+  assert.match(page, /hasPrevention && \['prevenir'/)
+  assert.match(page, /extraSections\.length > 0 && \['mas-informacion'/)
+  assert.match(page, /aria-current=\{current === id \? 'location' : undefined\}/)
+  const css = await readFile(new URL('frontend/src/PreventionPage.css', root), 'utf8')
+  assert.match(css, /\.section-nav a \{ min-height: 44px;/)
+  assert.match(css, /\.section-nav a\[aria-current\] \{ background: var\(--sg-mint\)/)
+})
+
+test('phone cards: 107 first, municipal switchboards grouped, review dates readable', () => {
+  const cards = contactCards(content.contacts)
+  assert.equal(cards[0].main.number_tel, content.emergency_number)
+  assert.deepEqual(cards.map(card => card.main.id), ['medical-emergency', 'general-emergency', 'health-ministry', 'municipality-1', 'coe'])
+  assert.deepEqual(cards[3].extra.map(contact => contact.id), ['municipality-2', 'municipality-3'])
+  assert.equal(cards.flatMap(card => [card.main, ...card.extra]).length, content.contacts.length, 'no contact is dropped')
+  assert.deepEqual(contactCards([{ id: 'a', label: 'X', category: 'emergencia' }, { id: 'b', label: 'X', category: 'emergencia' }]).length, 2)
+  assert.equal(shortDate('2030-01-05'), '05/01/2030')
+  assert.equal(longDate('2030-01-05'), '5 de enero de 2030')
+  assert.equal(longDate('sin fecha'), 'sin fecha')
+})
+
+test('/prevencion wording: no technical or prototype text, no text glyphs as icons, external sources marked', async () => {
+  for (const file of PAGE_FILES) {
+    const source = await readFile(new URL(file, root), 'utf8')
+    const visible = source.split('\n').filter(line => !/^\s*(\/\/|\/\*|\*)/.test(line) && !line.includes('demoMode &&') && !line.includes("demoMode) return")).join('\n')
+    assert.doesNotMatch(visible, /prototipo|demostración|experimental|respaldo estático|versión estática|content-origin|cortes? de datos/i, file)
+    assert.doesNotMatch(source, /[✓✔▾▼●◆↗→+]\s*</, `${file} uses a text glyph as an icon`)
+    assert.doesNotMatch(source, /content:\s*["'][^"']+["']/, `${file} draws an icon with a CSS character`)
+    assert.doesNotMatch(source, /placeholder=/, `${file} keeps an example inside a field`)
+    assert.doesNotMatch(source, /linear-gradient|radial-gradient/, `${file} uses a gradient`)
+  }
+  const page = await readFile(new URL('frontend/src/pages/Prevencion.jsx', root), 'utf8')
+  assert.match(page, /data-sections-source=\{sectionsSource\}/)
+  assert.match(page, /\(enlace externo, se abre en otra pestaña\)<\/span><LineIcon name="external-link"/)
+  assert.match(page, /href=\{`tel:\$\{main\.number_tel\}`\}>Llamar<span className="sr-only"> al /)
+  assert.doesNotMatch(page, /No se encontró un celular municipal|replaceAll\('_'/)
+  // One h1 in the rendered page (the error state, shown instead of the page, has its own).
+  assert.equal((page.match(/<h1 id=/g) || []).length, 1)
+  assert.equal((page.match(/<h1[ >]/g) || []).length, 2)
+})
+
+test('facility finder and lookup: visible labels tied to their fields, maps as labelled regions', async () => {
+  const map = await readFile(new URL('frontend/src/components/HealthFacilitiesMap.jsx', root), 'utf8')
+  for (const id of ['facility-search', 'facility-type', 'facility-neighborhood']) assert.match(map, new RegExp(`<label htmlFor="${id}">[^<]+</label><(input|select) id="${id}"`), id)
+  assert.match(map, /role="region" aria-label="Mapa de centros de salud" aria-describedby="facility-map-help"/)
+  assert.match(map, /<summary>Ver listado completo \(\{filtered\.length\}\)/)
+  const lookup = await readFile(new URL('frontend/src/components/ReportStatusLookup.jsx', root), 'utf8')
+  assert.match(lookup, /<label htmlFor="tracking-code">Código de seguimiento<\/label>\s*<p id="tracking-code-help" className="field-help">Es el código que recibiste al enviar el reporte\.<\/p>/)
+  assert.match(lookup, /pattern="SGD-RPT-\[A-Z0-9\]\{6\}"[^>]*aria-describedby="tracking-code-help"/)
+  assert.match(lookup, />\{loading \? 'Consultando…' : 'Consultar'\}<\/button>/)
 })

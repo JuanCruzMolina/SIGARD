@@ -49,3 +49,38 @@ test('filtered export sends the same filters as the listing and preserves authen
   assert.equal(new URL(urls[0]).search, new URL(urls[1]).search)
   assert.equal(new URL(urls[1]).searchParams.get('neighborhood'), 'Zona Ficticia')
 })
+
+// --- Report form v2 (static source checks; the browser suite exercises the real form).
+const form = await readFile(new URL('../src/components/CitizenReportForm.jsx', import.meta.url), 'utf8')
+const { REPORT_PRIVACY } = await import('../src/services/citizenReportValidation.mjs')
+
+test('report form: visible labels and help text, optional marks, no examples inside the fields', () => {
+  assert.doesNotMatch(form, /placeholder=/)
+  for (const [id, label, help] of [
+    ['report-description', 'Descripción del problema', 'Describí qué observaste, sin nombres, teléfonos, DNI ni información de salud.'],
+    ['address-reference', 'Dirección o referencia (opcional)', 'Por ejemplo: una esquina o una plaza.'],
+    ['report-neighborhood', 'Barrio (opcional)', 'Por ejemplo: Vargas.'],
+  ]) {
+    assert.ok(form.includes(`<label htmlFor="${id}">${label}</label><p id="${id}-help" className="field-help">${help}</p>`), label)
+    assert.match(form, new RegExp(`id="${id}"[^>]*aria-describedby="${id}-help`), `${label} describes the field`)
+  }
+  for (const step of ['¿Qué observaste?', 'Contanos brevemente', 'Marcá la ubicación aproximada']) assert.ok(form.includes(`</span>${step}</legend>`), step)
+})
+
+test('report form: 600-character counter tied to the field and announced when typing pauses', () => {
+  assert.match(form, /const DESCRIPTION_MAX = 600/)
+  assert.match(form, /aria-describedby="report-description-help report-description-count"/)
+  assert.match(form, /<p id="report-description-count" className="char-count">\{form\.description\.length\}\/\{DESCRIPTION_MAX\} caracteres<\/p>/)
+  assert.match(form, /<p className="sr-only" role="status">\{counterAnnouncement\}<\/p>/)
+  assert.match(form, /setCounterAnnouncement\(length \? `\$\{length\} de \$\{DESCRIPTION_MAX\} caracteres` : ''\)/)
+})
+
+test('report form: categories keep their values; location only on request; privacy wording', () => {
+  assert.ok(form.includes(`['evaluacion_control_vectorial', 'Pedir que evalúen fumigar la zona']`))
+  for (const value of ['agua_acumulada', 'neumaticos_chatarra', 'microbasural', 'criadero_espacio_publico', 'alta_presencia_mosquitos', 'otro']) assert.ok(form.includes(`['${value}', `), value)
+  assert.equal((form.match(/navigator\.geolocation\.getCurrentPosition/g) || []).length, 1)
+  assert.match(form, /function useMyLocation\(\) \{/)
+  assert.match(form, /onClick=\{useMyLocation\}/)
+  assert.match(REPORT_PRIVACY.body, /solo lo ve el personal autorizado y se borra pasado un tiempo/)
+  assert.match(form, /className="submit-report"/)
+})

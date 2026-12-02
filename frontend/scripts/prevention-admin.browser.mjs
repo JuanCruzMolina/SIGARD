@@ -81,7 +81,7 @@ try {
 
   await page.setViewport({ width: 1440, height: 1000 })
   await openPublic()
-  assert.equal(await page.$eval('.content-origin', node => node.dataset.source), 'api')
+  assert.equal(await page.$eval('.prevention-page', node => node.dataset.sectionsSource), 'api')
   assert.equal(await page.$eval('#prevention-title', node => node.textContent), 'Prevenir empieza por eliminar criaderos')
   assert.equal(await page.$$eval('.action-list li', nodes => nodes.length), 7)
   checkpoint('Public page renders the published API sections')
@@ -91,6 +91,49 @@ try {
   assert.equal(await page.$eval('#symptoms-title', node => node.textContent), 'Síntomas')
   assert.equal(await page.$('#mas-informacion'), null)
   checkpoint('Unpublished intro texts show the pending state')
+
+  // Prevención y ayuda v2: text of at least 16 px, 44 px targets, contrast, names, no horizontal
+  // scroll, and the index marking the visible section (aria-current).
+  const TARGETS = '.section-nav a, .emergency-panel a, .emergency-call, .facility-actions a, .facility-list summary, .contact-call, .location-help button, .address-search, .submit-report, .status-submit'
+  for (const width of [1440, 390]) {
+    await page.setViewport({ width, height: 1000 })
+    await new Promise(done => setTimeout(done, 150))
+    assert.ok(await noHorizontalScroll(), `/prevencion ${width}px without horizontal scroll`)
+    const audit = await auditAccessibility(page, '.prevention-page')
+    assert.deepEqual(audit.unnamed, [], `/prevencion controles sin nombre (${width}px)`)
+    assert.deepEqual(audit.lowContrast, [], `/prevencion contraste insuficiente (${width}px)`)
+    const small = await page.evaluate(() => {
+      const out = []
+      const walker = document.createTreeWalker(document.querySelector('.prevention-page'), NodeFilter.SHOW_TEXT, { acceptNode: n => n.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT })
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const e = node.parentElement
+        if (!e || e.closest('.leaflet-container, .sr-only')) continue
+        const size = parseFloat(getComputedStyle(e).fontSize)
+        if (size < 16 && e.getBoundingClientRect().width > 0) out.push(`${node.textContent.trim().slice(0, 30)} (${size}px)`)
+      }
+      return out
+    })
+    assert.deepEqual(small, [], `/prevencion texto menor a 16 px (${width}px)`)
+    const tiny = await page.$$eval(TARGETS, nodes => nodes.filter(n => n.getBoundingClientRect().width > 0)
+      .filter(n => { const r = n.getBoundingClientRect(); return r.width < 44 || r.height < 43.5 }).map(n => `${n.textContent.trim()} ${Math.round(n.getBoundingClientRect().width)}×${Math.round(n.getBoundingClientRect().height)}`))
+    assert.deepEqual(tiny, [], `/prevencion áreas táctiles menores a 44 px (${width}px)`)
+    assert.deepEqual(await page.$$eval('.prevention-page h1', nodes => nodes.length), 1)
+    assert.equal(await page.$$eval('input[placeholder], textarea[placeholder]', nodes => nodes.length), 0)
+  }
+  await page.setViewport({ width: 1440, height: 1000 })
+  const current = () => page.$eval('.section-nav a[aria-current]', node => node.getAttribute('href'))
+  assert.equal(await current(), '#prevenir')
+  await page.$eval('#centros', node => node.scrollIntoView())
+  await page.waitForFunction(() => document.querySelector('.section-nav a[aria-current]')?.getAttribute('href') === '#centros')
+  await page.click('.section-nav a[href="#contactos"]')
+  await page.waitForFunction(() => document.querySelector('.section-nav a[aria-current]')?.getAttribute('href') === '#contactos')
+  assert.equal(await page.$$eval('.section-nav a[aria-current]', nodes => nodes.length), 1)
+  assert.equal(await page.$eval('.contact-list li:first-child .contact-call', node => node.getAttribute('href')), 'tel:107')
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await page.waitForFunction(() => document.querySelector('.section-nav a[aria-current]')?.getAttribute('href') === '#seguimiento')
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await shoot('public-v2')
+  checkpoint('Prevención y ayuda v2: 16 px text, 44 px targets, contrast, index aria-current, 1440/390 without horizontal scroll')
 
   await page.goto(origin + '/admin/reportes', { waitUntil: 'networkidle0' })
   await fill('.admin-login input[type="email"]', service.credentials.email)
@@ -173,7 +216,7 @@ try {
   await clickText('Confirmar publicación')
   await page.waitForFunction(() => /publicada/.test(document.querySelector('.admin-prevention .account-notice')?.textContent || ''))
   await openPublic()
-  assert.equal(await page.$eval('.prevention-principle strong', node => node.textContent), principleTitle)
+  assert.equal(await page.$eval('.prevention-principle h3', node => node.textContent), principleTitle)
   assert.match(await page.$eval('.prevention-principle .section-source', node => node.textContent), /Fuente ficticia de prueba/)
   assert.deepEqual(await page.$$eval('.content-pending', nodes => nodes.map(node => node.closest('section').id)), ['sintomas'])
   assert.equal(await page.$('#mas-informacion'), null, 'reserved sections are not repeated under Más información')
@@ -195,7 +238,7 @@ try {
   blockPreventionApi = true
   await page.goto(origin + '/prevencion', { waitUntil: 'networkidle0' })
   await page.waitForSelector('#prevention-title')
-  assert.equal(await page.$eval('.content-origin', node => node.dataset.source), 'static')
+  assert.equal(await page.$eval('.prevention-page', node => node.dataset.sectionsSource), 'static')
   assert.equal(await page.$eval('#prevention-title', node => node.textContent), 'Prevenir empieza por eliminar criaderos')
   assert.equal(await page.$('[role="alert"]'), null)
   await shoot('public-static-fallback')
