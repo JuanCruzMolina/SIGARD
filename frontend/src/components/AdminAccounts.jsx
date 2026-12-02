@@ -38,7 +38,7 @@ export default function AdminAccounts({ token, onSessionExpired }) {
       .catch(requestError => {
         if (!active) return
         setLoading(false)
-        if (requestError.status === 401) onSessionExpired('La sesión venció o fue revocada. Ingresá nuevamente.')
+        if (requestError.status === 401) onSessionExpired('La sesión fue cerrada o revocada. Ingresá nuevamente.')
         else setError(requestError.status ? requestError.message : 'No se pudo conectar con la API administrativa. Intentá nuevamente.')
       })
     return () => { active = false }
@@ -79,7 +79,7 @@ export default function AdminAccounts({ token, onSessionExpired }) {
       setNotice(action.kind === 'create' ? 'Cuenta administrativa creada.' : action.kind === 'rotate' ? 'Contraseña actualizada. Las sesiones anteriores de esa cuenta quedaron invalidadas.' : 'Cuenta desactivada. Sus sesiones anteriores quedaron invalidadas.')
       setAction(null); reload()
     } catch (requestError) {
-      if (requestError.status === 401) onSessionExpired('La sesión venció o fue revocada. Ingresá nuevamente.')
+      if (requestError.status === 401) onSessionExpired('La sesión fue cerrada o revocada. Ingresá nuevamente.')
       else setError(requestError.status ? requestError.message : 'No se pudo conectar con la API administrativa. Revisá la conexión e intentá nuevamente.')
     } finally {
       setFields(current => ({ ...emptyCredentials, email: current.email })); setBusy(false)

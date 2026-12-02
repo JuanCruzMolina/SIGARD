@@ -113,8 +113,8 @@ El puerto 8765 (antiguo lector A/B sin autenticación) no se usa desde F2.
    `.\backend\.venv\Scripts\python.exe -B backend/app/alerts_local.py create-admin`.
    En `dev:demo` no hace falta: usar el correo y la contraseña que muestra la terminal, sin
    guardarlos.
-2. Abrir `http://127.0.0.1:5173/admin` (o **Administración** en el menú superior) e ingresar.
-3. La sesión dura 60 minutos; **Cerrar sesión** está en la barra superior.
+2. Abrir `http://127.0.0.1:5173/admin` (o **Acceso para personal** en el pie) e ingresar.
+3. La sesión no vence por tiempo; **Cerrar sesión** (barra superior) la anula en el servidor, en todos los navegadores de esa cuenta.
 
 El menú lateral tiene siete secciones:
 

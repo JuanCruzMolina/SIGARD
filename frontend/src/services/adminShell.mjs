@@ -41,11 +41,6 @@ export function epiWeekLabel(iso) {
   return value ? `SE ${value.week}/${value.year}` : ''
 }
 
-// Whole minutes left (rounded up, so "vence en 1 min" until it really expires).
-export function minutesLeft(ms) {
-  return ms > 0 ? Math.ceil(ms / 60000) : 0
-}
-
 export function environmentLabel({ demo, localResearch, dev }) {
   if (demo) return 'Demo ficticia'
   if (localResearch) return 'Local'

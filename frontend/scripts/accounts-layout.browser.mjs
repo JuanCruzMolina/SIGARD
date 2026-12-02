@@ -142,7 +142,7 @@ try {
   await page.goto(`${origin}/admin/cuentas`, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('.admin-login')
   await page.type('.admin-login input[type="email"]', ADMIN.email); await page.type('.admin-login input[type="password"]', ADMIN.password)
-  await page.click('.admin-login button'); await listed()
+  await page.click('.admin-login button[type="submit"]'); await listed()
   token = await page.evaluate(() => sessionStorage.getItem('sigard_admin_token'))
   assert.equal(await page.$$eval('.account-list tbody tr', r => r.length), 1)
   assert.equal(await page.$eval(`button[aria-label="Desactivar ${ADMIN.email}"]`, b => b.disabled), true, 'el último administrador activo no se puede desactivar desde la pantalla')

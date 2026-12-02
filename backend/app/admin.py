@@ -46,6 +46,14 @@ def login(
     return TokenResponse(access_token=create_access_token(user, settings))
 
 
+@router.post("/session/logout", status_code=204)
+def logout(db: Session = Depends(get_db), admin: User = Depends(get_current_admin)):
+    """Closes every session of the account: tokens carry no expiry, so this is how one is revoked."""
+    admin.token_version += 1
+    db.commit()
+    return Response(status_code=204)
+
+
 def filtered_query(
     category: str | None,
     report_status: str | None,

@@ -41,10 +41,11 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test:read-retry": "node --test security/read-retry.test.mjs",
-    "test:admin": "node --test security/admin-shell.test.mjs security/admin-audit.test.mjs",
+    "test:admin": "node --test security/admin-shell.test.mjs security/admin-audit.test.mjs security/admin-login.test.mjs",
     "test:admin:browser": "node scripts/admin-shell.browser.mjs",
     "test:admin:home:browser": "node scripts/admin-home.browser.mjs",
-    "test:guard": "node ../tools/test_guard_destructive.mjs"
+    "test:guard": "node ../tools/test_guard_destructive.mjs",
+    "test:admin-login:browser": "node scripts/admin-login.browser.mjs"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

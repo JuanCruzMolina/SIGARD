@@ -113,7 +113,7 @@ try {
     await page.waitForSelector('.admin-login')
     await page.type('.admin-login input[type="email"]', email)
     await page.type('.admin-login input[type="password"]', password)
-    await page.click('.admin-login button')
+    await page.click('.admin-login button[type="submit"]')
   }
   // Inicio has finished loading: no source and no status row still says «Cargando…».
   const homeReady = () => page.waitForFunction(() => document.querySelector('.admin-home') && !document.querySelector('.admin-home [data-source="loading"]')

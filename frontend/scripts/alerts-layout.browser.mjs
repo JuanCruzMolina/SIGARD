@@ -106,7 +106,7 @@ try {
   await page.goto(`${origin}/admin/alertas`, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('.admin-login')
   await page.type('.admin-login input[type="email"]', email); await page.type('.admin-login input[type="password"]', password)
-  await page.click('.admin-login button'); await page.waitForSelector('.alerts-banner'); await loaded()
+  await page.click('.admin-login button[type="submit"]'); await page.waitForSelector('.alerts-banner'); await loaded()
   const token = await page.evaluate(() => sessionStorage.getItem('sigard_admin_token'))
   const api = (path, options = {}) => fetch(`${ALERTS_API}/api/v1/admin/alerts${path}`, { ...options, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } })
     .then(async response => { assert.ok(response.ok, `${path}: ${response.status}`); return response.json() })

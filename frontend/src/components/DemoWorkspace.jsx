@@ -35,7 +35,7 @@ export default function DemoWorkspace({ token, onSessionExpired }) {
   const request = useCallback(async (path, options) => {
     try { return await demoWorkspaceRequest(token, path, options) }
     catch (error) {
-      if (error.status === 401 || error.status === 403) onSessionExpired('La sesión venció o no tiene permisos. Ingresá nuevamente.')
+      if (error.status === 401 || error.status === 403) onSessionExpired('La sesión fue cerrada o no tiene permisos. Ingresá nuevamente.')
       throw error
     }
   }, [token, onSessionExpired])

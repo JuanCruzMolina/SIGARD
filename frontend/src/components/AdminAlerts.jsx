@@ -197,7 +197,7 @@ export default function AdminAlerts({ token, onSessionExpired }) {
   const refreshCounters = useContext(AdminCountersContext)
 
   const fail = useCallback(requestError => {
-    if (requestError.status === 401 || requestError.status === 403) onSessionExpired('La sesión venció, fue revocada o ya no tiene permisos. Ingresá nuevamente.')
+    if (requestError.status === 401 || requestError.status === 403) onSessionExpired('La sesión fue cerrada, revocada o ya no tiene permisos. Ingresá nuevamente.')
     else setError(requestError.status ? requestError.message : 'No se pudo conectar con la API administrativa. Intentá nuevamente.')
   }, [onSessionExpired])
 

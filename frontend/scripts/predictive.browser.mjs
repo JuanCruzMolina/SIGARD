@@ -15,7 +15,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { preview } from 'vite'
 import { finalFixtureResponse } from '../security/predictive.fixture.mjs'
-import { PREDICTIVE_ROUTE, SESSION_EXPIRED, SESSION_REQUIRED } from '../src/services/adminSession.mjs'
+import { PREDICTIVE_ROUTE, SESSION_CLOSED, SESSION_REQUIRED } from '../src/services/adminSession.mjs'
 import { alertsRuntime } from './dev-alerts.mjs'
 import { portAvailable, startDevelopment } from './dev.mjs'
 import { newRunDirectory, runLabel } from './private-output.mjs'
@@ -50,8 +50,8 @@ const blocked = tilesOnline ? 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE *.til
 const browser = await puppeteer.launch({ headless: true, args: intercept ? [] : [`--host-resolver-rules=${blocked}`] }); let production
 const errors = [], external = [], requests = [], timings = [], tileRequests = []
 const PROTECTED_NOTE = 'En modo protegido sólo se muestran radios con 5 o más registros'
-// Unsigned JWT-shaped administrator values made here (never valid on the server): expired, about
-// to expire, and not expired but revoked. The fictional transport rejects them like the server does.
+// Unsigned JWT-shaped administrator values made here (never valid on the server): one issued before
+// 01/12/2026 with a past `exp`, and one without `exp` (current tokens) that the server revokes. The fictional transport rejects them like the server does.
 const fakeJwt = (exp, signature = 'FICTIONAL') => `e30.${Buffer.from(JSON.stringify({ sub: '0', role: 'admin', exp })).toString('base64url')}.${signature}`
 const viewerUrl = (search = '') => `${origin}${PREDICTIVE_ROUTE}${search}`
 try {
@@ -143,19 +143,22 @@ try {
   await page.setViewport({ width: 1440, height: 1000 })
   // Session (F2/F3): without one, /admin/predictivo shows the Administración login, no viewer and no request.
   const loginNotice = async text => {
-    await page.waitForFunction(t => document.querySelector('.admin-login [role="status"]')?.textContent === t, {}, text)
+    // Without a session the login is the whole message (no notice); other reasons are announced.
+    if (text === SESSION_REQUIRED) await page.waitForFunction(() => document.querySelector('.admin-login') && !document.querySelector('.admin-login [role="status"]'))
+    else await page.waitForFunction(t => document.querySelector('.admin-login [role="status"]')?.textContent === t, {}, text)
     assert.equal(await page.$('.pv'), null, 'no viewer without an administrator session')
   }
   const loginForm = async () => {
     await page.type('.admin-login input[type="email"]', runtime.service.credentials.email)
     await page.type('.admin-login input[type="password"]', runtime.service.credentials.password)
-    await page.click('.admin-login .primary-button')
+    await page.click('.admin-login .login-submit')
   }
   const clearSession = () => page.evaluate(() => sessionStorage.removeItem('sigard_admin_token'))
   await page.goto(viewerUrl(), { waitUntil: 'domcontentloaded' })
   await loginNotice(SESSION_REQUIRED); assert.equal(requests.length, 0)
   assert.equal(await page.$('.main-nav a[href="/admin/predictivo"]'), null)
-  assert.doesNotMatch(await page.$eval('.main-nav', e => e.textContent), /Módulo predictivo/)
+  // Login v2: on /admin* without a session only the reduced staff header is shown (no public menu).
+  assert.equal(await page.$('.main-nav'), null); assert.ok(await page.$('.staff-header'))
   await shot('desktop-sin-sesion')
   // Logging in through the form stays on /admin/predictivo and opens the viewer.
   await loginForm(); await ready()
@@ -310,30 +313,22 @@ try {
       return results
     }); timings.push(...measured)
   }
-  // Expired session while using the viewer: no request, back to the login with a clear message, no console errors.
+  // Old token with a past `exp` while using the viewer: no request, back to the login with a clear message, no console errors.
   await page.setViewport({ width: 1440, height: 1000 })
   const sent = requests.length
   await page.evaluate(token => sessionStorage.setItem('sigard_admin_token', token), fakeJwt(Math.floor(Date.now() / 1000) - 60))
-  await page.select('#pv-year', '2024'); await loginNotice(SESSION_EXPIRED)
+  await page.select('#pv-year', '2024'); await loginNotice(SESSION_CLOSED)
   assert.equal(requests.length, sent, 'an expired session sends no request')
   assert.equal(await page.evaluate(() => sessionStorage.getItem('sigard_admin_token')), null, 'the expired session is cleared')
   assert.equal(new URL(page.url()).pathname, PREDICTIVE_ROUTE)
   await shot('desktop-sesion-vencida')
-  // The 60-minute expiry reached with the viewer open (no interaction): the timer returns to the login.
-  if (!real) {
-    await page.evaluate(token => sessionStorage.setItem('sigard_admin_token', token), fakeJwt(Math.floor(Date.now() / 1000) + 5, 'FIXTURE-EXPIRING'))
-    await page.reload({ waitUntil: 'domcontentloaded' }); await ready()
-    await loginNotice(SESSION_EXPIRED)
-    const before = requests.length; await new Promise(r => setTimeout(r, 1500))
-    assert.equal(requests.length, before, 'after the expiry by time nothing else is sent')
-    assert.equal(await page.evaluate(() => sessionStorage.getItem('sigard_admin_token')), null)
-  }
+  // Sessions have no expiry by time (01/12/2026): there is no timer in the viewer.
   // Revoked (or otherwise rejected) session: the server answers 401 and the page returns to the login.
   const revokedFrom = requests.length
-  await page.evaluate(token => sessionStorage.setItem('sigard_admin_token', token), fakeJwt(Math.floor(Date.now() / 1000) + 600))
+  await page.evaluate(token => sessionStorage.setItem('sigard_admin_token', token), fakeJwt(undefined))
   const kept = new URL(page.url()).search
   await page.reload({ waitUntil: 'domcontentloaded' })
-  await loginNotice(SESSION_EXPIRED); assert.ok(requests.length > revokedFrom, 'a not-yet-expired token is checked by the server')
+  await loginNotice(SESSION_CLOSED); assert.ok(requests.length > revokedFrom, 'a token without exp is checked by the server')
   assert.equal(await page.evaluate(() => sessionStorage.getItem('sigard_admin_token')), null)
   // Logging in again restores the viewer on the same URL (state kept).
   await loginForm(); await ready()

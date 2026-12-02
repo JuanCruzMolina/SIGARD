@@ -9,7 +9,6 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./sigard_local.db"
     secret_key: str
     algorithm: str = "HS256"
-    access_token_expire_minutes: int = 60
     cors_origins: str = "http://localhost:5173"
     auto_create_schema: bool = False
     admin_bootstrap_email: str | None = None

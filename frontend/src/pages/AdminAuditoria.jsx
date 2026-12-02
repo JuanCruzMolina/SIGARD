@@ -12,8 +12,8 @@ import './AdminAuditoria.css'
 
 // F6.6: read-only audit trail. The API exists only on the local administrative API (npm run dev);
 // the demo and production show a notice instead of querying it. Filters and page live in the URL.
-const EXPIRED = 'La sesión venció. Ingresá nuevamente.'
-const REVOKED = 'La sesión venció, fue revocada o ya no tiene permisos. Ingresá nuevamente.'
+const CLOSED = 'La sesión fue cerrada. Ingresá nuevamente.'
+const REVOKED = 'La sesión fue cerrada, revocada o ya no tiene permisos. Ingresá nuevamente.'
 const ICONS = {
   cuentas: 'M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6',
   reportes: 'M4 4h16v12H5.2L4 17.2zM8 9h8M8 12h5',
@@ -29,11 +29,11 @@ const TONES = { cuentas: 'neutral', reportes: 'info', contenido: 'ok', alertas: 
 
 export default function AdminAuditoria() {
   const [token, setToken] = useState(() => { const stored = readSession(); return stored && !sessionExpired(stored) ? stored : '' })
-  const [notice, setNotice] = useState(() => readSession() && !token ? EXPIRED : '')
+  const [notice, setNotice] = useState(() => readSession() && !token ? CLOSED : '')
   useEffect(() => { if (!token && readSession()) endSession() }, [token])
   const leave = useCallback(message => { endSession(); setToken(''); setNotice(message) }, [])
-  if (!token) return <AdminLoginForm title="Administración" description="Acceso restringido a personal autorizado." notice={notice} onLogin={value => { setNotice(''); setToken(value) }}/>
-  return <AdminLayout active="auditoria" token={token} onLogout={() => leave('')} onExpire={() => leave(EXPIRED)}>
+  if (!token) return <AdminLoginForm notice={notice} onLogin={value => { setNotice(''); setToken(value) }}/>
+  return <AdminLayout active="auditoria" token={token} onLogout={message => leave(message || '')}>
     <AuditContent key={token} token={token} onSessionError={leave}/>
   </AdminLayout>
 }

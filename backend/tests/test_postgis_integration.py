@@ -136,7 +136,10 @@ def test_expired_and_wrong_signature_tokens_rejected(client):
     from app.security import create_access_token
     user = add_user(client)
     settings = get_settings()
-    expired = create_access_token(user,settings.model_copy(update={"access_token_expire_minutes":-1}))
+    # Current tokens carry no `exp`; one issued before 01/12/2026 with a past `exp` is still rejected.
+    from datetime import datetime, timedelta, timezone
+    from jose import jwt
+    expired = jwt.encode({"sub":str(user.id),"role":user.rol,"ver":user.token_version,"exp":datetime.now(timezone.utc)-timedelta(minutes=1)},settings.secret_key,algorithm=settings.algorithm)
     wrong = create_access_token(user,settings.model_copy(update={"secret_key":"wrong-signing-key-only-for-fictitious-test"}))
     for token in (expired,wrong):
         assert client.get(BASE,headers={"Authorization":"Bearer "+token}).status_code == 401

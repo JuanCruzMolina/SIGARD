@@ -119,7 +119,7 @@ try {
   await page.waitForSelector('.admin-login')
   await page.type('.admin-login input[type="email"]', service.credentials.email)
   await page.type('.admin-login input[type="password"]', service.credentials.password)
-  await page.click('.admin-login button')
+  await page.click('.admin-login button[type="submit"]')
   await page.waitForFunction(() => document.querySelectorAll('.prevention-section-list li button').length === 5)
   const sections = await (await fetch(`${api}/api/v1/admin/prevention`, { headers: { Authorization: `Bearer ${await page.evaluate(() => sessionStorage.getItem('sigard_admin_token'))}` } })).json()
   if (!before) {

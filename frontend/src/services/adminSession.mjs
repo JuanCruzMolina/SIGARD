@@ -1,12 +1,14 @@
 // Administrator session as seen by the predictive viewer (F2/F3). The token is the one the
 // Administración login keeps in sessionStorage; this module only reads it or removes it when the
-// server (or its own expiry) says it is no longer valid. F4: the login form also keeps the email the
+// server says it is no longer valid. Sessions do not expire by time (01/12/2026): the server closes
+// them with «Cerrar sesión», a password rotation or a deactivation. F4: the login form also keeps the email the
 // person typed (EMAIL_KEY), only to show it in the top bar; this module reads it and removes both.
 export const SESSION_KEY = 'sigard_admin_token'
 export const EMAIL_KEY = 'sigard_admin_email'
 export const PREDICTIVE_ROUTE = '/admin/predictivo'
 export const SESSION_REQUIRED = 'Iniciá sesión con una cuenta de Administración para consultar el visor predictivo.'
-export const SESSION_EXPIRED = 'La sesión de Administración venció o fue cerrada. Ingresá nuevamente para volver al visor predictivo.'
+export const SESSION_CLOSED = 'La sesión de Administración fue cerrada o revocada. Ingresá nuevamente para volver al visor predictivo.'
+export const LOGOUT_UNCONFIRMED = 'Cerraste la sesión en este navegador, pero el servidor no lo confirmó. Si creés que otra persona usa tu cuenta, pedí que roten tu contraseña.'
 export const ROLE_REQUIRED = 'Tu cuenta no tiene rol de administrador; el visor predictivo exige una cuenta de Administración.'
 // Viewer state kept in the URL (predictiveView.mjs): an old /mapa link carrying any of them was a viewer link.
 export const VIEWER_PARAMS = ['anio', 'se', 'vista', 'metodo', 'capa', 'radio', 'modelo']
@@ -24,16 +26,14 @@ export function endSession(storage = globalThis.sessionStorage) {
 function claims(token) {
   try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) } catch { return null }
 }
+// Unusable token: unreadable, or issued before 01/12/2026 with an `exp` already past. New tokens
+// carry no `exp` and stay usable until the server rejects them (401).
 export function sessionExpired(token, now = Date.now()) {
-  const exp = claims(token)?.exp
-  return typeof exp !== 'number' || exp * 1000 <= now
+  const value = claims(token)
+  if (!value || typeof value !== 'object') return true
+  return value.exp !== undefined && (typeof value.exp !== 'number' || value.exp * 1000 <= now)
 }
-// Milliseconds until the token expires (0 when already expired or unreadable).
-export function sessionRemaining(token, now = Date.now()) {
-  const exp = claims(token)?.exp
-  return typeof exp === 'number' ? Math.max(0, exp * 1000 - now) : 0
-}
-// Interface gate only (the API enforces the role): unexpired token declaring the admin role.
+// Interface gate only (the API enforces the role): usable token declaring the admin role.
 export function adminSessionActive(token, now = Date.now()) {
   return Boolean(token) && !sessionExpired(token, now) && claims(token)?.role === 'admin'
 }

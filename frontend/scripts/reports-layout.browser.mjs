@@ -127,7 +127,7 @@ try {
   await page.waitForSelector('.admin-login')
   await page.type('.admin-login input[type="email"]', 'stage14-admin@example.test')
   await page.type('.admin-login input[type="password"]', 'fictitious-initial-password')
-  await page.click('.admin-login button'); await listReady()
+  await page.click('.admin-login button[type="submit"]'); await listReady()
   await page.waitForSelector('.inbox-empty')
   if (!before) {
     assert.deepEqual(await page.$$eval('.ui-breadcrumb a', a => a.map(x => [x.textContent, x.getAttribute('href')])), [['Inicio', '/admin/inicio']])

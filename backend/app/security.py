@@ -2,7 +2,6 @@ import hashlib
 import hmac
 import secrets
 import time
-from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -29,9 +28,10 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 
 def create_access_token(user: User, settings: Settings) -> str:
-    expires = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
+    # No `exp`: the administrative session does not expire by time. It ends when `token_version`
+    # changes (logout on the server, password rotation or deactivation) or the account is inactive.
     return jwt.encode(
-        {"sub": str(user.id), "role": user.rol, "ver": user.token_version, "exp": expires},
+        {"sub": str(user.id), "role": user.rol, "ver": user.token_version},
         settings.secret_key,
         algorithm=settings.algorithm,
     )
@@ -50,7 +50,7 @@ def get_current_user(
     if credentials is None:
         raise unauthorized
     try:
-        payload = jwt.decode(credentials.credentials, settings.secret_key, algorithms=[settings.algorithm], options={"require_exp": True, "require_sub": True})
+        payload = jwt.decode(credentials.credentials, settings.secret_key, algorithms=[settings.algorithm], options={"require_sub": True})
         user_id = int(payload.get("sub", ""))
         version = payload.get("ver")
         if type(version) is not int:

@@ -1,0 +1,138 @@
+/* Staff login (FigCraft «Login SIGARD v2»): reduced header, login card and staff footer.
+   Phone first; from 768 px the card becomes two 600 px columns. Text is never under 16 px. */
+:root {
+  --sg-dark: #0b3b3c;
+  --sg-green: #0e6b5c;
+  --sg-mint: #ddf1ea;
+  --sg-canvas: #f5f8f6;
+  --sg-ink: #10201f;
+  --sg-muted: #5b6b69;
+  --sg-line: #dce6e2;
+  --sg-field-line: #7a8c89; /* 3.5:1, for control borders */
+  --sg-red: #b4232a;
+  --sg-red-soft: #fdeeed;
+  --sg-red-line: #f2c6c3;
+  --sg-info-line: #bfe3d8;
+  --sg-footer: #072a2b;
+  --sg-footer-text: #b5ccc6;
+  --sg-footer-legal: #8fb0a8;
+  --sg-footer-link: #cfe5de;
+  --sg-panel-eyebrow: #9fd8c6;
+  --sg-panel-text: #cfe5de;
+  --sg-panel-feature: #e3f1ec;
+  --sg-panel-tile: rgba(255, 255, 255, .08);
+  --sg-panel-line: rgba(255, 255, 255, .1);
+  --sg-shadow: 0 12px 32px rgba(16, 32, 31, .08);
+  --sg-radius-card: 20px;
+  --sg-radius: 12px;
+  --sg-radius-pill: 1000px;
+  --sg-font-title: 'Poppins', 'IBM Plex Sans', sans-serif;
+  --sg-font-text: 'Inter', 'IBM Plex Sans', sans-serif;
+}
+
+/* Reduced header: brand, Emergencias 107 and «Volver al sitio»; no menu. */
+.staff-header { padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--sg-ink); background: #fff; border-bottom: 1px solid var(--sg-line); font-family: var(--sg-font-text); }
+.staff-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.staff-brand .brand-mark { width: 40px; height: 40px; flex: none; border-radius: var(--sg-radius); color: #fff; background: var(--sg-green); font: 600 20px/1 var(--sg-font-title); }
+.staff-brand strong { display: block; color: var(--sg-dark); font: 600 20px/28px var(--sg-font-title); }
+.staff-brand small { display: none; color: var(--sg-muted); font-size: 16px; line-height: 24px; }
+.staff-actions { display: flex; align-items: center; gap: 24px; flex: none; }
+.staff-header .header-emergency { min-height: 44px; padding: 0 16px; color: var(--sg-red); background: var(--sg-red-soft); border-radius: var(--sg-radius-pill); font: 600 16px/24px var(--sg-font-text); }
+.login-back { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; color: var(--sg-green); font: 600 16px/24px var(--sg-font-text); text-decoration: underline; text-underline-offset: 3px; }
+.login-back svg { width: 20px; height: 20px; flex: none; }
+.staff-header .login-back { display: none; }
+
+/* Content */
+.login-page { padding: 32px 20px 40px; color: var(--sg-ink); background: var(--sg-canvas); font: 400 16px/24px var(--sg-font-text); }
+.login-page p { margin: 0; }
+.login-card { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+.login-form-side { min-width: 0; padding: 24px; display: flex; flex-direction: column; gap: 24px; background: #fff; border: 1px solid var(--sg-line); border-radius: var(--sg-radius-card); }
+.login-kicker { display: flex; align-items: center; gap: 12px; }
+.login-kicker-text { color: var(--sg-green); font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; }
+.login-tile { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: var(--sg-radius); }
+.login-tile svg { width: 22px; height: 22px; }
+.login-lock { color: var(--sg-green); background: var(--sg-mint); }
+.login-heading { display: grid; gap: 8px; }
+.login-heading h1 { margin: 0; color: var(--sg-dark); font: 600 28px/36px var(--sg-font-title); }
+.login-heading p { color: var(--sg-muted); }
+
+/* Form: notice, fields 20 px apart, full-width button. */
+.admin-login { display: flex; flex-direction: column; gap: 20px; }
+.login-notice { padding: 16px; display: flex; align-items: flex-start; gap: 12px; border: 1px solid; border-radius: var(--sg-radius); font-weight: 500; }
+.login-notice svg { width: 24px; height: 24px; flex: none; }
+.login-notice-error { color: var(--sg-red); background: var(--sg-red-soft); border-color: var(--sg-red-line); }
+.login-notice-info { color: var(--sg-dark); background: var(--sg-mint); border-color: var(--sg-info-line); }
+.login-notice:focus-visible { outline: 3px solid var(--sg-green); outline-offset: 2px; }
+.login-field { display: grid; gap: 8px; }
+.login-field label { color: var(--sg-dark); font-weight: 600; }
+.login-control { min-height: 52px; display: flex; align-items: center; background: #fff; border: 1px solid var(--sg-field-line); border-radius: var(--sg-radius); }
+.login-control input { width: 100%; min-width: 0; height: 50px; padding: 0 16px; color: var(--sg-ink); background: transparent; border: 0; border-radius: var(--sg-radius); font: 400 16px/24px var(--sg-font-text); }
+.login-control input:focus { outline: none; } /* replaced by the ring on .login-control below */
+.login-control:has(input:focus-visible) { border-color: var(--sg-green); box-shadow: inset 0 0 0 1px var(--sg-green), 0 0 0 2px #fff, 0 0 0 5px var(--sg-green); }
+.login-control.invalid { border-color: var(--sg-red); box-shadow: inset 0 0 0 1px var(--sg-red); }
+.login-control.invalid:has(input:focus-visible) { box-shadow: inset 0 0 0 1px var(--sg-red), 0 0 0 2px #fff, 0 0 0 5px var(--sg-green); }
+/* While sending (design «Escritorio - 4 Cargando»): canvas fill, light border, text still in ink. */
+.admin-login[aria-busy="true"] .login-control { background: var(--sg-canvas); border-color: var(--sg-line); }
+.login-toggle { min-height: 44px; margin-right: 4px; padding: 0 12px; display: inline-flex; flex: none; align-items: center; gap: 8px; color: var(--sg-green); background: transparent; border: 0; border-radius: var(--sg-radius); font: 600 16px/24px var(--sg-font-text); cursor: pointer; }
+.login-toggle svg { width: 20px; height: 20px; }
+.login-toggle:hover:not(:disabled) { background: var(--sg-canvas); }
+.login-toggle:disabled { cursor: default; }
+.login-toggle:focus-visible { outline: 3px solid var(--sg-green); outline-offset: 0; }
+.login-field-error { display: flex; align-items: center; gap: 8px; color: var(--sg-red); font-weight: 500; }
+.login-field-error svg { width: 20px; height: 20px; flex: none; }
+.login-submit { min-height: 52px; margin-top: 4px; display: inline-flex; align-items: center; justify-content: center; gap: 12px; width: 100%; color: #fff; background: var(--sg-green); border: 0; border-radius: var(--sg-radius); font: 600 18px/28px var(--sg-font-text); cursor: pointer; }
+.login-submit:hover:not(:disabled) { background: var(--sg-dark); }
+/* While sending, the button and «Mostrar» stay fully legible (the generic button:disabled fades them). */
+.login-submit:disabled { cursor: progress; opacity: 1; }
+.login-toggle:disabled { color: var(--sg-muted); opacity: 1; }
+.login-submit:focus-visible { outline: 3px solid var(--sg-green); outline-offset: 2px; }
+.login-spinner { width: 20px; height: 20px; flex: none; border: 2px solid rgba(255, 255, 255, .35); border-top-color: #fff; border-radius: 50%; animation: login-spin .8s linear infinite; }
+@keyframes login-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .login-spinner { animation: none; border-right-color: #fff; } }
+.login-help { padding-top: 24px; color: var(--sg-muted); border-top: 1px solid var(--sg-line); }
+.login-form-side .login-back { align-self: flex-start; }
+
+/* Information panel (below the form on a phone, left column from 768 px). */
+.login-panel { padding: 24px; display: flex; flex-direction: column; gap: 16px; color: var(--sg-panel-text); background: var(--sg-dark); border-radius: var(--sg-radius-card); }
+.login-eyebrow, .login-audit { display: none; }
+.login-panel h2 { margin: 0; color: #fff; font: 600 20px/28px var(--sg-font-title); }
+.login-features { margin: 0; padding: 0; display: grid; gap: 16px; list-style: none; color: var(--sg-panel-feature); }
+.login-features li { display: flex; align-items: flex-start; gap: 16px; }
+.login-features li > span:last-child { padding-top: 8px; }
+.login-features .login-tile { color: var(--sg-panel-eyebrow); background: var(--sg-panel-tile); }
+
+/* Staff footer (the site footer on /admin without a session): spacing and colours of the design. */
+.site-footer.footer-staff { padding: 40px 20px 24px; color: var(--sg-footer-text); background: var(--sg-footer); }
+.footer-staff .footer-legal { color: var(--sg-footer-legal); font-size: 16px; line-height: 24px; flex-direction: column; align-items: flex-start; }
+.footer-legal-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
+.footer-staff .footer-legal-end { flex-direction: column; align-items: flex-start; }
+.footer-staff-link { min-height: 44px; display: inline-flex; align-items: center; color: var(--sg-footer-link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.footer-staff .footer-main { grid-template-columns: 1fr; gap: 32px; }
+
+@media (min-width: 768px) {
+  .staff-header { padding: 20px max(20px, calc((100% - 1200px) / 2)); }
+  .staff-brand .brand-mark { width: 44px; height: 44px; }
+  .staff-brand small { display: block; }
+  .staff-brand strong { line-height: 24px; }
+  .staff-header .login-back { display: inline-flex; }
+  .login-back-card, .login-kicker-text { display: none; }
+
+  .login-page { padding: 80px max(20px, calc((100% - 1200px) / 2)) 96px; }
+  .login-card { display: grid; grid-template-columns: 1fr 1fr; gap: 0; overflow: hidden; background: #fff; border: 1px solid var(--sg-line); border-radius: var(--sg-radius-card); box-shadow: var(--sg-shadow); }
+  .login-form-side, .login-panel { padding: 64px; justify-content: center; gap: 24px; border: 0; border-radius: 0; }
+  .login-panel { order: -1; }
+  .login-tile { width: 44px; height: 44px; }
+  .login-lock { width: 48px; height: 48px; }
+  .login-heading p { font-size: 18px; line-height: 28px; }
+  .login-eyebrow { display: block; color: var(--sg-panel-eyebrow); font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; }
+  .login-panel h2 { font-size: 40px; line-height: 48px; }
+  .login-panel-text, .login-features { font-size: 18px; line-height: 28px; }
+  .login-features li > span:last-child { padding-top: 8px; }
+  .login-audit { padding: 16px; display: flex; align-items: flex-start; gap: 12px; background: var(--sg-panel-tile); border: 1px solid var(--sg-panel-line); border-radius: var(--sg-radius); }
+  .login-audit svg { width: 24px; height: 24px; flex: none; color: var(--sg-panel-eyebrow); }
+
+  .site-footer.footer-staff { padding: 64px max(20px, calc((100% - 1200px) / 2)) 32px; }
+  .footer-staff .footer-main { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 96px; }
+  .footer-staff .footer-legal { flex-direction: row; align-items: center; justify-content: space-between; }
+  .footer-staff .footer-legal-end { flex-direction: row; align-items: center; }
+}

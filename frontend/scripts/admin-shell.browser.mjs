@@ -53,8 +53,8 @@ try {
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()) })
   await page.setRequestInterception(true)
-  // Session-expiry checks: requests carrying a script-made token are held without an answer (never
-  // 401, never data), so the frame's timer is measured whatever each screen asks the API.
+  // Session checks: requests carrying a script-made token are held without an answer (never 401,
+  // never data), so only the frame itself could end the session (it must not: no expiry by time).
   const heldTokens = new Set(), held = []
   page.on('request', r => {
     const u = new URL(r.url())
@@ -152,15 +152,14 @@ try {
     await login(); await ready('/admin/inicio', 'Inicio')
     checkpoint('/admin lleva a /admin/inicio y el ingreso abre el marco')
 
-    // Top bar: restricted area, session expiry, the administrator's email and logout.
+    // Top bar: restricted area, the administrator's email and logout (no expiry: 01/12/2026).
     const bar = await page.$eval('.admin-topbar', e => e.textContent)
     assert.match(bar, /Área con acceso restringido/)
-    assert.match(bar, /Sesión: vence en \d+ min/)
+    assert.doesNotMatch(bar, /vence/)
     assert.ok(bar.includes(email), 'el correo del administrador aparece en la barra superior')
-    const minutes = Number(/vence en (\d+) min/.exec(bar)[1]); assert.ok(minutes >= 55 && minutes <= 60, `vencimiento razonable: ${minutes}`)
     assert.equal(await page.$eval('.admin-topbar .admin-logout', e => getComputedStyle(e).display !== 'none'), true, 'en escritorio «Cerrar sesión» sigue en la barra')
     assert.equal(await page.$eval('.admin-nav-logout', e => getComputedStyle(e).display), 'none')
-    checkpoint('barra superior: acceso restringido, vencimiento, correo y cerrar sesión')
+    checkpoint('barra superior: acceso restringido, correo y cerrar sesión (sin vencimiento)')
 
     // Context box: environment, disclosure and «Datos hasta» = the viewer's last evaluable week.
     const context = await page.$eval('.admin-context', e => e.textContent)
@@ -339,11 +338,11 @@ try {
     const sizes = await page.$$eval(`${nav} a.admin-nav-item, ${toggle}, ${nav} .admin-nav-logout`, e => e.map(x => [x.textContent.trim(), Math.round(x.getBoundingClientRect().height), Math.round(x.getBoundingClientRect().width)]))
     for (const [name, height, width] of sizes) assert.ok(height >= 44 && width >= 44, `área táctil de 44 px: ${name} ${width}×${height}`)
     assert.ok(await noHorizontalScroll())
-    // Compact top bar (F4 adjustment): one line with lock, expiry and email; «Cerrar sesión» is the
+    // Compact top bar (F4 adjustment): one line with lock and email; «Cerrar sesión» is the
     // last control of the drop-down menu and the top-bar button is hidden.
     const compact = await page.evaluate(() => {
       const bar = document.querySelector('.admin-topbar'), visible = e => e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0
-      const tops = [...bar.querySelectorAll('.admin-restricted svg, .admin-expiry, .admin-email')].map(e => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2))
+      const tops = [...bar.querySelectorAll('.admin-restricted svg, .admin-email')].map(e => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2))
       const controls = [...document.querySelectorAll('#admin-nav-items a, #admin-nav-items button')].filter(visible)
       return { height: bar.getBoundingClientRect().height, centers: tops, barLogout: visible(bar.querySelector('.admin-logout')), last: controls.at(-1)?.textContent.trim(), text: bar.innerText }
     })
@@ -351,7 +350,7 @@ try {
     assert.ok(Math.max(...compact.centers) - Math.min(...compact.centers) <= 4, `una sola línea: ${compact.centers}`)
     assert.equal(compact.barLogout, false, 'en móvil «Cerrar sesión» no está en la barra')
     assert.equal(compact.last, 'Cerrar sesión', '«Cerrar sesión» es el último control del menú desplegable')
-    assert.match(compact.text, /vence en \d+ min/)
+    assert.doesNotMatch(compact.text, /vence/)
     await page.screenshot({ path: resolve(output, 'menu-movil-abierto-mobile.private.png'), fullPage: true })
     await page.click(`${nav} a[href="/admin/contenido"]`); await ready('/admin/contenido', 'Contenido preventivo')
     assert.equal(await page.$eval(toggle, e => e.getAttribute('aria-expanded')), 'false', 'el menú se pliega al navegar')
@@ -364,29 +363,33 @@ try {
     await page.goto(`${origin}/admin/predictivo?anio=2024&se=12`, { waitUntil: 'domcontentloaded' }); await viewerReady()
     assert.equal(new URL(page.url()).search, '?anio=2024&se=12')
     assert.deepEqual(await activeItems(), ['/admin/predictivo'])
+    const closed = await page.evaluate(() => sessionStorage.getItem('sigard_admin_token'))
     await page.click('.admin-topbar .admin-logout')
     await page.waitForSelector('.admin-login'); assert.equal(await page.$(nav), null)
     assert.equal(await page.evaluate(() => sessionStorage.getItem('sigard_admin_token') ?? sessionStorage.getItem('sigard_admin_email')), null)
     assert.equal(new URL(page.url()).pathname, '/admin/predictivo')
-    checkpoint('/admin/reportes y /admin/predictivo directos; «Cerrar sesión» de la barra limpia la sesión')
+    assert.doesNotMatch(await page.$eval('.admin-login', e => e.textContent), /servidor no lo confirmó/)
+    // The server closed it too: the copied token is now rejected (token_version changed).
+    const after = (await fetch(`${ALERTS_API}/api/v1/admin/users`, { headers: { Authorization: `Bearer ${closed}` } })).status
+    assert.equal(after, 401, 'tras «Cerrar sesión» el mismo token copiado ya no sirve')
+    checkpoint('/admin/reportes y /admin/predictivo directos; «Cerrar sesión» limpia la sesión y la revoca en el servidor')
 
-    // Session expiry clears the stored token AND the top-bar email: by the frame's timer at exp,
-    // and when an expired token is found on arrival. Unsigned script-made tokens (never valid on the server).
+    // No expiry by time: a token without `exp` keeps the frame open in every section (its requests
+    // are held, see heldTokens, so no screen ends it). A token issued before 01/12/2026 with a past
+    // `exp` is cleared on arrival. Unsigned script-made tokens (never valid on the server).
     const fakeToken = exp => `e30.${Buffer.from(JSON.stringify({ sub: '0', role: 'admin', exp })).toString('base64url')}.FICTIONAL`
     const stored = () => page.evaluate(() => [sessionStorage.getItem('sigard_admin_token'), sessionStorage.getItem('sigard_admin_email')])
     const plant = (token, mail) => page.evaluate((token, mail) => { sessionStorage.setItem('sigard_admin_token', token); sessionStorage.setItem('sigard_admin_email', mail) }, token, mail)
     await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' })
-    // The frame's timer, on every section: its requests are held (see heldTokens), so no screen
-    // ends the session by itself; only the timer at exp can.
+    const lasting = fakeToken(undefined); heldTokens.add(lasting)
     for (const [path] of SECTIONS) {
-      const token = fakeToken(Math.floor(Date.now() / 1000) + 6); heldTokens.add(token)
       await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' })
-      await plant(token, 'vence@example.test')
+      await plant(lasting, 'sigue@example.test')
       await page.goto(`${origin}${path}`, { waitUntil: 'domcontentloaded' }); await page.waitForSelector(nav)
-      assert.ok((await page.$eval('.admin-topbar', e => e.textContent)).includes('vence@example.test'), `${path}: marco con el correo`)
-      await page.waitForSelector('.admin-login', { timeout: 20000 })
-      assert.deepEqual(await stored(), [null, null], `${path}: al vencer se borran token y correo`)
-      assert.match(await page.$eval('.admin-login', e => e.textContent), path === '/admin/predictivo' ? /La sesión de Administración venció/ : /La sesión venció/)
+      await new Promise(done => setTimeout(done, 1500))
+      assert.ok(await page.$(nav), `${path}: el marco sigue abierto`)
+      assert.equal(await page.$('.admin-login'), null, `${path}: sin vuelta al ingreso`)
+      assert.deepEqual(await stored(), [lasting, 'sigue@example.test'], `${path}: token y correo intactos`)
     }
     const expired = fakeToken(Math.floor(Date.now() / 1000) - 60); heldTokens.add(expired)
     await plant(expired, 'vencido@example.test')
@@ -394,20 +397,21 @@ try {
     await page.waitForFunction(() => sessionStorage.getItem('sigard_admin_email') === null)
     assert.deepEqual(await stored(), [null, null], 'un token vencido al llegar se borra con el correo')
     // A token the API rejects (401) on Inicio ends the session too: token and email removed.
-    await plant(fakeToken(Math.floor(Date.now() / 1000) + 600), 'rechazado@example.test')
+    await plant(fakeToken(undefined) + 'X', 'rechazado@example.test')
     await page.goto(`${origin}/admin/inicio`, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('.admin-login')
     await page.waitForFunction(() => sessionStorage.getItem('sigard_admin_token') === null)
     assert.deepEqual(await stored(), [null, null], 'un token rechazado por la API en Inicio se borra con el correo')
     assert.match(await page.$eval('.admin-login', e => e.textContent), /revocada/)
     await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' })
     for (const request of held.splice(0)) await request.abort().catch(() => {}) // already gone with its page
-    checkpoint(`vencimiento: el marco borra token y correo en las ${SECTIONS.length} secciones (temporizador con consultas retenidas), token vencido al llegar y token rechazado en Inicio`)
+    checkpoint(`sin vencimiento: el marco sigue abierto en las ${SECTIONS.length} secciones; token viejo vencido al llegar y token rechazado en Inicio se borran con el correo`)
 
-    // Public chrome: the site header links to /admin; / is the public home also in dev.
+    // Public chrome (login v2): the public menu has no /admin link; staff enter by the footer.
     await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' })
     assert.equal(new URL(page.url()).pathname, '/')
-    assert.equal(await page.$eval('.main-nav a[href="/admin"]', e => e.textContent), 'Administración')
-    checkpoint('/ es la portada pública y «Administración» entra por /admin')
+    assert.equal(await page.$('.main-nav a[href="/admin"]'), null, 'sin «Administración» en el menú público')
+    assert.equal(await page.$eval('.site-footer a.footer-staff-link[href="/admin"]', e => e.textContent), 'Acceso para personal')
+    checkpoint('/ es la portada pública y el personal entra por «Acceso para personal» del pie')
   }
   assert.deepEqual(errors, []); assert.deepEqual([...new Set(external)], [])
   const receipt = { status: 'passed', label, capture_only: captureOnly, source: 'generated_fictional_only', checks, browser_errors: errors }

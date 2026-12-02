@@ -102,7 +102,7 @@ export default function AdminReports({ section = 'reportes' }) {
   const logout = useCallback(() => { cancelRequests(); endSession(); setToken(''); setSelected(null); setListResult({ key: '', data: emptyListing, error: '' }); setPage(1); setFilters(emptyFilters); setSaving(false); setExporting(false); setDetailLoading(false); setChanges({ status: '', public_status_message: '', internal_notes: '', possible_duplicate_of: '' }); setPanel('reports'); setSessionNotice(''); setError('') }, [cancelRequests])
   const sessionExpired = useCallback((message) => { logout(); setError(''); setSessionNotice(message) }, [logout])
   const handleRequestError = useCallback((requestError) => {
-    if (requestError.status === 401 || requestError.status === 403) sessionExpired('La sesión venció, fue revocada o ya no tiene permisos. Ingresá nuevamente.')
+    if (requestError.status === 401 || requestError.status === 403) sessionExpired('La sesión fue cerrada, revocada o ya no tiene permisos. Ingresá nuevamente.')
     else setError(requestError.message)
   }, [sessionExpired])
   const loadList = () => setRefresh(value => value + 1)
@@ -158,9 +158,9 @@ export default function AdminReports({ section = 'reportes' }) {
     finally { if (!request.signal.aborted) setExporting(false) }
   }
 
-  if (!token) return <AdminLoginForm title="Bandeja de reportes" description="Acceso restringido a personal autorizado. Las ubicaciones y descripciones son privadas." notice={sessionNotice} onLogin={(value) => { setError(''); setSessionNotice(''); setToken(value) }}/>
+  if (!token) return <AdminLoginForm notice={sessionNotice} onLogin={(value) => { setError(''); setSessionNotice(''); setToken(value) }}/>
 
-  const framed = content => <AdminLayout active={section} token={token} countersVersion={countersVersion} onLogout={logout} onExpire={() => sessionExpired('La sesión venció. Ingresá nuevamente.')}>{content}</AdminLayout>
+  const framed = content => <AdminLayout active={section} token={token} countersVersion={countersVersion} onLogout={message => message ? sessionExpired(message) : logout()}>{content}</AdminLayout>
   if (section === 'cuentas') return framed(<AdminAccounts token={token} onSessionExpired={sessionExpired}/>)
   if (section === 'alertas') return framed(demoMode ? <main className="admin-page"><header className="admin-header"><div><h1>Alertas internas</h1><p>En la demo integral las alertas ficticias están en «Análisis y alertas demo» de Reportes ciudadanos.</p></div></header></main> : <AdminAlerts token={token} onSessionExpired={sessionExpired}/>)
   if (section === 'contenido') return framed(<AdminPrevention token={token} onSessionExpired={sessionExpired}/>)

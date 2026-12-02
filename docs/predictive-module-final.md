@@ -226,7 +226,7 @@ npm.cmd --prefix frontend run dev
 Abrir `http://127.0.0.1:5173/admin/predictivo` (F3; desde F4 `/` es la portada pública también en desarrollo y el visor se abre desde el menú lateral de Administración) e
 iniciar sesión con una cuenta de administrador en ese mismo formulario. El módulo es la entrada
 local por defecto, sin cargar primero el dataset de demostración ni estimadores A/B. PostgreSQL
-puede permanecer apagado. Sin sesión (o con la sesión vencida o revocada) no se muestra el visor
+puede permanecer apagado. Sin sesión (o con la sesión cerrada o revocada) no se muestra el visor
 ni se envían consultas: aparece el ingreso de Administración y, al ingresar, el visor se abre en
 la misma URL. El coordinador sólo cierra los procesos propios.
 

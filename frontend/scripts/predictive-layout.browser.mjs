@@ -72,7 +72,7 @@ try {
   const login = async () => {
     await page.waitForSelector('.admin-login')
     await page.type('.admin-login input[type="email"]', email); await page.type('.admin-login input[type="password"]', password)
-    await page.click('.admin-login button')
+    await page.click('.admin-login button[type="submit"]')
   }
   // Independent expectation of the side list, from the fixture's own comparison response.
   const expectedList = (search, view, mode, model) => {

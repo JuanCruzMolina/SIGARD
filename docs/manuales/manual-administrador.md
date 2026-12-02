@@ -12,13 +12,20 @@ levantar el sistema, ver el [manual de instalación](manual-instalacion.md).
 
 ## 1. Acceso
 
-1. En el menú superior, elegí **Administración** (`/admin`, que abre `/admin/inicio`).
-2. Ingresá tu correo y tu contraseña, y tocá **Ingresar**.
-3. Al terminar, usá **Cerrar sesión** en la barra superior.
+1. Al pie de cualquier página, elegí **Acceso para personal** (`/admin`, que abre `/admin/inicio`).
+   El acceso no está en el menú público.
+2. Ingresá tu correo institucional y tu contraseña, y tocá **Ingresar**. **Mostrar** deja ver la
+   contraseña mientras la escribís. Se puede pegar y usar el gestor de contraseñas del navegador.
+3. Si el correo o la contraseña no coinciden, aparece «El correo o la contraseña no son correctos.
+   Revisalos e intentá de nuevo.»: el mensaje es el mismo en los dos casos, el correo queda escrito
+   y la contraseña se borra.
+4. Al terminar, usá **Cerrar sesión** en la barra superior. La sesión no vence sola: queda abierta
+   mientras la pestaña siga abierta, hasta que la cierres.
 
 | Regla | Detalle |
 |---|---|
-| Duración de la sesión | 60 minutos. Después hay que volver a ingresar |
+| Duración de la sesión | No vence por tiempo ni por inactividad. Termina con **Cerrar sesión**, al cerrar la pestaña, al cambiar la contraseña o al desactivar la cuenta |
+| Cerrar sesión | Cierra **todas** las sesiones de tu cuenta, también las de otros navegadores o equipos. Si sospechás que alguien usa tu sesión, cerrala; si además puede conocer la contraseña, pedí que la cambien (§2) |
 | Intentos fallidos | Máximo 5 intentos cada 15 minutos por dirección. Si se superan, esperá |
 | Recuperar la contraseña | **No hay recuperación por correo.** Otro administrador activo puede establecerte una nueva (§2) |
 | Rol | Todos los administradores tienen los mismos permisos. No existe registro público de cuentas |
@@ -34,10 +41,12 @@ Dentro de Administración (diseño v2, F4) la pantalla tiene dos partes fijas:
   Al pie, la caja de contexto indica el entorno, la divulgación y **Datos hasta**: con el visor
   predictivo disponible (`npm run dev`), la última semana con datos del visor; sin visor, la semana
   del manifiesto de datos publicados. En el celular el menú se abre con **Menú**.
-- **Barra superior**: «Área con acceso restringido», minutos que le quedan a la sesión, el correo
-  con el que ingresaste y **Cerrar sesión**. En el celular la barra ocupa una sola línea (candado,
-  vencimiento y correo) y **Cerrar sesión** está al final del menú desplegable. Al cerrar o al
-  vencer la sesión, el navegador borra la sesión y ese correo.
+- **Barra superior**: «Área con acceso restringido», el correo con el que ingresaste y **Cerrar
+  sesión**. En el celular la barra ocupa una sola línea (candado y correo) y **Cerrar sesión** está
+  al final del menú desplegable. Al cerrar la sesión, SIGARD la anula en el servidor y el navegador
+  borra la sesión y ese correo. Si el servidor no responde, la sesión se borra igual de este
+  navegador y aparece un aviso: en ese caso, si creés que otra persona usa tu cuenta, pedí que
+  cambien tu contraseña.
 
 Al ingresar sin pedir una sección (`/admin`) se abre **Inicio**; si entraste por una dirección
 concreta (por ejemplo `/admin/reportes` o un enlace del visor), después del ingreso se abre esa.
@@ -188,8 +197,9 @@ local de investigación (`npm run dev`). Para abrirlo:
    del enlace.
 4. El menú lateral lleva a las demás secciones; **Cerrar sesión** (barra superior) sale de Administración.
 
-La sesión dura 60 minutos. Al vencer, el visor se cierra y vuelve el formulario de ingreso con el
-aviso «La sesión de Administración venció o fue cerrada…»; ingresá de nuevo para continuar.
+La sesión no vence por tiempo. Si fue cerrada (desde otro navegador, por un cambio de contraseña o
+una desactivación), el visor vuelve al formulario de ingreso con el aviso «La sesión de
+Administración fue cerrada o revocada…»; ingresá de nuevo para continuar.
 El menú público ya no tiene «Módulo predictivo»: **Mapa público** (`/mapa`) es siempre el mapa
 público. Los enlaces viejos a `/mapa` con semana u opciones del visor llevan al visor si hay
 sesión de administrador; sin sesión muestran el mapa público con el enlace «El módulo predictivo

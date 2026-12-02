@@ -44,6 +44,29 @@ Cierre funcional del 21/10/2026: rama `entrenamiento-ML`. Alcance: prototipo aca
 no sistema sanitario operativo. Esta matriz contrasta documentación con código;
 no toma los estados históricos del plan como prueba de implementación.
 
+## Ingreso del personal (diseño «Login SIGARD v2») — 01/12/2026
+
+- `AdminLoginForm.jsx` (único login de `/admin/*`), `AdminLogin.css` (tokens `--sg-*`),
+  `StaffHeader.jsx` (encabezado reducido sin menú) y `services/adminLogin.mjs` (validación,
+  mensajes y vistas de desarrollo). Usa el endpoint existente `POST /api/v1/admin/session`.
+- Cinco estados: normal, foco, error de campos, cargando y error de credenciales. Un único
+  mensaje para correo inexistente y contraseña incorrecta (401/422); el correo se conserva y la
+  contraseña se vacía. No hay estado «sesión vencida» ni cierre por inactividad (decisión del
+  responsable, 01/12/2026).
+- «Administración» salió del menú público; el acceso es «Acceso para personal», en el pie.
+- Vistas en desarrollo: `/admin?estado=foco|campos|cargando|credenciales` (sólo `vite dev`;
+  el build no las incluye).
+- Pruebas: `test:admin` (incluye `admin-login.test.mjs`), `test:admin-login:browser`
+  (1440/390 px, foco, anuncios, Mostrar/Ocultar, doble envío, contraste, 16 px, 44 px),
+  `admin-home.browser` y `admin-accounts.browser` (login real con SQLite descartable).
+- Sesión sin vencimiento (decisión del responsable, 01/12/2026): el token ya no lleva `exp`
+  (`backend/app/security.py`; se quitó `access_token_expire_minutes`) y el marco no tiene
+  temporizador ni «vence en N min». Nuevo `POST /api/v1/admin/session/logout` (204): incrementa
+  `token_version` y anula todas las sesiones de esa cuenta; «Cerrar sesión» lo llama antes de
+  borrar la sesión del navegador y, si el servidor no lo confirma, la borra igual y lo avisa.
+  Las sesiones siguen terminando con 401 (cambio de contraseña, desactivación, cierre). Los
+  tokens emitidos antes del cambio conservan su `exp` y se rechazan al vencer.
+
 ## Portada pública ciudadana — 27/11/2026
 
 La ruta `/` («Situación actual») pasó a ser una portada para la ciudadanía, en siete bloques:

@@ -115,7 +115,7 @@ try {
   await page.goto(`${origin}/admin/auditoria`, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('.admin-login')
   await page.type('.admin-login input[type="email"]', email); await page.type('.admin-login input[type="password"]', password)
-  await page.click('.admin-login button')
+  await page.click('.admin-login button[type="submit"]')
   await page.waitForFunction(() => document.querySelector('.admin-header h1')?.textContent === 'Auditoría')
   token = await page.evaluate(() => sessionStorage.getItem('sigard_admin_token'))
   if (before) {
@@ -223,7 +223,7 @@ try {
     await demoPage.goto(`${origin}/admin/auditoria`, { waitUntil: 'domcontentloaded' })
     await demoPage.waitForSelector('.admin-login')
     await demoPage.type('.admin-login input[type="email"]', demoService.credentials.email); await demoPage.type('.admin-login input[type="password"]', demoService.credentials.password)
-    await demoPage.click('.admin-login button')
+    await demoPage.click('.admin-login button[type="submit"]')
     await demoPage.waitForSelector('.audit-local-only')
     assert.match(await demoPage.$eval('.audit-local-only', e => e.textContent), /La auditoría se consulta en el entorno local de administración \(npm run dev\)\./)
     assert.deepEqual(auditCalls, [], 'en la demo no se consulta la auditoría')

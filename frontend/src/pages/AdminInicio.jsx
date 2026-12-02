@@ -16,8 +16,8 @@ import { loadActivity } from '../services/publicActivity.mjs'
 import '../components/AdminInicio.css'
 import '../Prevention.css'
 
-const EXPIRED = 'La sesión venció. Ingresá nuevamente.'
-const REVOKED = 'La sesión venció, fue revocada o ya no tiene permisos. Ingresá nuevamente.'
+const CLOSED = 'La sesión fue cerrada. Ingresá nuevamente.'
+const REVOKED = 'La sesión fue cerrada, revocada o ya no tiene permisos. Ingresá nuevamente.'
 const path = key => ADMIN_SECTIONS.find(section => section.key === key).icon
 const ICONS = {
   alerta: path('alertas'), reporte: path('reportes'), contenido: path('contenido'),
@@ -109,11 +109,11 @@ function Status({ icon, tone, title, children, name }) {
 // following docs/diseno/admin-v2/Main.dc.html. Same session rules as the other screens.
 export default function AdminInicio() {
   const [token, setToken] = useState(() => { const stored = readSession(); return stored && !sessionExpired(stored) ? stored : '' })
-  const [notice, setNotice] = useState(() => readSession() && !token ? EXPIRED : '')
+  const [notice, setNotice] = useState(() => readSession() && !token ? CLOSED : '')
   useEffect(() => { if (!token && readSession()) endSession() }, [token])
   const leave = useCallback(message => { endSession(); setToken(''); setNotice(message) }, [])
-  if (!token) return <AdminLoginForm title="Administración" description="Acceso restringido a personal autorizado." notice={notice} onLogin={value => { setNotice(''); setToken(value) }}/>
-  return <AdminLayout active="inicio" token={token} onLogout={() => leave('')} onExpire={() => leave(EXPIRED)}>
+  if (!token) return <AdminLoginForm notice={notice} onLogin={value => { setNotice(''); setToken(value) }}/>
+  return <AdminLayout active="inicio" token={token} onLogout={message => leave(message || '')}>
     <HomeContent key={token} token={token} onSessionError={leave}/>
   </AdminLayout>
 }

@@ -1,9 +1,9 @@
 import { useCallback, useContext, useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
-import { ADMIN_GROUPS, environmentLabel, minutesLeft, visibleSections } from '../services/adminShell.mjs'
-import { adminSessionActive, endSession, readEmail, sessionRemaining } from '../services/adminSession.mjs'
+import { ADMIN_GROUPS, environmentLabel, visibleSections } from '../services/adminShell.mjs'
+import { adminSessionActive, LOGOUT_UNCONFIRMED, readEmail } from '../services/adminSession.mjs'
 import { loadDataWeek } from '../services/adminWeek'
-import { alertsRequest, listAdminReports } from '../services/citizenReports'
+import { adminLogout, alertsRequest, listAdminReports } from '../services/citizenReports'
 import { demoMode } from '../services/demoMode'
 import { localResearchEnabled } from '../services/localResearch'
 import { AdminCountersContext, AdminFrameContext } from './adminFrame'
@@ -33,20 +33,21 @@ const MENU = 'M4 6h16M4 12h16M4 18h16'
 
 // Administración v2 frame: side menu (top, collapsible, on narrow screens) and top bar.
 // It wraps the existing screens without changing their content.
-// onExpire runs when the token's exp is reached (default: onLogout); token and email are removed first.
+// The session does not expire by time. «Cerrar sesión» first closes every session of the account on
+// the server (POST /session/logout), then calls onLogout(): with no argument when the server
+// confirmed it (or the token was already invalid, 401), with LOGOUT_UNCONFIRMED when it could not.
 // The counters are asked again when the section changes, when a screen inside calls the
 // AdminCountersContext function, or when the owner of the frame changes countersVersion.
-export default function AdminLayout({ active, token, onLogout, onExpire, countersVersion: ownerVersion = 0, children }) {
+export default function AdminLayout({ active, token, onLogout, countersVersion: ownerVersion = 0, children }) {
   const setFrame = useContext(AdminFrameContext)
   const mode = { demo: demoMode, localResearch: localResearchEnabled(), dev: import.meta.env.DEV }
   const [open, setOpen] = useState(false)
-  const [now, setNow] = useState(() => Date.now())
   const [week, setWeek] = useState(null)
   const [countersVersion, setCountersVersion] = useState(0)
   const refreshCounters = useCallback(() => setCountersVersion(value => value + 1), [])
   const counters = useCounters(token, `${active}:${ownerVersion}:${countersVersion}`, mode)
   const email = readEmail()
-  const minutes = minutesLeft(sessionRemaining(token, now))
+  const [closing, setClosing] = useState(false)
 
   useEffect(() => { setFrame(true); return () => setFrame(false) }, [setFrame])
   const viewerWeek = mode.localResearch && adminSessionActive(token)
@@ -55,13 +56,12 @@ export default function AdminLayout({ active, token, onLogout, onExpire, counter
     ;loadDataWeek(viewerWeek).then(value => { if (alive) setWeek(value) })
     return () => { alive = false }
   }, [viewerWeek])
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(timer) }, [])
-  // Session expiry inside any section: clear the stored token and email at exp, then hand over.
-  useEffect(() => {
-    const expire = () => { endSession(); (onExpire || onLogout)?.() }
-    const timer = setTimeout(expire, Math.min(sessionRemaining(token), 2 ** 31 - 1))
-    return () => clearTimeout(timer)
-  }, [token, onExpire, onLogout])
+  const logout = async () => {
+    setClosing(true)
+    let message
+    try { await adminLogout(token) } catch (error) { if (error.status !== 401) message = LOGOUT_UNCONFIRMED }
+    onLogout?.(message)
+  }
 
   const sections = visibleSections(mode)
   return <div className="admin-shell">
@@ -87,16 +87,15 @@ export default function AdminLayout({ active, token, onLogout, onExpire, counter
           <div><dt>Datos hasta</dt><dd className="mono mono-week" data-week={week?.date || ''} data-week-source={week?.source || ''} title={week ? `Hasta el ${week.date.split('-').reverse().join('/')} (${week.source})` : undefined}>{week ? week.label : '—'}</dd></div>
         </dl>
         {/* Narrow screens: «Cerrar sesión» closes the drop-down menu (the top bar keeps one line). */}
-        <button type="button" className="admin-nav-logout" onClick={onLogout}>Cerrar sesión</button>
+        <button type="button" className="admin-nav-logout" onClick={logout} disabled={closing}>{closing ? 'Cerrando sesión…' : 'Cerrar sesión'}</button>
       </div>
     </div></nav>
     <div className="admin-frame">
       <header className="admin-topbar">
         <span className="admin-restricted"><Icon d={LOCK} size={16}/><span className="admin-compact-hide">Área con acceso restringido</span></span>
         <div className="admin-session">
-          <span className="admin-expiry"><span className="admin-compact-hide">Sesión: </span>vence en <span className="mono">{minutes}</span> min</span>
           {email && <span className="admin-email" title={email}>{email}</span>}
-          <button type="button" className="admin-logout" onClick={onLogout}>Cerrar sesión</button>
+          <button type="button" className="admin-logout" onClick={logout} disabled={closing}>{closing ? 'Cerrando sesión…' : 'Cerrar sesión'}</button>
         </div>
       </header>
       <div className="admin-content"><AdminCountersContext.Provider value={refreshCounters}>{children}</AdminCountersContext.Provider></div>

@@ -74,7 +74,8 @@ Abrir siempre **http://127.0.0.1:5173/**. Desde `frontend/` también vale `npm r
    `.\backend\.venv\Scripts\python.exe -B backend/app/alerts_local.py create-admin`.
    `dev` arranca sin cuenta y muestra ese comando. En `dev:demo` la cuenta se genera en cada inicio
    y se muestra una sola vez en la terminal: copiarla al login sin guardarla.
-2. Abrir **Administración** (`/admin`) e ingresar. La sesión dura 60 minutos.
+2. Abrir **Acceso para personal** (`/admin`, en el pie) e ingresar. La sesión no vence por tiempo;
+   **Cerrar sesión** la anula en el servidor.
 
 | Sección | Ruta | Contenido |
 |---|---|---|

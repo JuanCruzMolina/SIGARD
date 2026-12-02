@@ -46,6 +46,7 @@ const replacements = {
   '../components/HistoricalBacktest': url('export default function Backtest(){return "backtest fixture"}'),
   './App.css': url(''),
   './components/EmergencyChip': url('export default function EmergencyChip(){return null}'),
+  './components/StaffHeader': url(`import {jsx} from ${JSON.stringify(new URL('../node_modules/react/jsx-runtime.js', import.meta.url).href)}; export default function StaffHeader(){return jsx('header',{className:'staff-header'})}`),
   './services/adminSession.mjs': url(`export * from ${JSON.stringify(new URL('../src/services/adminSession.mjs', import.meta.url).href)}`),
 }
 replacements['../services/localResearch'] = replacements['./services/localResearch']
@@ -144,7 +145,7 @@ test('the Validación and Cómo funciona pages are gone: not in the menu, old UR
     state.enabled = enabled; state.path = '/'
     const html = render(App, slots)
     const menu = html.match(/<nav class="main-nav"[^]*?<\/nav>/)[0]
-    assert.deepEqual([...menu.matchAll(/>([^<>]+)<\/a>/g)].map(m => m[1]), ['Situación actual', 'Mapa público', 'Prevención y ayuda', 'Administración'])
+    assert.deepEqual([...menu.matchAll(/>([^<>]+)<\/a>/g)].map(m => m[1]), ['Situación actual', 'Mapa público', 'Prevención y ayuda'])
     assert.doesNotMatch(html, /href="\/(validacion|metodologia)"|>Validación<|>Cómo funciona</)
     for (const path of ['/validacion', '/metodologia']) {
       state.path = path
@@ -167,9 +168,15 @@ test('public header: no demo strip or prototype badge; phone menu button control
   const open = render(App, [...slots, false, false, true])
   assert.match(open, /<header class="site-header menu-open"/)
   assert.match(open, /aria-expanded="true" aria-controls="main-nav">.*?Cerrar<\/button>/)
-  // Administración keeps its privacy strip.
+  // Staff access: only in the footer («Acceso para personal»); /admin without a session has the
+  // reduced header (no public menu, no «Reportar criadero») and the staff footer.
+  assert.match(html, /<a class="footer-staff-link" href="\/admin"[^>]*>Acceso para personal<\/a>/)
+  assert.doesNotMatch(html.match(/<nav class="main-nav"[^]*?<\/nav>/)[0], /\/admin/)
   state.path = '/admin'
-  assert.match(render(App, [...slots]), /<div class="privacy-bar"><span>Área administrativa<\/span>/)
+  const staff = render(App, [...slots])
+  assert.match(staff, /<header class="staff-header">/)
+  assert.doesNotMatch(staff, /privacy-bar|class="main-nav"|header-report/)
+  assert.match(staff, /<footer class="site-footer footer-staff">/)
 })
 
 test('/mapa synthetic layer warning: always the fixed wording, never "prototipo", even with older metadata', () => {

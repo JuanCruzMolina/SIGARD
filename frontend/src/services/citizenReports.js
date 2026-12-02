@@ -52,6 +52,11 @@ export function adminLogin(credentials, options = {}) {
   return apiRequest('/api/v1/admin/session', { ...options, method: 'POST', body: JSON.stringify(credentials) })
 }
 
+// Closes every session of the account on the server (the token has no expiry).
+export function adminLogout(token, options = {}) {
+  return apiRequest('/api/v1/admin/session/logout', { ...options, method: 'POST', headers: adminHeaders(token) })
+}
+
 export function demoWorkspaceRequest(token, path, options = {}) {
   if (!demoMode) return Promise.reject(new Error('Este espacio ficticio sólo funciona con npm run dev:demo.'))
   return apiRequest(`/api/v1/admin/demo${path}`, { ...options, headers: adminHeaders(token) })

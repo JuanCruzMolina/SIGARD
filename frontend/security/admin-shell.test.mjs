@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { catalog } from './predictive.fixture.mjs'
-import { ADMIN_GROUPS, ADMIN_HOME, ADMIN_SECTIONS, environmentLabel, epiWeekLabel, epiWeekOf, minutesLeft, rememberFound, sectionForPath, visibleSections } from '../src/services/adminShell.mjs'
+import { ADMIN_GROUPS, ADMIN_HOME, ADMIN_SECTIONS, environmentLabel, epiWeekLabel, epiWeekOf, rememberFound, sectionForPath, visibleSections } from '../src/services/adminShell.mjs'
 import { EMAIL_KEY, endSession, readEmail, SESSION_KEY } from '../src/services/adminSession.mjs'
 import { lastEvaluableWeek } from '../src/services/predictiveView.mjs'
 
@@ -61,20 +61,18 @@ test('«Datos hasta» in local research = last evaluable week of the viewer, wit
   has(await source('../src/services/backtestResults.js'), "export async function backtestCalendar(signal) {", "validateBacktestCatalog(await abortable(cached('/calendar'), signal))")
 })
 
-test('expiry inside the frame removes token and email; arrival with an expired token too', async () => {
+test('no expiry by time: «Cerrar sesión» closes the session on the server first; arrival with an unusable token clears it', async () => {
   const has = (text, ...parts) => { for (const part of parts) assert.ok(text.includes(part), part) }
-  has(await source('../src/components/AdminLayout.jsx'), 'const expire = () => { endSession(); (onExpire || onLogout)?.() }', 'setTimeout(expire, Math.min(sessionRemaining(token), 2 ** 31 - 1))')
+  const layout = await source('../src/components/AdminLayout.jsx')
+  has(layout, 'try { await adminLogout(token) } catch (error) { if (error.status !== 401) message = LOGOUT_UNCONFIRMED }', 'onLogout?.(message)', 'onClick={logout} disabled={closing}')
+  for (const gone of ['setTimeout', 'onExpire', 'vence en', 'sessionRemaining']) assert.ok(!layout.includes(gone), gone)
+  has(await source('../src/services/citizenReports.js'), "apiRequest('/api/v1/admin/session/logout', { ...options, method: 'POST', headers: adminHeaders(token) })")
   // F6.6: the Auditoría placeholder of AdminArea became its own screen, with the same arrival check.
   for (const page of ['AdminAuditoria', 'AdminInicio']) has(await source(`../src/pages/${page}.jsx`), 'useEffect(() => { if (!token && readSession()) endSession() }, [token])')
-  for (const page of ['AdminReports', 'AdminPredictivo']) has(await source(`../src/pages/${page}.jsx`), 'onExpire={')
-})
-
-test('session minutes round up and never go negative', () => {
-  assert.equal(minutesLeft(60 * 60000), 60)
-  assert.equal(minutesLeft(61000), 2)
-  assert.equal(minutesLeft(1), 1)
-  assert.equal(minutesLeft(0), 0)
-  assert.equal(minutesLeft(-5), 0)
+  for (const page of ['AdminReports', 'AdminPredictivo', 'AdminInicio', 'AdminAuditoria']) {
+    const text = await source(`../src/pages/${page}.jsx`)
+    assert.ok(text.includes('onLogout={message =>'), page); assert.ok(!/\bonExpire=|sessionRemaining|setTimeout\(\(\) => leave/.test(text), page)
+  }
 })
 
 test('the login form keeps the email with the token; the session module only reads it and removes both', async () => {

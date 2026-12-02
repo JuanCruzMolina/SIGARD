@@ -182,7 +182,7 @@ try {
         await page.waitForSelector('.page-intro h1')
       }
       // Validación and Cómo funciona were removed: not in the menu; their old URLs land on the home page.
-      assert.deepEqual((await page.$$eval('.main-nav a',n=>n.map(a=>a.textContent))).filter(t=>t!=='Actividad registrada'),['Situación actual','Mapa público','Prevención y ayuda','Administración'])
+      assert.deepEqual((await page.$$eval('.main-nav a',n=>n.map(a=>a.textContent))).filter(t=>t!=='Actividad registrada'),['Situación actual','Mapa público','Prevención y ayuda'])
       for(const route of ['/validacion','/metodologia']) {
         await page.goto(`http://127.0.0.1:5173${route}`,{waitUntil:'networkidle0'})
         await page.waitForSelector('.public-home')
@@ -240,10 +240,11 @@ try {
   // /mapa vuelve a ser el mapa público y el menú público ya no ofrece el módulo.
   if(!postgis) await check('módulo predictivo sólo en Administración y sin sesión muestra el ingreso',async()=>{
     await page.goto(frontendOrigin+'/admin/predictivo',{waitUntil:'domcontentloaded'})
-    await page.waitForFunction(()=>document.querySelector('.admin-login h1')?.textContent==='Módulo predictivo')
+    await page.waitForFunction(()=>location.pathname==='/admin/predictivo'&&document.querySelector('.login-heading h1')?.textContent==='Ingresar')
     assert.equal(await page.$('.pv'),null)
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('sigard_admin_token')),null)
-    assert.doesNotMatch(await page.$eval('.main-nav',e=>e.textContent),/Módulo predictivo/)
+    // The staff login has a reduced header: no public menu at all.
+    assert.equal(await page.$('.main-nav'),null)
     await page.goto(frontendOrigin+'/mapa?anio=2024&se=12',{waitUntil:'domcontentloaded'})
     await page.waitForFunction(()=>document.querySelector('.page-intro h1')?.textContent==='Mapa público agregado')
     assert.equal(await page.$eval('.predictive-moved a',e=>e.getAttribute('href')),'/admin/predictivo?anio=2024&se=12')

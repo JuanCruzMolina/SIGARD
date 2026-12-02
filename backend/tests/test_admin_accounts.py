@@ -365,3 +365,27 @@ def test_postgresql_isolated_migration_integrity_revocation_and_concurrency(monk
         if app:
             app.state.engine.dispose()
         engine.dispose()
+
+
+def test_session_has_no_expiry_and_logout_closes_every_session_of_the_account(client):
+    from datetime import datetime, timedelta, timezone
+    admin = add_user(client)
+    other = add_user(client, "other@example.test")
+    settings = get_settings()
+    tokens = [login(client).json()["access_token"] for _ in range(2)]
+    claims = jwt.decode(tokens[0], settings.secret_key, algorithms=[settings.algorithm])
+    assert "exp" not in claims and claims["ver"] == 0 and claims["role"] == "admin"
+    first, second = ({"Authorization": "Bearer " + token} for token in tokens)
+    assert client.get(BASE, headers=first).status_code == 200
+    # Tokens issued before the change keep their `exp` and are rejected once it has passed.
+    old = jwt.encode({"sub": str(admin.id), "role": "admin", "ver": 0, "exp": datetime.now(timezone.utc) - timedelta(minutes=1)},
+                     settings.secret_key, algorithm=settings.algorithm)
+    assert client.get(BASE, headers={"Authorization": "Bearer " + old}).status_code == 401
+    assert client.post("/api/v1/admin/session/logout").status_code == 401
+    response = client.post("/api/v1/admin/session/logout", headers=first)
+    assert response.status_code == 204 and response.content == b""
+    for closed in (first, second):  # every session of that account, also the one in another browser
+        assert client.get(BASE, headers=closed).status_code == 401
+        assert client.post("/api/v1/admin/session/logout", headers=closed).status_code == 401
+    assert client.get(BASE, headers=headers(other)).status_code == 200  # other accounts are untouched
+    assert login(client).status_code == 200  # the password still works: logging in opens a new session
