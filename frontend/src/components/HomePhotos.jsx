@@ -1,5 +1,5 @@
 import { SectionSource } from './RestrictedMarkdown'
-import { protectionItem, publishedPlaces } from '../services/publicHome.mjs'
+import { placeItems, protectionItem } from '../services/publicHome.mjs'
 import header from '../assets/portada/encabezado-patio-tanques.webp'
 import balde from '../assets/portada/lugar-balde.webp'
 import tambor from '../assets/portada/lugar-tambor.webp'
@@ -40,14 +40,15 @@ export function ReportPhoto() {
 }
 
 export function PlacesStrip({ section }) {
-  const places = publishedPlaces(section).filter(place => PLACE_PHOTOS[place.id])
+  const places = placeItems(section).filter(place => PLACE_PHOTOS[place.id])
   if (!places.length) return null
   return <div className="home-places" data-testid="places-strip">
     <h3>Revisá estos {places.length} lugares</h3>
     <ul>
       {places.map(place => <li key={place.id} data-place={place.id}>
         <Photo src={PLACE_PHOTOS[place.id].src} alt={PLACE_PHOTOS[place.id].alt} width={480} height={480} />
-        <span>{place.label}</span>
+        <span className="home-place-label">{place.label}</span>
+        <p>{place.item}</p>
       </li>)}
     </ul>
     <SectionSource section={section} />

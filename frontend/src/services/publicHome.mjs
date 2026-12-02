@@ -115,6 +115,30 @@ export function calendarPeaks(calendar, count = 3) {
   return `Los períodos con más registros fueron: ${ranked.map(p => `${rangeLabel(p.start, p.end)} (${plural(p.total)})`).join('; ')}.`
 }
 
+// Four headline figures for "La ciudad en números", only from the package's city weeks. A protected
+// week (<5 or hidden) keeps its label and makes any total that would include it unavailable.
+const TREND_WORDS = { up: 'En aumento', down: 'En baja', flat: 'Estable', unavailable: 'Sin comparación' }
+const SHORT_MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
+export const shortDate = iso => { const { month, day } = parts(iso); return `${day} ${SHORT_MONTHS[month - 1]}` }
+
+export function cityNumbers(activity) {
+  const all = cityWeeks(activity)
+  if (!all.length) return null
+  const weeks = recentWeeks(activity)
+  const last = weeks.at(-1)
+  const four = weeks.slice(-4)
+  const fourKnown = four.length === 4 && consecutive(four) && four.every(week => Number.isInteger(week.value))
+  const trend = weeklyTrend(weeks)
+  return {
+    last: { value: Number.isInteger(last.value) ? String(last.value) : last.text, known: last.known, note: rangeLabel(last.start, last.end) },
+    four: fourKnown
+      ? { value: String(four.reduce((sum, week) => sum + week.value, 0)), known: true, note: rangeLabel(four[0].start, four[3].end) }
+      : { value: 'No disponible', known: false, note: 'Incluye semanas protegidas o sin datos seguidos' },
+    trend: { value: TREND_WORDS[trend.kind], known: trend.kind !== 'unavailable', note: 'Últimas 4 semanas frente a las 4 anteriores' },
+    weeks: { value: String(all.length), known: true, note: `Desde ${longDate(all[0].start)}` },
+  }
+}
+
 export const barWidth = (value, max) => (Number.isInteger(value) && max > 0 ? Math.max(2, Math.round((value / max) * 100)) : 0)
 
 export function publishedContacts(content) {
@@ -161,6 +185,12 @@ const itemsOf = section => (section && section.source_url ? blockItemTexts(parse
 export function publishedPlaces(section, places = HOME_PLACES) {
   const items = itemsOf(section)
   return places.filter(place => items.some(item => hasWord(item, place.term)))
+}
+
+// Each published place with the published item that names it, verbatim (the card text of the strip).
+export function placeItems(section, places = HOME_PLACES) {
+  const items = itemsOf(section)
+  return publishedPlaces(section, places).map(place => ({ ...place, item: items.find(item => hasWord(item, place.term)) }))
 }
 
 // The published personal-protection item, verbatim, or null if the section no longer mentions it.

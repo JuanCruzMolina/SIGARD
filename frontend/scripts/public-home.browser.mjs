@@ -103,7 +103,8 @@ async function smallPhoneChecks(page, label, { call }) {
 // 3-item previews with "Ver todo", one data block, folded sources and a footer without MVP texts.
 async function commonChecks(page, width, published, { call }) {
   const order = await page.$$eval('.public-home > section', n => n.map(e => e.id))
-  assert.deepEqual(order, ['hoy', 'sintomas', 'reporte', 'datos', 'contactos', 'sobre'])
+  // "Sobre SIGARD" lives in the site footer now.
+  assert.deepEqual(order, ['hoy', 'sintomas', 'reporte', 'datos', 'contactos'])
   assert.equal(await page.$eval('.public-home > header + aside', e => e.dataset.testid), 'alarm-strip')
   const strip = await page.$eval('[data-testid="alarm-strip"]', e => e.textContent)
   const alarm = published.find(section => section.slug === 'signos-alarma')
@@ -128,9 +129,12 @@ async function commonChecks(page, width, published, { call }) {
   assert.ok((await page.$$eval('[data-testid="urgent-contacts"] a.home-call', n => n.length)) >= 1)
   const footer = await page.$eval('.site-footer', e => e.textContent)
   assert.doesNotMatch(footer, /Último corte epidemiológico disponible|Fuente técnica|respaldo estático local/)
-  assert.equal(await page.$$eval('.public-home h2 .home-title-icon', n => n.length), 6)
+  assert.match(footer, /No es un servicio oficial del Municipio ni del Ministerio de Salud y no reemplaza la consulta médica./)
+  assert.doesNotMatch(await page.evaluate(() => document.body.textContent), /prototipo|Demostración local|Prototipo académico/i)
+  assert.equal(await page.$$eval('.public-home h2', n => n.filter(e => e.previousElementSibling?.classList.contains('home-eyebrow')).length), 5)
+  // Section backgrounds of the design: page, mint band (symptoms), white band (report), page, page.
   const backgrounds = await page.$$eval('.public-home > section', n => n.map(e => getComputedStyle(e).backgroundColor))
-  assert.ok(backgrounds.every((color, i) => i === 0 || color !== backgrounds[i - 1]), 'fondos alternados entre secciones')
+  assert.deepEqual(backgrounds, ['rgba(0, 0, 0, 0)', 'rgb(234, 244, 240)', 'rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'])
 }
 
 // Photos: every image has alt text or is marked decorative (alt="" inside aria-hidden), all load lazily
@@ -149,14 +153,17 @@ async function photoChecks(page, width) {
     assert.equal(image.alarm, false, 'sin imagen en signos de alarma')
     assert.equal(new URL(image.src).origin, origin, `imagen local: ${image.src}`)
   }
-  assert.deepEqual(await page.$$eval('.home-places li > span:last-child', n => n.map(e => e.textContent)),
+  assert.deepEqual(await page.$$eval('.home-places .home-place-label', n => n.map(e => e.textContent)),
     ['Baldes', 'Tambores', 'Bebederos de animales', 'Canaletas', 'Tanques', 'Piletas'])
   // Same corner radius everywhere and one aspect ratio per block.
   const shapes = await page.$$eval('.public-home .home-photo', n => n.map(e => { const r = e.getBoundingClientRect()
     return { block: e.closest('header') ? 'header' : e.closest('.home-places') ? 'places' : e.closest('.home-protection') ? 'protection' : 'report',
       radius: getComputedStyle(e).borderTopLeftRadius, ratio: +(r.width / r.height).toFixed(2) } }))
-  assert.equal(new Set(shapes.map(x => x.radius)).size, 1, 'mismo radio de esquinas')
-  for (const block of ['places', 'protection']) assert.equal(new Set(shapes.filter(x => x.block === block).map(x => x.ratio)).size, 1, `misma proporción en ${block}`)
+  // One corner radius and one aspect ratio per block (the design uses different shapes per block).
+  for (const block of ['places', 'protection']) {
+    assert.equal(new Set(shapes.filter(x => x.block === block).map(x => x.radius)).size, 1, `mismo radio en ${block}`)
+    assert.equal(new Set(shapes.filter(x => x.block === block).map(x => x.ratio)).size, 1, `misma proporción en ${block}`)
+  }
   // Scroll through the page so lazy photos load, then add up what was downloaded.
   for (let y = 0; y < await page.evaluate(() => document.body.scrollHeight); y += 600) { await page.evaluate(top => scrollTo(0, top), y); await delay(60) }
   await page.waitForFunction(() => [...document.querySelectorAll('.public-home img')].filter(e => e.getClientRects().length).every(e => e.complete && e.naturalWidth > 0))
@@ -251,8 +258,11 @@ try {
     // /mapa keeps the MVP cutoff and technical source in its footer.
     await page.waitForFunction(() => /Último corte epidemiológico disponible/.test(document.querySelector('.site-footer')?.textContent))
     assert.match(await page.$eval('.site-footer', e => e.textContent), /Fuente técnica:/)
-    // Going back home (data already loaded) hides them again.
+    // Going back home (data already loaded) hides them again; on a phone the links sit in the menu.
+    await page.click('#menu-toggle')
+    assert.equal(await page.$eval('#menu-toggle', e => e.getAttribute('aria-expanded')), 'true')
     await page.click('.main-nav a[href="/"]')
+    assert.equal(await page.$eval('#menu-toggle', e => e.getAttribute('aria-expanded')), 'false')
     await page.waitForSelector('[data-testid="alarm-strip"]')
     assert.doesNotMatch(await page.$eval('.site-footer', e => e.textContent), /Último corte|Fuente técnica/)
   })

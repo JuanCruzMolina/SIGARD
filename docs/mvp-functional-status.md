@@ -108,6 +108,26 @@ en períodos de 4 semanas; y sobre SIGARD, privacidad y canales oficiales.
 - **Pendiente:** cargar esas tres secciones con su fuente; el panel de emergencia del encabezado de
   `/prevencion` (`pages/Prevencion.jsx`: «Ante signos de alarma», «No esperes. Buscá atención
   urgente.») sigue escrito en el código y no formó parte de esta etapa.
+- **Rediseño visual de la portada (01/12/2026):** según `docs/diseno/inicio-final.png` (FigCraft
+  «Inicio SIGARD - final»). Poppins (títulos) e Inter (texto) servidas por el proyecto (Fontsource
+  5.3.0, OFL), columna de 1200 px. Encabezado público con «Emergencias» (número del contacto de
+  emergencia publicado, `EmergencyChip`) y «Reportar criadero», sin la franja «Vista pública /
+  Demostración local» ni la etiqueta «Prototipo académico» (Administración conserva su franja);
+  hasta 640 px, menú desplegable («Menú», `aria-expanded`, Escape devuelve el foco). Portada en
+  franja verde con tarjeta flotante «Llamá al…» (número publicado); bloques: qué hacer hoy (cada
+  lugar con el ítem publicado que lo nombra, `placeItems`), síntomas, «Avisá sobre un posible
+  criadero» (la tarjeta del código muestra sólo el formato `SGD-RPT-XXXXXX`), «La ciudad en
+  números» y teléfonos en tarjetas. «La ciudad en números» usa sólo el paquete autorizado
+  (`cityNumbers`: última semana, últimas 4, tendencia y semanas con datos; un valor protegido nunca
+  se convierte en número y bloquea los totales que lo incluirían), columnas de 8 semanas (barras
+  horizontales en el celular) y el calendario; sin paquete, una tarjeta con el aviso vacío. «Sobre
+  SIGARD» pasó al pie de todas las páginas públicas, sin «prototipo» y con «No es un servicio
+  oficial del Municipio ni del Ministerio de Salud y no reemplaza la consulta médica». Los textos
+  del diseño que no están publicados («Información del Ministerio de Salud», «Prevención 2026»,
+  consejos cortos por lugar, cifras y código de ejemplo) no se usaron. En `/mapa` la advertencia de
+  la capa sintética se escribe en `Mapa.jsx` (igual con API o respaldo estático), sin «prototipo»:
+  la metadata publicada conserva su redacción anterior. Pruebas: `test:public-home` (19),
+  `test:research` (23, con el menú y la advertencia del mapa) y `test:public-home:browser`.
 
 ## Entorno integral de demostración descartable — 21/10/2026
 

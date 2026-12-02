@@ -53,6 +53,12 @@ async function loadSections(content) {
   return { sections: legacySections(content), sectionsSource: 'static' }
 }
 
+// Only the published content JSON (contacts, emergency number), without the facilities directory:
+// used by the public header on every page.
+export function loadPublicContent() {
+  return getJson(DATA_PATHS.content)
+}
+
 export async function loadPreventionData() {
   const [content, facilities] = await Promise.all([
     getJson(DATA_PATHS.content),

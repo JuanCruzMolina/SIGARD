@@ -45,6 +45,7 @@ const replacements = {
   '../components/SigardComponents': url('export const MethodNotice=({children})=>children,PageIntro=({title})=>title,TemporalControls=()=>"simulation controls",TerritorialMap=()=>"simulation map";'),
   '../components/HistoricalBacktest': url('export default function Backtest(){return "backtest fixture"}'),
   './App.css': url(''),
+  './components/EmergencyChip': url('export default function EmergencyChip(){return null}'),
   './services/adminSession.mjs': url(`export * from ${JSON.stringify(new URL('../src/services/adminSession.mjs', import.meta.url).href)}`),
 }
 replacements['../services/localResearch'] = replacements['./services/localResearch']
@@ -153,4 +154,27 @@ test('the Validación and Cómo funciona pages are gone: not in the menu, old UR
   const { readdir } = await import('node:fs/promises')
   const pages = await readdir(new URL('../src/pages/', import.meta.url))
   assert.ok(!pages.includes('Validacion.jsx') && !pages.includes('Metodologia.jsx'))
+})
+
+test('public header: no demo strip or prototype badge; phone menu button controls the navigation', () => {
+  const slots = [{ availableWeeks: {} }, '2030-01-06', null]
+  state.enabled = false; state.path = '/'
+  const html = render(App, [...slots])
+  assert.doesNotMatch(html, /privacy-bar|Demostración local|Vista pública|Prototipo académico|status-badge/)
+  assert.match(html, /<button type="button" id="menu-toggle" class="menu-toggle" aria-expanded="false" aria-controls="main-nav">.*?Menú<\/button><nav class="main-nav" id="main-nav"/)
+  assert.match(html, /<a class="header-report" href="\/prevencion#reportar"[^>]*>Reportar criadero<\/a>/)
+  // Open state (hook order: data, cutoff, error, activity link, admin frame, menu).
+  const open = render(App, [...slots, false, false, true])
+  assert.match(open, /<header class="site-header menu-open"/)
+  assert.match(open, /aria-expanded="true" aria-controls="main-nav">.*?Cerrar<\/button>/)
+  // Administración keeps its privacy strip.
+  state.path = '/admin'
+  assert.match(render(App, [...slots]), /<div class="privacy-bar"><span>Área administrativa<\/span>/)
+})
+
+test('/mapa synthetic layer warning: always the fixed wording, never "prototipo", even with older metadata', () => {
+  const metadata = { disclaimers: { experimental_spatial: 'Texto publicado antiguo del prototipo.' } }
+  const html = routed(Mapa, { data: { availableWeeks: { weeks: [] }, territorialContext: {}, metadata }, selectedCutoffDate: '2030-01-06' })
+  assert.match(html, /Distribución territorial sintética, construida sólo para ilustrar cómo se vería una estimación repartida en el territorio\. No representa casos observados, ubicaciones reales ni una predicción espacial validada\./)
+  assert.doesNotMatch(html, /prototipo/i)
 })

@@ -46,7 +46,8 @@
 .home-table th, .home-table td { border-top: 0; white-space: normal; text-transform: none; letter-spacing: normal; }
 .home-table .home-received { color: var(--muted); white-space: nowrap; }
 .home-table a { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; color: var(--teal-deep); font-weight: 600; }
-.home-more { display: none; }
+/* Scoped to this screen: the public home also has a .home-more link. */
+.admin-home .home-more { display: none; }
 .home-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .home-quick { display: flex; flex-direction: column; gap: 12px; }
@@ -76,8 +77,8 @@
   .home-table td:nth-child(4) a:focus-visible { outline: none; }
   .home-table td:nth-child(4) a:focus-visible::after { outline: 3px solid var(--teal); outline-offset: -3px; }
   .home-table:not(.expanded) .home-extra { display: none; }
-  .home-more { min-height: 44px; display: block; width: 100%; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  .admin-home .home-more { min-height: 44px; display: block; width: 100%; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
     background: var(--paper); color: var(--teal-deep); font: inherit; font-weight: 600; cursor: pointer; }
-  .home-more:hover { border-color: var(--teal); background: var(--mint); }
-  .home-more:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+  .admin-home .home-more:hover { border-color: var(--teal); background: var(--mint); }
+  .admin-home .home-more:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
 }

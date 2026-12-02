@@ -130,6 +130,9 @@ try {
   await page.setViewport({ width: 1440, height: 1000 })
   await page.screenshot({ path: resolve(output, 'citizen-desktop.png'), fullPage: true })
   checkpoint('copy fallback, tracking focus and private public projection')
+  // Back at 1440 px the browser keeps the 390 px scroll offset, which can leave the button under the
+  // sticky header; bring it to the middle of the screen as a person would before clicking.
+  await page.$eval('.status-section button', element => element.scrollIntoView({ block: 'center' }))
   holdStatus = true
   await page.click('.status-section button')
   await page.waitForFunction(() => document.querySelector('.status-section form').getAttribute('aria-busy') === 'true')

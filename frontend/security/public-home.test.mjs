@@ -9,9 +9,10 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import {
-  activityState, alarmLine, calendarPeaks, contactGroups, emergencyContact, EMPTY, FICTIONAL_NOTICE, HOME_PLACES, isFictional, longDate, previewLimit,
-  PREVIEW_ITEMS, protectionItem, publishedContacts, publishedPlaces, rangeLabel, recentWeeks, reviewedLabel, seasonCalendar, valueDisplay, weeklyTrend,
+  activityState, alarmLine, calendarPeaks, cityNumbers, contactGroups, emergencyContact, EMPTY, FICTIONAL_NOTICE, HOME_PLACES, isFictional, longDate, previewLimit,
+  PREVIEW_ITEMS, protectionItem, publishedContacts, publishedPlaces, rangeLabel, recentWeeks, reviewedLabel, seasonCalendar, shortDate, valueDisplay, weeklyTrend,
 } from '../src/services/publicHome.mjs'
+import { TRACKING_CODE_FORMAT } from '../src/services/citizenReportValidation.mjs'
 import { blockItemCount, legacySections, limitBlocks, parseRestrictedMarkdown } from '../src/services/preventionContent.mjs'
 
 const DAY = 86400000
@@ -108,6 +109,21 @@ test('calendar: a period total exists only when every week is visible; peaks com
   assert.equal(calendarPeaks(seasonCalendar(crossing)), 'Los períodos con más registros fueron: del 29 de diciembre de 2030 al 25 de enero de 2031 (9 registros).')
 })
 
+test('city figures come only from the package and never turn protected weeks into numbers', () => {
+  const visible = cityNumbers(fictionalActivity({ 2030: [10, 10, 10, 10, 20, 20, 20, 20] }))
+  assert.deepEqual([visible.last.value, visible.four.value, visible.trend.value, visible.weeks.value], ['20', '80', 'En aumento', '8'])
+  assert.equal(visible.weeks.note, `Desde ${longDate(fictionalActivity({ 2030: [1] }).blocks[0].start)}`)
+  const hidden = cityNumbers(fictionalActivity({ 2030: [10, 10, 10, 10, 20, 20, 20, null] }))
+  assert.equal(hidden.last.value, 'Menos de 5')
+  assert.equal(hidden.last.known, false)
+  assert.deepEqual([hidden.four.value, hidden.four.known], ['No disponible', false])
+  assert.deepEqual([hidden.trend.value, hidden.trend.known], ['Sin comparación', false])
+  const secret = cityNumbers(fictionalActivity({ 2030: [10, 10, 10, 10] }, { hidden: ['2030-4'] }))
+  assert.equal(secret.last.value, 'Dato protegido')
+  assert.equal(cityNumbers({ blocks: [] }), null)
+  assert.equal(shortDate('2030-06-02'), '2 jun')
+})
+
 test('contacts and the emergency number are shown only when published or confirmed', () => {
   assert.deepEqual(publishedContacts(fictionalContent()).map(c => c.id), ['fict-emergency', 'fict-office', 'fict-office-2', 'fict-short'])
   assert.equal(emergencyContact(fictionalContent('publicado')).number_display, '0000')
@@ -189,8 +205,12 @@ const items = (html, slug) => (html.match(new RegExp(`<article data-slug="${slug
 
 test('home: accesses, alarm strip and blocks in the new order, without prediction, simulation, ranking or model names', () => {
   const html = render({ prevention: prevention(), activity: { status: 'ready', activity: fictionalActivity({ 2030: [9, 9, 9, 9, 9, 9, 9, 9] }) } })
-  assert.deepEqual(sectionOrder(html), ['hoy', 'sintomas', 'reporte', 'datos', 'contactos', 'sobre'])
-  assert.match(html, /<\/nav><span class="home-photo home-photo-header"[^>]*><img [^>]*><\/span><\/header><aside class="home-alarm"/, 'alarm strip right after the accesses and the header photo')
+  // "Sobre SIGARD" moved to the site footer (App.jsx): five blocks after the hero.
+  assert.deepEqual(sectionOrder(html), ['hoy', 'sintomas', 'reporte', 'datos', 'contactos'])
+  assert.match(html, /<\/nav><\/div><div class="home-hero-visual"><span class="home-photo home-photo-header"[^>]*><img [^>]*><\/span>/, 'header photo after the accesses')
+  assert.match(html, /<\/header><aside class="home-alarm"/, 'alarm strip right after the hero')
+  // Floating card over the photo: the published emergency number only.
+  assert.match(html, /<a class="home-hero-card" data-testid="hero-call" href="tel:0000">.*?Llamá al 0000<\/strong>/)
   assert.ok(html.indexOf('data-testid="alarm-strip"') < html.indexOf('id="hoy"'))
   assert.match(html, /data-testid="home-subtitle">[^<]*y cómo fueron los registros en años anteriores\.</)
   // One data block holding the weeks and the calendar.
@@ -199,21 +219,28 @@ test('home: accesses, alarm strip and blocks in the new order, without predictio
   // Preview: 3 items per section with "Ver todo" to its anchor; alarm signs complete.
   for (const slug of ['prevencion', 'control-vectorial', 'sintomas', 'consejos-medicos']) assert.equal(items(html, slug), PREVIEW_ITEMS, slug)
   assert.equal(items(html, 'signos-alarma'), ITEMS)
-  assert.match(html, /<a class="home-more" data-testid="see-all"[^>]*href="\/prevencion#prevenir"[^>]*>Ver todo<\/a>/)
-  assert.match(html, /<a class="home-more" data-testid="see-all"[^>]*href="\/prevencion#sintomas"[^>]*>Ver todo<\/a>/)
+  assert.match(html, /<a class="home-more[^"]*" data-testid="see-all"[^>]*href="\/prevencion#prevenir"[^>]*>Ver todo<\/a>/)
+  assert.match(html, /<a class="home-more[^"]*" data-testid="see-all"[^>]*href="\/prevencion#sintomas"[^>]*>Ver todo<\/a>/)
   assert.equal(count(html, 'data-testid="see-all"'), 2)
   // Alarm strip: published title and every item, plus the published emergency call.
   const strip = html.match(/<aside class="home-alarm".*?<\/aside>/)[0]
   assert.ok(strip.includes(`<strong>Título ficticio signos-alarma:</strong> ${alarmLine(section('signos-alarma', 0)).text}`))
   assert.match(strip, /data-testid="alarm-call" href="tel:0000"/)
-  // Every block title carries an icon.
-  assert.equal(count(html, 'home-title-icon'), 6)
-  assert.match(html, /<a href="\/prevencion#prevenir"[^>]*>.*Cómo prevenir<\/a>/)
-  assert.match(html, /<a href="\/prevencion#reportar"[^>]*>.*Reportar un posible criadero<\/a>/)
-  assert.match(html, /<a href="\/mapa"[^>]*>.*Ver el mapa<\/a>/)
+  // Every block has its small label over the title.
+  assert.equal(count(html, 'class="home-eyebrow"'), 5)
+  assert.match(html, /<a [^>]*href="\/prevencion#prevenir"[^>]*>Cómo prevenir<\/a>/)
+  assert.match(html, /<a [^>]*href="\/prevencion#reportar"[^>]*>Reportar un posible criadero<\/a>/)
+  assert.match(html, /<a [^>]*href="\/mapa"[^>]*>Ver el mapa <span aria-hidden="true">→<\/span><\/a>/)
+  // The tracking card shows only the shape of a code, never a real or invented one.
+  assert.match(html, new RegExp(`data-testid="code-format">.*?<strong>${TRACKING_CODE_FORMAT}</strong>`))
+  assert.ok([...html.matchAll(/SGD[^<"]*/g)].every(m => m[0] === TRACKING_CODE_FORMAT))
+  assert.equal(count(html, '<ul class="home-figures" data-testid="city-figures">'), 1)
   assert.doesNotMatch(html, /predic|simulaci|percentil|ranking|rf_|modelo|Random|radio censal/i)
   for (const slug of ALL_SLUGS) assert.match(html, new RegExp(`data-slug="${slug}"`))
   assert.equal(count(html, 'Fuente: <a href="https://example.org/s"'), ALL_SLUGS.length)
+  // A real (non-fixture) package: no prototype/demo wording and no claim of being official information.
+  const real = render({ prevention: prevention(), activity: { status: 'ready', activity: fictionalActivity({ 2030: [9, 9, 9, 9, 9, 9, 9, 9] }, { fictional: false }) } })
+  assert.doesNotMatch(real, /prototipo|demostraci|Información del Ministerio|Información clara y oficial/i)
 })
 
 test('home with the fictional package: visible "Datos ficticios de demostración" in situation and calendar', () => {
@@ -229,7 +256,14 @@ test('home with the fictional package: visible "Datos ficticios de demostración
   assert.match(html, /2022 no se incluye/)
   // Protected rows carry no bar at all (regression: an unsized bar filled the whole track).
   for (const row of html.match(/<li class="protected">.*?<\/li>/g)) assert.doesNotMatch(row, /bar-fill/)
-  assert.equal(count(html, 'class="bar-fill"'), count(html, '<li class="">'))
+  const bars = (html.match(/<ol class="home-bars[^"]*".*?<\/ol>/g) || []).join('')
+  assert.equal(count(bars, 'class="bar-fill"'), (bars.match(/<li class=""/g) || []).length)
+  // Figures: a protected week inside the last 8 blocks the comparison; the last 4 are visible.
+  const figures = html.match(/<ul class="home-figures".*?<\/ul>/)[0]
+  assert.equal(count(figures, '<li'), 4)
+  assert.match(figures, /Últimas 4 semanas<\/span><strong>80<\/strong>/)
+  assert.match(figures, /Tendencia<\/span><strong>Sin comparación<\/strong>/)
+  assert.doesNotMatch(figures, /NaN|undefined|null/)
   // A package that is not a fixture never carries the notice.
   const real = render({ prevention: prevention(), activity: { status: 'ready', activity: fictionalActivity({ 2030: [9, 9, 9, 9] }, { fictional: false }) } })
   assert.equal(count(real, 'data-testid="fictional-notice"'), 0)
@@ -240,7 +274,10 @@ test('home empty states: no package, no API, no published content', () => {
   const disabled = render({ prevention: prevention({ slugs: [] }), activity: { status: 'disabled' } })
   // One compact card with a single message; no calendar, weeks or "años anteriores" in the subtitle.
   assert.equal(count(disabled, EMPTY.activityDisabled), 1)
-  assert.match(disabled, /<section class="home-section alt compact" id="datos"[^>]*><h2[^>]*>.*?Datos de la ciudad<\/h2><div class="home-empty" role="status"><p>[^<]*<\/p><\/div><\/section>/)
+  const data = disabled.match(/<section class="home-band data" id="datos".*?<\/section>/)[0]
+  assert.match(data, /La ciudad en números<\/h2>/)
+  assert.equal(count(data, '<div class="home-empty" role="status"><p>'), 1)
+  assert.doesNotMatch(data, /home-figures|<strong>\d/)
   assert.doesNotMatch(disabled, /id="(situacion|calendario)"|años anteriores/)
   assert.match(disabled, /data-testid="home-subtitle">Cómo prevenirlo, qué síntomas observar y cómo avisar sobre un posible criadero\.</)
   assert.equal(count(disabled, EMPTY.content), 2)
@@ -262,11 +299,13 @@ test('home emergency number follows the contacts rule', () => {
   // Highlighted calls, a compact grouped list (one row, two numbers), one review line, folded sources.
   const urgent = published.match(/<ul class="home-urgent".*?<\/ul>/)[0]
   assert.equal(count(urgent, '<li>'), 1)
-  assert.match(urgent, /<a class="home-call" href="tel:0000">.*Llamar al 0000<\/a>/)
+  assert.match(urgent, /<span class="home-phone-number">0000<\/span>/)
+  assert.match(urgent, /<a class="home-call" href="tel:0000" aria-label="Llamar a Emergencia ficticia: 0000">Llamar<\/a>/)
   assert.doesNotMatch(urgent, /tel:00"/)
   const list = published.match(/<ul class="home-contacts".*?<\/ul>/)[0]
   assert.equal(count(list, '<li>'), 2)
-  assert.equal(count(list, 'href="tel:'), 3)
+  // Every call in the list goes to a published number (first number, "También" and the Llamar button).
+  assert.deepEqual([...new Set([...list.matchAll(/href="tel:([^"]+)"/g)].map(m => m[1]))].sort(), ['+00000000001', '+00000000002', '00'])
   assert.match(list, /Línea corta ficticia.*href="tel:00"/)
   assert.doesNotMatch(list, /class="home-call"/)
   assert.equal(count(published, 'data-testid="contacts-reviewed"'), 1)
@@ -331,12 +370,13 @@ test('home render: strip with alt text, protection card, decorative header/repor
   assert.equal(count(strip, 'loading="lazy"'), 3)
   for (const alt of [...strip.matchAll(/alt="([^"]*)"/g)].map(m => m[1])) assert.ok(alt.length > 10, 'texto alternativo')
   assert.match(strip, /Fuente: <a href="https:\/\/example\.org\/s"/)
+  assert.match(strip, /data-place="canaleta">.*?<span class="home-place-label">Canaletas<\/span><p>Limpiá canaletas ficticias\.<\/p>/)
   const card = html.match(/<article class="home-protection".*?<\/article>/)[0]
   assert.match(card, /<p>Usá repelente ficticio y mosquiteros ficticios\.<\/p>/)
   assert.equal(count(card, 'alt="'), 2)
   assert.doesNotMatch(card, /alt=""/)
   // Header photo: decorative, inside the header after the accesses; lazy, so a phone (where it is hidden) never downloads it.
-  assert.match(html, /<\/nav><span class="home-photo home-photo-header" aria-hidden="true"><img src="\/assets\/encabezado-patio-tanques\.webp" alt="" width="1200" height="800" loading="lazy"/)
+  assert.match(html, /<\/nav><\/div><div class="home-hero-visual"><span class="home-photo home-photo-header" aria-hidden="true"><img src="\/assets\/encabezado-patio-tanques\.webp" alt="" width="1200" height="800" loading="lazy"/)
   assert.match(html, /<span class="home-photo home-photo-report" aria-hidden="true"><img src="\/assets\/reporte-celular\.webp" alt=""[^>]*loading="lazy"/)
   // No photo in the alarm strip or the alarm signs; every image is local.
   assert.doesNotMatch(html.match(/<aside class="home-alarm".*?<\/aside>/)[0], /<img/)

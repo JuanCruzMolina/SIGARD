@@ -18,4 +18,6 @@ export const REPORT_PRIVACY = {
   lead: 'No pedimos nombre, DNI, teléfono, correo ni datos de salud.',
   body: 'Los datos enviados en el reporte son privados, sólo los verá personal administrador y se eliminarán al vencer la retención. La búsqueda opcional de dirección tiene un consentimiento separado.',
 }
+// Shape of a tracking code, never a real one: the lookup placeholder and the home illustration.
+export const TRACKING_CODE_FORMAT = 'SGD-RPT-XXXXXX'
 export const REPORT_SCOPE = 'El registro es interno de SIGARD. No reemplaza una denuncia municipal ni garantiza una intervención.'

@@ -226,7 +226,7 @@ for (const [admin, predictive] of [[false, true], [true, true], [true, false]]) 
   })
 }
 
-test('dev serves IBM Plex Sans/Mono from the project (F7a): local woff2 with their OFL, no external origin', async t => {
+test('dev serves IBM Plex Sans/Mono, Poppins and Inter from the project (F7a): local woff2 with their OFL, no external origin', async t => {
   const vite = await alertsRuntime().createVite()
   t.after(() => vite.close())
   const css = (await vite.transformRequest('/src/index.css')).code
@@ -235,9 +235,9 @@ test('dev serves IBM Plex Sans/Mono from the project (F7a): local woff2 with the
   for (const code of [css, fonts]) assert.doesNotMatch(code, /https?:\/\/|fonts\.googleapis|fonts\.gstatic/)
   const source = await readFile(new URL('../src/fonts.css', import.meta.url), 'utf8')
   const files = [...source.matchAll(/url\('\.\/(assets\/fonts\/[a-z0-9-]+\.woff2)'\)/g)].map(match => match[1])
-  assert.equal(files.length, 12, 'Sans 400/500/600/700 y Mono 500/600, latin y latin-ext')
+  assert.equal(files.length, 24, 'Plex Sans 400/500/600/700, Plex Mono 500/600, Poppins 600/700 e Inter 400/500/600/700; latin y latin-ext')
   for (const file of files) assert.equal((await readFile(new URL(`../src/${file}`, import.meta.url))).subarray(0, 4).toString('latin1'), 'wOF2', file)
-  for (const family of ['Sans', 'Mono']) assert.match(await readFile(new URL(`../src/assets/fonts/OFL-IBM-Plex-${family}.txt`, import.meta.url), 'utf8'), /SIL OPEN FONT LICENSE Version 1\.1/)
+  for (const license of ['IBM-Plex-Sans', 'IBM-Plex-Mono', 'Poppins', 'Inter']) assert.match(await readFile(new URL(`../src/assets/fonts/OFL-${license}.txt`, import.meta.url), 'utf8'), /SIL OPEN FONT LICENSE Version 1\.1/)
 })
 
 test('browser suites use the pinned Puppeteer devDependency (SIGARD_BROWSER_MODULE stays an override)', async () => {

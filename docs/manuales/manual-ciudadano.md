@@ -44,10 +44,14 @@ El sitio funciona en computadora y en celular, y se puede recorrer con el teclad
 
 La portada reúne lo más útil en una sola página, en este orden:
 
-1. **Título y tres accesos**: **Cómo prevenir**, **Reportar un posible criadero** y **Ver el mapa**,
-   con una foto de un patio con tanques de agua. En el celular la portada es más compacta: no muestra
-   esa foto ni el subtítulo, para que la franja de alarma y el botón de emergencia se vean sin
-   desplazarse.
+En el menú de arriba están siempre **Emergencias** (llama al número de emergencia publicado) y
+**Reportar criadero**. En el celular, los enlaces del sitio y **Reportar criadero** se abren con el
+botón **Menú**; el logo y **Emergencias** quedan siempre a la vista.
+
+1. **Título y tres accesos**: sobre fondo verde, **Reportar un posible criadero**, **Cómo prevenir**
+   y **Ver el mapa**, con una foto de un patio con tanques de agua y una tarjeta para llamar ante
+   signos de alarma. En el celular la portada es más compacta: no muestra esa foto ni el subtítulo,
+   para que la franja de alarma y el botón de emergencia se vean sin desplazarse.
 2. **Franja de signos de alarma**: justo debajo de los accesos, visible sin desplazarse en el
    celular. Muestra los signos de alarma publicados por el equipo de salud y un botón para llamar
    al número de emergencia, sólo si ese teléfono está confirmado; si no lo está, un enlace a
@@ -60,20 +64,25 @@ La portada reúne lo más útil en una sola página, en este orden:
    agregan recomendaciones.
 4. **Síntomas y cuándo consultar**: los 3 primeros puntos de cada tema y **Ver todo**. Los **signos
    de alarma** se muestran siempre completos, en un recuadro rojo claro.
-5. **Cómo funciona el reporte ciudadano**: los pasos y qué datos se guardan, con una foto ilustrativa
-   de una persona usando el celular.
-6. **Datos de la ciudad**: los registros de las últimas 8 semanas con datos y el calendario de
-   temporada, juntos, con la fecha del último dato. **Es una reconstrucción histórica: no muestra
-   la situación actual.** Las semanas con menos de 5 registros aparecen como «Menos de 5»; si
-   alguna semana está protegida, el sitio no calcula si los registros subieron o bajaron. En el
+5. **Avisá sobre un posible criadero**: los pasos y qué datos se guardan, con una foto ilustrativa
+   de una persona usando el celular. La tarjeta sobre la foto muestra cómo es un código de
+   seguimiento (`SGD-RPT-XXXXXX`); no es un código real.
+6. **La ciudad en números**: cuatro cifras (la última semana con datos, las últimas 4 semanas, la
+   tendencia y cuántas semanas hay), los registros de las últimas 8 semanas y el calendario de
+   temporada, con la fecha del último dato. **Es una reconstrucción histórica: no muestra la
+   situación actual.** Las semanas con menos de 5 registros aparecen como «Menos de 5»; si alguna
+   semana está protegida, el sitio no calcula totales ni si los registros subieron o bajaron. En el
    calendario elegí el año con los botones; todas las barras usan la misma escala y los períodos
-   con alguna semana protegida se ven con rayas y sin total.
-7. **Teléfonos y canales oficiales**: las líneas de emergencia con botón para llamar, y el
-   Ministerio y la Municipalidad en una lista breve (las líneas municipales juntas), con la fecha
-   de revisión. Las **Fuentes oficiales** se despliegan al tocar su título.
-8. **Sobre SIGARD**: qué es y cómo se cuida la privacidad.
+   con alguna semana protegida se ven sin total.
+7. **Teléfonos y canales oficiales**: una tarjeta por canal, con el número y un botón **Llamar**:
+   las líneas de emergencia (en rojo y verde oscuro), el Ministerio y la Municipalidad (las líneas
+   municipales juntas), con la fecha de revisión. Las **Fuentes oficiales** se despliegan al tocar
+   su título.
 
-Mientras el Ministerio de Salud no autorice publicar los registros, **Datos de la ciudad** muestra
+Al pie de cada página, **SIGARD** explica qué es (no es un servicio oficial del Municipio ni del
+Ministerio de Salud y no reemplaza la consulta médica) y cómo se cuida la privacidad.
+
+Mientras el Ministerio de Salud no autorice publicar los registros, **La ciudad en números** muestra
 un único aviso en lugar de cifras. Cuando la página usa datos de prueba, lo indica con el aviso
 **«Datos ficticios de demostración»**.
 
