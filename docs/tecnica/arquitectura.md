@@ -51,7 +51,7 @@ flowchart LR
 
 | Elemento | Despliegue previsto | Estado en el prototipo |
 |---|---|---|
-| Sitio web | Vercel (sólo el frontend estático) | Local con Vite (`dev`, `dev:demo`; `dev:alerts` es alias de `dev`) y build de producción probado con `vite preview` |
+| Sitio web | Vercel (sólo el frontend estático) | Local con Vite (`npm run dev` unificado en `:5173` + `:8767`; `dev:demo` conservado como legado sin borrar y `dev:alerts` como alias de `dev`) y build de producción probado con `vite preview` |
 | API pública | Servidor institucional con PostgreSQL/PostGIS | Probada en SQLite y con la cadena de migraciones en PostGIS real (11/11) hasta `20261114_06`; `20261201_01` (barrios) y `20261201_02` (casos y clima) pendientes en PostGIS |
 | API predictiva de investigación | **Sólo loopback local**, dentro de la API administrativa local (127.0.0.1:8767, sesión de administrador; F2) | No se despliega: `app.main` no contiene sus rutas. El bundle público no la contiene |
 | API de alertas internas | Local (127.0.0.1:8767) con SQLite privado | Prototipo. En un despliegue sería parte de la API administrativa |

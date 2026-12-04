@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "bc63ae26-861a-4efd-abba-658c1b7bf3b6",
+  "status": "current",
+  "command": "deliver",
+  "type": "explainer",
+  "input": "C:\\Users\\santi\\OneDrive\\Documentos\\GitHub\\SIGARD\\.archify\\explainer-sigard-unificacion-dev-20261204-165201\\candidate.archify.md",
+  "output": "C:\\Users\\santi\\OneDrive\\Documentos\\GitHub\\SIGARD\\.archify\\explainer-sigard-unificacion-dev-20261204-165201\\sigard-unificacion-dev.html",
+  "specification": {
+    "sha256": "d8704508b8603494413efd674aebf96ed4db66dd24d9732b1d9f05c8ba65544d",
+    "bytes": 5971
+  },
+  "artifact": {
+    "sha256": "ebac093ead169347a95f6a6f5e1493a0c8cda9fe32340adb11ea00db78de5f4a",
+    "bytes": 730846
+  },
+  "explainer": {
+    "preparedSha256": "b46ce78889ad25c61fb2a42c833a44556395950a120dff9a6194cd4a9af9aed6",
+    "dependencies": [
+      {
+        "kind": "repository",
+        "id": "dev-entry",
+        "path": "frontend/scripts/dev.mjs",
+        "revision": "35688a0fcfb7f66248eed271849e10ecb63966d5",
+        "sha256": "141dee073a279c74d7ed4247907bfac1ff5f9ae244b00787e78e29cabf63d0d5",
+        "bytes": 8077
+      },
+      {
+        "kind": "repository",
+        "id": "dev-alerts",
+        "path": "frontend/scripts/dev-alerts.mjs",
+        "revision": "35688a0fcfb7f66248eed271849e10ecb63966d5",
+        "sha256": "f5e7feff976c289f89aa0209b63287cfdda1e11e48daea47cdd8006be7f4c827",
+        "bytes": 7205
+      },
+      {
+        "kind": "repository",
+        "id": "alerts-local",
+        "path": "backend/app/alerts_local.py",
+        "revision": "35688a0fcfb7f66248eed271849e10ecb63966d5",
+        "sha256": "4fb2b8401d441b4b650aa29a54aa4902eb3a8c92b7418a8f9d8131a45f4cc213",
+        "bytes": 11323
+      },
+      {
+        "kind": "repository",
+        "id": "demo-local",
+        "path": "backend/app/demo_local.py",
+        "revision": "35688a0fcfb7f66248eed271849e10ecb63966d5",
+        "sha256": "9dc89794a9804629ca933567923e9c9686a5025e4e0c0f9fcd3764242b8323c9",
+        "bytes": 6237
+      },
+      {
+        "kind": "repository",
+        "id": "predictive-admin",
+        "path": "backend/app/predictive_admin.py",
+        "revision": "35688a0fcfb7f66248eed271849e10ecb63966d5",
+        "sha256": "4e9edf765bd9c41645c2ca3f41252a28ad72233d6e21226cd1bd160f6cf2ef51",
+        "bytes": 10575
+      },
+      {
+        "kind": "repository",
+        "id": "main-api",
+        "path": "backend/app/main.py",
+        "revision": "35688a0fcfb7f66248eed271849e10ecb63966d5",
+        "sha256": "24620ea64312b16c6c33cc0518de68125cc6940ee75c7881e623d45f3a9bfcc6",
+        "bytes": 7836
+      },
+      {
+        "kind": "diagram-spec",
+        "id": "dev-unificado",
+        "inline": true,
+        "sha256": "725ae53c7634ba1c1cb6e5bba7c4508843293e3295c4b71ad47dece71d773856",
+        "bytes": 1487
+      }
+    ]
+  }
+}
