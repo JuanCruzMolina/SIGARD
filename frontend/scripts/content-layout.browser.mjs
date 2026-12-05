@@ -181,8 +181,9 @@ try {
   await desktopAudit('publicada'); await shoot('publicada'); await mobileChecks('publicada')
   const publicPage = await browser.newPage()
   await publicPage.setViewport({ width: 1440, height: 1000 })
-  await publicPage.goto(`${origin}/prevencion`, { waitUntil: 'domcontentloaded' })
-  const article = `.extra-section-list article[data-slug="${NEW.slug}"]`
+  // Sections outside the reserved slugs are shown on Inicio, under «Más información preventiva».
+  await publicPage.goto(`${origin}/`, { waitUntil: 'domcontentloaded' })
+  const article = `#mas-informacion article[data-slug="${NEW.slug}"]`
   await publicPage.waitForSelector(article)
   const published = await publicPage.$eval(article, a => ({ title: a.querySelector('h3').textContent, body: [...a.children].slice(1, -1).map(n => n.innerText.trim()).join('\n'), source: a.querySelector('.section-source')?.innerText }))
   assert.equal(published.title, preview.title, 'mismo título en la vista previa y en el sitio público')

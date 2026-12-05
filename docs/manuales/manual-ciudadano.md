@@ -4,16 +4,17 @@ SIGARD · Vigilancia territorial del dengue · La Rioja Capital
 Versión del prototipo: `v1.0.0` (noviembre de 2026)
 
 > Las imágenes de este manual se tomaron con **datos ficticios de prueba**. No muestran casos
-> reales ni la situación sanitaria de la ciudad. Se actualizaron el 27/11/2026 con las pantallas
-> vigentes.
+> reales ni la situación sanitaria de la ciudad. Las de la portada y de Ayuda y reportes se
+> actualizaron el 05/12/2026 con las pantallas vigentes.
 
 ## 1. ¿Qué es SIGARD?
 
 SIGARD es un **prototipo académico** de la Universidad Nacional de La Rioja para la vigilancia
 territorial del dengue en la Capital. Desde el sitio público podés:
 
-- ver **información de prevención**: qué hacer en casa, síntomas, signos de alarma, centros de
-  salud y teléfonos útiles;
+- ver **información de prevención** en la portada: qué hacer en casa, síntomas, signos de alarma
+  y teléfonos útiles;
+- encontrar **centros de salud** públicos cerca tuyo;
 - enviar un **reporte anónimo** sobre un posible criadero o un problema relacionado con el
   mosquito, y consultar después su estado;
 - cuando el Ministerio de Salud lo autorice, ver la **actividad registrada** de dengue en años
@@ -28,85 +29,85 @@ En la parte superior hay un menú con estas secciones:
 
 | Sección | Para qué sirve |
 |---|---|
-| Situación actual | Portada: accesos rápidos, signos de alarma, prevención, síntomas, reporte, datos de la ciudad y canales oficiales |
+| Inicio | Portada: accesos rápidos, signos de alarma, prevención y síntomas completos, más información preventiva, cómo avisar sobre un criadero y teléfonos oficiales |
 | Mapa público | Mapa de contexto de la ciudad |
 | Actividad registrada | Datos históricos protegidos por zona (sólo aparece si está habilitada) |
-| Prevención y ayuda | Prevención, síntomas, centros de salud, teléfonos, reporte y seguimiento |
+| Ayuda y reportes | Centros de salud, reporte anónimo y seguimiento del reporte |
 | Administración | Uso exclusivo del personal autorizado |
 
 El sitio funciona en computadora y en celular, y se puede recorrer con el teclado (tecla Tab).
 
-## 3. Situación actual (portada)
+## 3. Inicio (portada)
 
-![Portada con datos ficticios de demostración, en computadora](img/ciudadano-portada.png)
+![Portada en computadora](img/ciudadano-portada.png)
 
-![La portada en el celular (datos ficticios)](img/ciudadano-portada-movil.png)
+![La portada en el celular](img/ciudadano-portada-movil.png)
 
-La portada reúne lo más útil en una sola página, en este orden:
+La portada reúne toda la información sanitaria del sitio, completa, en una sola página y en este
+orden:
 
 En el menú de arriba están siempre **Emergencias** (llama al número de emergencia publicado) y
 **Reportar criadero**. En el celular, los enlaces del sitio y **Reportar criadero** se abren con el
 botón **Menú**; el logo y **Emergencias** quedan siempre a la vista.
 
 1. **Título y tres accesos**: sobre fondo verde, **Reportar un posible criadero**, **Cómo prevenir**
-   y **Ver el mapa**, con una foto de un patio con tanques de agua y una tarjeta para llamar ante
-   signos de alarma. En el celular la portada es más compacta: no muestra esa foto ni el subtítulo,
-   para que la franja de alarma y el botón de emergencia se vean sin desplazarse.
+   (baja a «Qué podés hacer hoy» en la misma página) y **Ver el mapa**, con una foto de un patio con
+   tanques de agua y una tarjeta para llamar ante signos de alarma. En el celular la portada es más
+   compacta: no muestra esa foto ni el subtítulo, para que la franja de alarma y el botón de
+   emergencia se vean sin desplazarse.
 2. **Franja de signos de alarma**: justo debajo de los accesos, visible sin desplazarse en el
    celular. Muestra los signos de alarma publicados por el equipo de salud y un botón para llamar
    al número de emergencia, sólo si ese teléfono está confirmado; si no lo está, un enlace a
    Síntomas.
-3. **Qué podés hacer hoy**: la franja con fotos **Revisá estos 6 lugares** (baldes, tambores,
-   bebederos de animales, canaletas, tanques y piletas, todos nombrados en la guía publicada), los 3
-   primeros puntos de cada tema de prevención, la tarjeta **Protección personal** (repelente y
-   mosquitero, con el texto publicado) y el enlace **Ver todo**, que lleva a la guía completa en
-   Prevención y ayuda. Las fotos sólo ilustran el texto publicado: no son lugares de La Rioja ni
-   agregan recomendaciones.
-4. **Síntomas y cuándo consultar**: los 3 primeros puntos de cada tema y **Ver todo**. Los **signos
-   de alarma** se muestran siempre completos, en un recuadro rojo claro.
-5. **Avisá sobre un posible criadero**: los pasos y qué datos se guardan, con una foto ilustrativa
+3. **Qué podés hacer hoy**: un párrafo de introducción (si el equipo de salud lo publicó), la
+   franja con fotos **Revisá estos 6 lugares** (baldes, tambores, bebederos de animales, canaletas,
+   tanques y piletas, todos nombrados en la guía publicada) y las tarjetas con **todos** los puntos
+   publicados: primero la guía de prevención a todo el ancho (con su frase destacada, si está
+   publicada), y debajo, lado a lado, el control vectorial y **Protección personal** (repelente y
+   mosquitero, con el texto publicado). Las fotos sólo ilustran el texto publicado: no son lugares
+   de La Rioja ni agregan recomendaciones.
+4. **Más información preventiva**: dentro del mismo bloque, las demás secciones que el equipo de
+   salud publique, completas y con su fuente. Si no hay ninguna, no aparece.
+5. **Síntomas y cuándo consultar**: un párrafo de introducción (si está publicado), la aclaración
+   **«SIGARD brinda orientación general; no realiza diagnósticos.»** y tres tarjetas completas:
+   síntomas, qué hacer ante síntomas y **signos de alarma** (en un recuadro rojo claro). Debajo, el
+   botón para llamar a emergencias y **Buscar un centro de salud**.
+6. **Avisá sobre un posible criadero**: los pasos y qué datos se guardan, con una foto ilustrativa
    de una persona usando el celular. La tarjeta sobre la foto muestra cómo es un código de
    seguimiento (`SGD-RPT-XXXXXX`); no es un código real.
-6. **La ciudad en números**: cuatro cifras (la última semana con datos, las últimas 4 semanas, la
-   tendencia y cuántas semanas hay), los registros de las últimas 8 semanas y el calendario de
-   temporada, con la fecha del último dato. **Es una reconstrucción histórica: no muestra la
-   situación actual.** Las semanas con menos de 5 registros aparecen como «Menos de 5»; si alguna
-   semana está protegida, el sitio no calcula totales ni si los registros subieron o bajaron. En el
-   calendario elegí el año con los botones; todas las barras usan la misma escala y los períodos
-   con alguna semana protegida se ven sin total.
 7. **Teléfonos y canales oficiales**: una tarjeta por canal, con el número y un botón **Llamar**:
    las líneas de emergencia (en rojo y verde oscuro), el Ministerio y la Municipalidad (las líneas
-   municipales juntas), con la fecha de revisión. Las **Fuentes oficiales** se despliegan al tocar
-   su título.
+   municipales juntas), con la fecha de revisión. Sólo se muestran teléfonos publicados o
+   confirmados. Las **Fuentes oficiales** se despliegan al tocar su título.
+
+Cada texto sanitario indica de dónde sale (Ministerio de Salud de la Nación o de La Rioja). El
+contenido lo actualiza el personal autorizado; si el servicio no está disponible, el sitio muestra
+igual una versión guardada de la información.
 
 Al pie de cada página, **SIGARD** explica qué es (no es un servicio oficial del Municipio ni del
 Ministerio de Salud y no reemplaza la consulta médica) y cómo se cuida la privacidad.
 
-Mientras el Ministerio de Salud no autorice publicar los registros, **La ciudad en números** muestra
-un único aviso en lugar de cifras. Cuando la página usa datos de prueba, lo indica con el aviso
-**«Datos ficticios de demostración»**.
+La portada no muestra cifras de registros: es la misma esté o no autorizada la publicación de la
+actividad registrada (ver la sección 7).
 
-![La portada en el celular, sin datos autorizados](img/ciudadano-portada-vacia-movil.png)
+![La portada en el celular, sin datos de actividad autorizados](img/ciudadano-portada-vacia-movil.png)
 
-## 4. Prevención y ayuda
+## 4. Ayuda y reportes
 
-![Página de prevención con centros de salud, teléfonos, reporte y seguimiento](img/ciudadano-prevencion-y-reporte.png)
+![Ayuda y reportes: centros de salud, reporte y seguimiento](img/ciudadano-prevencion-y-reporte.png)
 
-En **Prevención y ayuda** vas a encontrar:
+En **Ayuda y reportes** vas a encontrar, con un índice **En esta página** para saltar a cada parte:
 
-1. **Prevenir empieza por eliminar criaderos**: acciones simples para tu casa y tu barrio, como
-   vaciar recipientes, tapar tanques y limpiar desagües.
-2. **Síntomas y signos de alarma**: qué observar y cuándo consultar sin esperar.
-3. **CAPS y hospitales de referencia**: un mapa con 24 centros de atención primaria y los
-   hospitales. Podés buscar por nombre o domicilio y filtrar por tipo o barrio. Cada centro
+1. **Centros de salud cerca tuyo**: un mapa con 24 centros de atención primaria y los hospitales
+   de referencia. Podés buscar por nombre o domicilio y filtrar por tipo o barrio. Cada centro
    muestra su horario publicado y un botón **Cómo llegar**. Los horarios pueden cambiar:
    confirmalos antes de ir.
-4. **Teléfonos útiles**: emergencias, Ministerio de Salud y Municipalidad, con la fecha en que se
-   revisó cada número.
-5. **Fuentes**: cada texto indica de dónde sale (Ministerio de Salud de la Nación o de La Rioja).
+2. **Reportá un problema de forma anónima**: el formulario de la sección 5.
+3. **Consultá el estado de tu reporte**: la consulta de la sección 6.
 
-El contenido lo actualiza el personal autorizado. Si el servicio no está disponible, el sitio
-muestra igual una versión guardada de la información.
+Arriba, la tarjeta **Ante signos de alarma** permite llamar al número de emergencia. La prevención,
+los síntomas y los teléfonos están en la portada (Inicio); los enlaces viejos a esas partes de esta
+página llevan directamente a la portada.
 
 ## 5. Enviar un reporte anónimo
 
@@ -118,7 +119,7 @@ vectorial. **No lo uses para informar casos de enfermedad ni datos de personas.*
 
 Pasos:
 
-1. En **Prevención y ayuda**, tocá **Reportar un problema**.
+1. En **Ayuda y reportes**, tocá **Reportar** en el índice (o **Reportar criadero** en el menú).
 2. Elegí la **categoría** que mejor describe el problema.
 3. Escribí una **descripción** de entre 20 y 600 caracteres. Contá qué viste y dónde, **sin
    nombres, teléfonos ni datos personales**.

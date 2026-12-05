@@ -1,132 +1,70 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import RestrictedMarkdown, { SectionSource } from '../components/RestrictedMarkdown'
-import { ChartIcon, PhoneIcon } from '../components/InfoIcons'
+import { PhoneIcon } from '../components/InfoIcons'
 import { HeaderPhoto, PlacesStrip, ProtectionCard, ReportPhoto } from '../components/HomePhotos'
 import { loadPreventionData } from '../services/preventionData'
-import { sectionsBySlug } from '../services/preventionContent.mjs'
-import { EXCLUDED_YEAR_TEXT, loadActivity } from '../services/publicActivity.mjs'
+import { INTRO_SLUGS, PAGE_SLUGS, sectionsBySlug } from '../services/preventionContent.mjs'
+import { hashId } from '../services/preventionPage.mjs'
 import { REPORT_PRIVACY, REPORT_SCOPE, TRACKING_CODE_FORMAT } from '../services/citizenReportValidation.mjs'
-import { activityState, ALARM_SLUG, alarmLine, barWidth, calendarPeaks, CARE_SLUGS, contactGroups, emergencyContact, EMPTY, FICTIONAL_NOTICE,
-  isFictional, longDate, pickSections, cityNumbers, shortDate, PREVENTION_SLUG, PREVENTION_SLUGS, previewLimit, recentWeeks, seasonCalendar, weeklyTrend } from '../services/publicHome.mjs'
+import { ALARM_SLUG, alarmLine, CARE_SLUGS, contactGroups, emergencyContact, EMPTY, pickSections, PREVENTION_SLUG, PREVENTION_SLUGS } from '../services/publicHome.mjs'
 import '../PublicHome.css'
 
-// Public home page (Situación actual): prevention, care, citizen report and observed aggregates only.
-// Health text, phone numbers and sources come from published content; figures from the authorized
-// activity package. No prediction, simulation, radio ranking or model name is shown here.
+// Public home page (Inicio): all the health content of the public site (prevention, symptoms, more
+// preventive information and phones, complete), the citizen report access and the official channels.
+// Health text, phone numbers and sources come from published content (Administración → Contenido
+// preventivo). No figures, prediction, simulation, radio ranking or model name is shown here.
 
 function Empty({ children, link }) {
   return <div className="home-empty" role="status"><p>{children}</p>{link}</div>
 }
 
-// "La ciudad en números" without an authorized package (or while loading): one tidy card, no figures.
-function DataEmpty({ children }) {
-  return <div className="home-data-empty">
-    <span className="home-data-empty-icon" aria-hidden="true"><ChartIcon className="home-icon" /></span>
-    <div className="home-empty" role="status"><p>{children}</p></div>
-  </div>
-}
-
-function FictionalNotice() {
-  return <p className="home-fictional" role="note" data-testid="fictional-notice"><strong>{FICTIONAL_NOTICE}.</strong> No corresponden a registros reales.</p>
-}
-
-function DataDate({ activity }) {
-  return <p className="home-date" data-testid="data-date"><strong>Datos hasta el {longDate(activity.period.end)}.</strong> Es una reconstrucción histórica: no muestra la situación actual.</p>
-}
-
-// Horizontal bars (calendar) or columns (recent weeks). Every value is written out, so protected
-// weeks read "Menos de 5" and the light bars never carry the figure alone; the list is the table view.
-function Bars({ rows, max, caption, columns = false }) {
-  return <ol className={`home-bars${columns ? ' columns' : ''}`} aria-label={caption}>
-    {rows.map(row => <li key={row.key} className={row.known ? '' : 'protected'} style={columns && row.known ? { '--ratio': barWidth(row.value, max) / 100 } : undefined}>
-      <span className="bar-label">{columns ? <><span aria-hidden="true">{row.short}</span><span className="sr-only">{row.label}</span></> : row.label}</span>
-      <span className="bar-track" aria-hidden="true">{row.known && <span className="bar-fill" style={columns ? undefined : { width: `${barWidth(row.value, max)}%` }} />}</span>
-      <span className="bar-value">{columns && row.known ? row.value : row.text}</span>
-    </li>)}
-  </ol>
-}
-
-function Figures({ data }) {
-  const numbers = cityNumbers(data)
-  if (!numbers) return null
-  const tiles = [['Última semana con datos', numbers.last], ['Últimas 4 semanas', numbers.four], ['Tendencia', numbers.trend], ['Semanas con datos', numbers.weeks]]
-  return <ul className="home-figures" data-testid="city-figures">
-    {tiles.map(([label, figure]) => <li key={label} className={figure.known ? '' : 'unknown'}>
-      <span>{label}</span><strong>{figure.value}</strong><small>{figure.note}</small>
-    </li>)}
-  </ul>
-}
-
-function ProtectionNote({ activity }) {
-  return <div className="home-notes">
-    <p>Un registro no siempre es un caso confirmado. Las cifras menores a 5 se muestran como «Menos de 5» para proteger la identidad de las personas.</p>
-    <p>{EXCLUDED_YEAR_TEXT}</p>
-    <p>Fuente: {activity.source?.label || 'paquete de actividad autorizado'}.</p>
-  </div>
-}
-
-function RecentWeeks({ data }) {
-  const weeks = recentWeeks(data)
-  const trend = weeklyTrend(weeks)
-  const max = Math.max(0, ...weeks.map(week => (Number.isInteger(week.value) ? week.value : 0)))
-  return <div id="situacion" className="home-subblock home-chart">
-    <div className="home-chart-head"><h3>Las últimas {weeks.length} semanas con datos</h3><span className="home-pill">Registros por semana</span></div>
-    <Bars columns caption="Registros por semana en la ciudad" max={max} rows={weeks.map(week => ({ key: week.start, short: shortDate(week.start), ...week }))} />
-    <div className={`home-trend ${trend.kind}`} data-testid="trend">{trend.title && <strong>{trend.title}</strong>}<p>{trend.text}</p></div>
-  </div>
-}
-
-function Calendar({ data }) {
-  const [chosen, setChosen] = useState(null)
-  const calendar = seasonCalendar(data)
-  const year = calendar.years.find(item => item.year === chosen) || calendar.years.at(-1)
-  if (!year) return null
-  const peaks = calendarPeaks(calendar)
-  return <div id="calendario" className="home-subblock home-calendar">
-    <h3>Calendario de temporada</h3>
-    <p>Cómo se distribuyeron los registros a lo largo del año en años anteriores.</p>
-    {peaks && <p className="home-peaks" data-testid="peaks">{peaks}</p>}
-    <div className="home-years" role="group" aria-label="Elegí un año">
-      {calendar.years.map(item => <button key={item.year} type="button" aria-pressed={item.year === year.year} onClick={() => setChosen(item.year)}>{item.year}</button>)}
-    </div>
-    <h4 data-testid="calendar-year">Registros cada 4 semanas en {year.year}</h4>
-    <Bars caption={`Registros cada 4 semanas en ${year.year}`} max={calendar.max}
-      rows={year.periods.map(period => ({ key: period.id, label: period.label, value: period.total, known: period.total !== null, text: period.text }))} />
-    <p className="home-scale">Todas las barras usan la misma escala, para comparar entre años.</p>
-  </div>
-}
-
-// Registros and Calendario in one block. Without an authorized package: one compact message.
-export function CityData({ activity }) {
-  if (activity.status === 'loading') return <DataEmpty>Cargando los datos de la ciudad…</DataEmpty>
-  if (activity.status !== 'ready') return <DataEmpty>{activity.status === 'unavailable' ? EMPTY.activityUnavailable : EMPTY.activityDisabled}</DataEmpty>
-  const data = activity.activity
-  return <>
-    {isFictional(data) && <FictionalNotice />}
-    <DataDate activity={data} />
-    <Figures data={data} />
-    <div className="home-data-grid">
-      <RecentWeeks data={data} />
-      <Calendar data={data} />
-    </div>
-    <ProtectionNote activity={data} />
-  </>
-}
-
-// Published sections as cards; `children` (e.g. the protection card) join the same grid.
-function PublishedSections({ prevention, slugs, className = '', children }) {
+// Published sections as cards, each with its complete body; `children` (e.g. the protection card)
+// join the same grid. `inserts` adds a published block between a card's title and its body.
+function PublishedSections({ prevention, slugs, className = '', inserts = {}, children }) {
   if (prevention.status === 'loading') return <Empty>Cargando contenido…</Empty>
-  if (prevention.status !== 'ready') return <Empty link={<Link to="/prevencion">Ir a Prevención y ayuda</Link>}>{EMPTY.contentError}</Empty>
+  if (prevention.status !== 'ready') return <Empty>{EMPTY.contentError}</Empty>
   const sections = pickSections(sectionsBySlug(prevention.data.sections), slugs)
-  if (!sections.length) return <Empty link={<Link to="/prevencion">Ir a Prevención y ayuda</Link>}>{EMPTY.content}</Empty>
+  if (!sections.length) return <Empty>{EMPTY.content}</Empty>
   return <div className={`home-cards ${className}`}>
     {sections.map(section => <article key={section.slug} data-slug={section.slug} className={section.slug === ALARM_SLUG ? 'alarm' : undefined}>
       <h3>{section.title}</h3>
-      <RestrictedMarkdown text={section.body} limit={previewLimit(section)} />
+      {inserts[section.slug]}
+      <RestrictedMarkdown text={section.body} />
       <SectionSource section={section} />
     </article>)}
     {children}
+  </div>
+}
+
+// Published intro text (reserved slug) under a section title; nothing when it is not published.
+function SectionIntro({ section }) {
+  if (!section) return null
+  return <div className="home-intro" data-slug={section.slug}><RestrictedMarkdown text={section.body} /><SectionSource section={section} /></div>
+}
+
+// Highlighted sentence inside the prevention card: the published title, with its body below.
+function PreventionPrinciple({ section }) {
+  if (!section) return null
+  return <div className="home-principle" data-slug={section.slug}>
+    <p className="home-principle-title">{section.title}</p>
+    <RestrictedMarkdown text={section.body} />
+    <SectionSource section={section} />
+  </div>
+}
+
+// «Más información preventiva»: published sections outside the reserved page slugs, complete.
+function ExtraSections({ sections }) {
+  if (!sections.length) return null
+  return <div id="mas-informacion" className="home-extra" aria-labelledby="home-extra-title">
+    <h3 id="home-extra-title">Más información preventiva</h3>
+    <div className="home-cards extra">
+      {sections.map(section => <article key={section.slug} data-slug={section.slug}>
+        <h3>{section.title}</h3>
+        <RestrictedMarkdown text={section.body} />
+        <SectionSource section={section} />
+      </article>)}
+    </div>
   </div>
 }
 
@@ -159,10 +97,11 @@ function HeroAlarmCard({ prevention }) {
   </a>
 }
 
-// Redesigned section heading: small label over the title, optional link on the right.
-function SectionHead({ id, eyebrow, title, children }) {
+// Redesigned section heading: small label over the title, optional intro under it and optional
+// content on the right.
+function SectionHead({ id, eyebrow, title, intro, children }) {
   return <div className="home-head">
-    <div><p className="home-eyebrow">{eyebrow}</p><h2 id={id}>{title}</h2></div>
+    <div><p className="home-eyebrow">{eyebrow}</p><h2 id={id}>{title}</h2>{intro}</div>
     {children}
   </div>
 }
@@ -210,20 +149,21 @@ function Contacts({ prevention }) {
   </>
 }
 
-export function HomeView({ prevention, activity }) {
-  const withData = activity.status === 'ready'
-  const preventionSection = prevention.status === 'ready' ? sectionsBySlug(prevention.data.sections)[PREVENTION_SLUG] : null
-  return <div className="public-home">
+export function HomeView({ prevention }) {
+  const ready = prevention.status === 'ready'
+  const bySlug = ready ? sectionsBySlug(prevention.data.sections) : {}
+  const preventionSection = bySlug[PREVENTION_SLUG] || null
+  // Same rule as the former /prevencion «Más información»: published sections outside the reserved slugs.
+  const extraSections = ready ? prevention.data.sections.filter(section => !PAGE_SLUGS.includes(section.slug)) : []
+  return <div className="public-home" data-sections-source={ready ? prevention.data.sectionsSource : undefined}>
     <header className="home-hero">
       <div className="home-hero-text">
         <p className="home-chip"><span aria-hidden="true" />Dengue en La Rioja Capital</p>
         <h1>Frenemos el dengue juntos, empezando por casa.</h1>
-        <p data-testid="home-subtitle">{withData
-          ? 'Cómo prevenirlo, qué síntomas observar, cómo avisar sobre un posible criadero y cómo fueron los registros en años anteriores.'
-          : 'Cómo prevenirlo, qué síntomas observar y cómo avisar sobre un posible criadero.'}</p>
+        <p data-testid="home-subtitle">Cómo prevenirlo, qué síntomas observar y cómo avisar sobre un posible criadero.</p>
         <nav className="home-actions" aria-label="Accesos principales">
           <Link className="home-cta-primary" to="/prevencion#reportar">Reportar un posible criadero</Link>
-          <Link className="home-cta-secondary" to="/prevencion#prevenir">Cómo prevenir</Link>
+          <a className="home-cta-secondary" href="#hoy">Cómo prevenir</a>
           <Link className="home-cta-link" to="/mapa">Ver el mapa <span aria-hidden="true">→</span></Link>
         </nav>
       </div>
@@ -236,19 +176,20 @@ export function HomeView({ prevention, activity }) {
     <AlarmStrip prevention={prevention} />
 
     <section className="home-band" id="hoy" aria-labelledby="home-today-title">
-      <SectionHead id="home-today-title" eyebrow="Prevención" title="Qué podés hacer hoy">
-        <Link className="home-more home-arrow" data-testid="see-all" to="/prevencion#prevenir" aria-describedby="home-today-title">Ver todo</Link>
-      </SectionHead>
+      <SectionHead id="home-today-title" eyebrow="Prevención" title="Qué podés hacer hoy" intro={<SectionIntro section={bySlug[INTRO_SLUGS.preventionSummary]} />} />
       <PlacesStrip section={preventionSection} />
-      <PublishedSections prevention={prevention} slugs={PREVENTION_SLUGS} className="numbered">
+      <PublishedSections prevention={prevention} slugs={PREVENTION_SLUGS} className="numbered"
+        inserts={{ [PREVENTION_SLUG]: <PreventionPrinciple section={bySlug[INTRO_SLUGS.preventionPrinciple]} /> }}>
         <ProtectionCard section={preventionSection} />
       </PublishedSections>
+      <ExtraSections sections={extraSections} />
     </section>
 
     <section className="home-band tint" id="sintomas" aria-labelledby="home-care-title">
-      <SectionHead id="home-care-title" eyebrow="Salud" title="Síntomas y cuándo consultar">
-        <Link className="home-more home-arrow" data-testid="see-all" to="/prevencion#sintomas" aria-describedby="home-care-title">Ver todo</Link>
-      </SectionHead>
+      <SectionHead id="home-care-title" eyebrow="Salud" title="Síntomas y cuándo consultar" intro={<>
+        <SectionIntro section={bySlug[INTRO_SLUGS.symptomsHeading]} />
+        <p className="home-diagnosis" data-testid="diagnosis-note">SIGARD brinda orientación general; no realiza diagnósticos.</p>
+      </>} />
       <PublishedSections prevention={prevention} slugs={CARE_SLUGS} className="care" />
       <div className="home-links">
         <EmergencyCall prevention={prevention} />
@@ -282,11 +223,6 @@ export function HomeView({ prevention, activity }) {
       </div>
     </section>
 
-    <section className="home-band data" id="datos" aria-labelledby="home-data-title">
-      <SectionHead id="home-data-title" eyebrow="Situación" title="La ciudad en números" />
-      <CityData activity={activity} />
-    </section>
-
     <section className="home-band contacts" id="contactos" aria-labelledby="home-contacts-title">
       <SectionHead id="home-contacts-title" eyebrow="Contacto" title="Teléfonos y canales oficiales" />
       <Contacts prevention={prevention} />
@@ -297,12 +233,18 @@ export function HomeView({ prevention, activity }) {
 
 export default function Dashboard() {
   const [prevention, setPrevention] = useState({ status: 'loading' })
-  const [activity, setActivity] = useState({ status: 'loading' })
+  const { hash } = useLocation()
   useEffect(() => {
     let live = true
     loadPreventionData().then(data => { if (live) setPrevention({ status: 'ready', data }) }, () => { if (live) setPrevention({ status: 'error' }) })
-    loadActivity().then(result => { if (live) setActivity(activityState(result)) })
     return () => { live = false }
   }, [])
-  return <HomeView prevention={prevention} activity={activity} />
+  // Links such as /#sintomas (or the old /prevencion anchors, redirected here) arrive before the
+  // published content exists: scroll to the anchor once it has loaded.
+  const loading = prevention.status === 'loading'
+  useEffect(() => {
+    const id = !loading && hashId(hash)
+    if (id) document.getElementById(id)?.scrollIntoView()
+  }, [loading, hash])
+  return <HomeView prevention={prevention} />
 }

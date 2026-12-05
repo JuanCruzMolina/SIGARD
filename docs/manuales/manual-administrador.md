@@ -135,9 +135,11 @@ usuario y la fecha.
 
 ![Editor de una sección preventiva](img/admin-prevencion-editor.png)
 
-En **Contenido preventivo** (`/admin/contenido`) se editan las secciones de la página pública
-**Prevención y ayuda**: prevención, control vectorial, síntomas, consejos médicos y signos de
-alarma.
+En **Contenido preventivo** (`/admin/contenido`) se editan las secciones que la ciudadanía ve,
+completas, en la portada pública (**Inicio**): prevención, control vectorial, síntomas, consejos
+médicos y signos de alarma. Cualquier otra sección publicada aparece en la portada bajo **Más
+información preventiva**. La página **Ayuda y reportes** ya no muestra contenido sanitario: sólo
+centros de salud, el reporte anónimo y su seguimiento.
 
 **Ciclo de una sección:**
 
@@ -167,19 +169,19 @@ no pisa sus cambios. Recargá la sección y volvé a aplicar tu edición.
 
 **Historial:** cada sección muestra quién creó, editó, publicó o despublicó, y cuándo.
 
-**Textos de introducción de Prevención y ayuda.** La página no escribe frases sanitarias propias:
-mientras no se publiquen, muestra «Contenido pendiente de publicación por el equipo de salud.».
-Para cargarlos, creá con **Nueva sección** una sección con alguno de estos identificadores, con su
-fuente, y publicala:
+**Textos de introducción de la portada (Inicio).** La portada no escribe frases sanitarias
+propias: mientras no se publiquen, no muestra nada en su lugar. Para cargarlos, creá con **Nueva
+sección** una sección con alguno de estos identificadores, con su fuente, y publicala:
 
-| Identificador | Dónde se muestra | Qué campo se usa |
+| Identificador | Dónde se muestra en Inicio | Qué campo se usa |
 |---|---|---|
-| `prevencion-resumen` | Bajo el título de Prevención | Contenido (párrafo) |
-| `prevencion-principio` | Recuadro destacado de Prevención | Título (frase destacada) y contenido (párrafo debajo) |
-| `sintomas-encabezado` | Encabezado de Síntomas | Título (título del bloque) y contenido (párrafo debajo) |
+| `prevencion-resumen` | Bajo el título «Qué podés hacer hoy» | Contenido (párrafo) |
+| `prevencion-principio` | Dentro de la tarjeta de prevención, entre su título y la lista | Título (frase destacada) y contenido (párrafo debajo) |
+| `sintomas-encabezado` | Bajo el título «Síntomas y cuándo consultar» | Contenido (párrafo) |
 
-Estas secciones no se repiten en «Más información». Sin `sintomas-encabezado`, el bloque se titula
-«Síntomas».
+Estas secciones no se repiten en «Más información preventiva». El título del bloque de síntomas no
+cambia; debajo de la introducción siempre figura «SIGARD brinda orientación general; no realiza
+diagnósticos.».
 
 Los teléfonos, los centros de salud y las fuentes generales no se editan acá: provienen de los
 archivos públicos revisados del sitio. En la portada sólo se destacan con botón de llamada los

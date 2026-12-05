@@ -1,12 +1,9 @@
 // Pure checks for the editable prevention content (no API, browser or private data).
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { transformWithOxc } from 'vite'
-import React from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
 import {
-  CONTENT_PENDING, INTRO_SLUGS, KNOWN_SLUGS, legacySections, PAGE_SLUGS, parseRestrictedMarkdown, publicSectionsFrom,
+  INTRO_SLUGS, KNOWN_SLUGS, legacySections, PAGE_SLUGS, parseRestrictedMarkdown, publicSectionsFrom,
   safeUrl, sectionsBySlug, validateSection, validateSectionField,
 } from '../src/services/preventionContent.mjs'
 
@@ -82,126 +79,80 @@ test('emergency contacts are marked in the content itself and only those', () =>
   assert.ok(content.contacts.every(contact => contact.category === undefined || contact.category === 'emergencia'))
 })
 
-// --- /prevencion: PreventionGuide and SymptomsAlert carry no health sentence of their own.
-const COMPONENTS = ['frontend/src/components/PreventionGuide.jsx', 'frontend/src/components/SymptomsAlert.jsx']
-// Only labels (section eyebrows, the action counter), the SIGARD scope disclaimer and the call
-// action; every health sentence is published content.
-const ALLOWED_TEXT = new Set(['Prevención', 'Síntomas', 'Salud', 'acción', 'SIGARD brinda orientación general; no realiza diagnósticos.', 'Llamar al'])
-
-function writtenTexts(source) {
-  const code = source.split('\n').filter(line => !/^\s*(import|\/\/)/.test(line)).join('\n')
-  const jsxText = [...code.matchAll(/>([^<>{}]+)</g)].map(m => m[1].trim())
-  const literals = [...code.matchAll(/(['"`])((?:(?!\1)[^\n\\])*)\1/g)].map(m => m[2].trim())
-    .filter(text => /\s/.test(text) && !/^[\w-]+( [\w-]+)*$/.test(text) || /[áéíóúñ¿¡]/i.test(text))
-  return [...jsxText, ...literals].filter(text => /[A-Za-zÁÉÍÓÚáéíóúñ]/.test(text))
-}
-
-test('PreventionGuide and SymptomsAlert write no health sentences in the code', async () => {
-  for (const file of COMPONENTS) {
-    const source = await readFile(new URL(file, root), 'utf8')
-    const extra = writtenTexts(source).filter(text => !ALLOWED_TEXT.has(text))
-    assert.deepEqual(extra, [], `${file} has text written in the code; publish it from Administración`)
-    assert.doesNotMatch(source, /mosquito|criadero|agua|descacharreo|fiebre|dolor|actuá|revisá|consult|urgente|semana/i, file)
+// --- Ayuda y reportes (/prevencion): the health blocks moved to Inicio, complete. Their former
+// components are gone and the page keeps only facilities, the report and its follow-up.
+test('Ayuda y reportes renders no health block; the published health content lives on Inicio', async () => {
+  for (const file of ['frontend/src/components/PreventionGuide.jsx', 'frontend/src/components/SymptomsAlert.jsx']) {
+    await assert.rejects(access(new URL(file, root)), { code: 'ENOENT' }, `${file} was removed`)
   }
-  // The guard itself catches a sentence written in the code (regression for this check).
-  assert.deepEqual(writtenTexts('<p>Revisá tu casa cada semana.</p>'), ['Revisá tu casa cada semana.'])
-  assert.deepEqual(writtenTexts("const x = 'Sin agua acumulada, no hay ciclo.'"), ['Sin agua acumulada, no hay ciclo.'])
-})
-
-// Server render of the two components with generated fictional sections only.
-const dataUrl = code => `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`
-async function loadComponent(file) {
-  const target = new URL(file, root)
-  let source = (await transformWithOxc(await readFile(target, 'utf8'), target.pathname, { jsx: { runtime: 'automatic' } })).code
-  for (const [spec, url] of [
-    ['./LineIcons', new URL('frontend/src/components/LineIcons.jsx', root)],
-    ['./RestrictedMarkdown', new URL('frontend/src/components/RestrictedMarkdown.jsx', root)],
-  ]) {
-    const code = (await transformWithOxc(await readFile(url, 'utf8'), url.pathname, { jsx: { runtime: 'automatic' } })).code
-      .replace(/from\s*(['"])\.\.\/services\/preventionContent\.mjs\1/, `from ${JSON.stringify(new URL('frontend/src/services/preventionContent.mjs', root).href)}`)
-      .replace(/from\s*(['"])react\/jsx-runtime\1/, `from ${JSON.stringify(import.meta.resolve('react/jsx-runtime'))}`)
-    source = source.replace(new RegExp(`from\\s*(['"])${spec.replace('.', '\\.')}\\1`), `from ${JSON.stringify(dataUrl(code))}`)
-  }
-  source = source.replace(/from\s*(['"])\.\.\/services\/preventionContent\.mjs\1/, `from ${JSON.stringify(new URL('frontend/src/services/preventionContent.mjs', root).href)}`)
-    .replace(/from\s*(['"])react\/jsx-runtime\1/, `from ${JSON.stringify(import.meta.resolve('react/jsx-runtime'))}`)
-  return (await import(dataUrl(source))).default
-}
-const fictional = (slug, title = `Título ficticio ${slug}`) => ({ slug, title, body: `Texto ficticio de ${slug}.`, position: 1, source_label: 'Fuente ficticia', source_url: 'https://example.org/f', version: 1 })
-const base = Object.fromEntries(KNOWN_SLUGS.map(slug => [slug, fictional(slug)]))
-
-test('/prevencion intro texts: published sections are used; otherwise the pending state', async () => {
-  const PreventionGuide = await loadComponent('frontend/src/components/PreventionGuide.jsx')
-  const SymptomsAlert = await loadComponent('frontend/src/components/SymptomsAlert.jsx')
-  const render = (Component, props) => renderToStaticMarkup(React.createElement(Component, props))
-  const pendingGuide = render(PreventionGuide, { sections: base })
-  assert.equal(pendingGuide.split(CONTENT_PENDING).length - 1, 1)
-  assert.match(pendingGuide, /<div class="prevention-principle"><p class="content-pending" role="status">[^<]*<\/p><\/div>/)
-  // The action counter of the card counts the published list items (none in this fixture).
-  assert.doesNotMatch(pendingGuide, /prv-count/)
-  const listed = render(PreventionGuide, { sections: { ...base, prevencion: { ...base.prevencion, body: '- Uno ficticio.\n- Dos ficticio.\n- Tres ficticio.' } } })
-  assert.match(listed, /<span class="prv-count">3 acciones<\/span>/)
-  assert.equal(listed.match(/<li>/g).length, 3)
-  assert.match(render(PreventionGuide, { sections: { ...base, prevencion: { ...base.prevencion, body: '- Uno ficticio.' } } }), /<span class="prv-count">1 acción<\/span>/)
-  const pendingSymptoms = render(SymptomsAlert, { sections: base, emergencyNumber: '0000' })
-  assert.match(pendingSymptoms, /<h2 id="symptoms-title">Síntomas<\/h2>/)
-  assert.equal(pendingSymptoms.split(CONTENT_PENDING).length - 1, 1)
-
-  const sections = { ...base, ...Object.fromEntries(Object.values(INTRO_SLUGS).map(slug => [slug, fictional(slug)])) }
-  const guide = render(PreventionGuide, { sections })
-  assert.ok(!guide.includes(CONTENT_PENDING))
-  assert.match(guide, /<div class="section-intro" data-slug="prevencion-resumen"><p><span>Texto ficticio de prevencion-resumen\.<\/span><\/p><small class="section-source">/)
-  assert.match(guide, /<h3 id="prevention-principle-title">Título ficticio prevencion-principio<\/h3><p><span>Texto ficticio de prevencion-principio\.<\/span><\/p><small class="section-source">Fuente: /)
-  const symptoms = render(SymptomsAlert, { sections, emergencyNumber: '0000' })
-  assert.ok(!symptoms.includes(CONTENT_PENDING))
-  assert.match(symptoms, /<h2 id="symptoms-title">Título ficticio sintomas-encabezado<\/h2>/)
-  assert.match(symptoms, /Texto ficticio de sintomas-encabezado\.<\/span><\/p><small class="section-source">/)
-  // Reserved intro slugs are not repeated as extra sections on the page.
+  const page = await readFile(new URL('frontend/src/pages/Prevencion.jsx', root), 'utf8')
+  assert.doesNotMatch(page, /PreventionGuide|SymptomsAlert|RestrictedMarkdown|PAGE_SLUGS|extraSections|id="(contactos|mas-informacion|prevenir|sintomas)"|source-section|contactCards/)
+  assert.doesNotMatch(page, /fiebre|dolor|descacharreo|síntoma|automedic/i, 'no health sentence written in the page')
+  assert.match(page, /<p className="prv-eyebrow">Ayuda y reportes<\/p>/)
+  assert.match(page, /<h1 id="prevention-page-title">Atención cerca tuyo y un canal para avisar<\/h1>/)
+  assert.match(page, /<p>Encontrá centros públicos de salud, avisá en forma anónima sobre un posible criadero y consultá cómo avanza tu reporte\.<\/p>/)
+  assert.match(page, /<h1>Ayuda y reportes<\/h1>/)
+  assert.match(page, /Cargando centros de salud…/)
+  // Facilities and the emergency number still come from the published content loader.
+  assert.match(page, /loadPreventionData\(\)/)
+  // Inicio shows the intro texts and the extra sections with the same rule as the former page.
   assert.ok(Object.values(INTRO_SLUGS).every(slug => PAGE_SLUGS.includes(slug)))
   assert.deepEqual(PAGE_SLUGS.slice(0, KNOWN_SLUGS.length), KNOWN_SLUGS)
-  const page = await readFile(new URL('frontend/src/pages/Prevencion.jsx', root), 'utf8')
-  assert.match(page, /sections\.filter\(section => !PAGE_SLUGS\.includes\(section\.slug\)\)/)
+  const home = await readFile(new URL('frontend/src/pages/Dashboard.jsx', root), 'utf8')
+  assert.match(home, /sections\.filter\(section => !PAGE_SLUGS\.includes\(section\.slug\)\)/)
+  for (const key of Object.keys(INTRO_SLUGS)) assert.match(home, new RegExp(`INTRO_SLUGS\\.${key}`), key)
+  assert.doesNotMatch(home, /CONTENT_PENDING/, 'Inicio never shows the pending text for intro sections')
 })
 
-// --- /prevencion v2 page: index, phones, dates and wording (no API, browser or real data).
-const { activeSection, contactCards, longDate, shortDate } = await import('../src/services/preventionPage.mjs')
-const PAGE_FILES = ['pages/Prevencion.jsx', 'components/PreventionGuide.jsx', 'components/SymptomsAlert.jsx', 'components/HealthFacilitiesMap.jsx',
-  'components/CitizenReportForm.jsx', 'components/ReportStatusLookup.jsx', 'PreventionPage.css'].map(file => `frontend/src/${file}`)
+// --- /prevencion page: index, old anchors and wording (no API, browser or real data).
+const { activeSection, hashId, legacyAnchorTarget } = await import('../src/services/preventionPage.mjs')
+const PAGE_FILES = ['pages/Prevencion.jsx', 'components/HealthFacilitiesMap.jsx', 'components/CitizenReportForm.jsx', 'components/ReportStatusLookup.jsx', 'PreventionPage.css'].map(file => `frontend/src/${file}`)
 
 test('«En esta página» marks the section whose top passed the threshold; the last one at the end of the page', () => {
-  const tops = [['prevenir', -900], ['sintomas', -40], ['centros', 300], ['seguimiento', 1400]]
-  assert.equal(activeSection(tops, 200), 'sintomas')
-  assert.equal(activeSection(tops, 320), 'centros')
-  assert.equal(activeSection([['prevenir', 500], ['sintomas', 900]], 200), 'prevenir', 'before the first section the first chip stays current')
+  const tops = [['centros', -900], ['reportar', -40], ['seguimiento', 1400]]
+  assert.equal(activeSection(tops, 200), 'reportar')
+  assert.equal(activeSection([['centros', 500], ['reportar', 900]], 200), 'centros', 'before the first section the first chip stays current')
   assert.equal(activeSection(tops, 200, true), 'seguimiento')
   assert.equal(activeSection([], 200), null)
 })
 
-test('index chips: conditional entries, aria-current and the 44 px targets', async () => {
+test('index chips: always the same three, aria-current and the 44 px targets', async () => {
   const page = await readFile(new URL('frontend/src/pages/Prevencion.jsx', root), 'utf8')
-  for (const [id, label] of [['prevenir', 'Prevención'], ['sintomas', 'Síntomas'], ['mas-informacion', 'Más información'], ['centros', 'Centros de salud'], ['contactos', 'Teléfonos'], ['reportar', 'Reportar'], ['seguimiento', 'Seguimiento']]) {
-    assert.ok(page.includes(`['${id}', '${label}']`), label)
-  }
-  assert.match(page, /hasPrevention && \['prevenir'/)
-  assert.match(page, /extraSections\.length > 0 && \['mas-informacion'/)
+  assert.match(page, /const INDEX_ITEMS = \[\['centros', 'Centros de salud'\], \['reportar', 'Reportar'\], \['seguimiento', 'Seguimiento'\]\]/)
+  assert.match(page, /<PageIndex items=\{INDEX_ITEMS\} \/>/)
   assert.match(page, /aria-current=\{current === id \? 'location' : undefined\}/)
   const css = await readFile(new URL('frontend/src/PreventionPage.css', root), 'utf8')
   assert.match(css, /\.section-nav a \{ min-height: 44px;/)
   assert.match(css, /\.section-nav a\[aria-current\] \{ background: var\(--sg-mint\)/)
 })
 
-test('phone cards: 107 first, municipal switchboards grouped, review dates readable', () => {
-  const cards = contactCards(content.contacts)
-  assert.equal(cards[0].main.number_tel, content.emergency_number)
-  assert.deepEqual(cards.map(card => card.main.id), ['medical-emergency', 'general-emergency', 'health-ministry', 'municipality-1', 'coe'])
-  assert.deepEqual(cards[3].extra.map(contact => contact.id), ['municipality-2', 'municipality-3'])
-  assert.equal(cards.flatMap(card => [card.main, ...card.extra]).length, content.contacts.length, 'no contact is dropped')
-  assert.deepEqual(contactCards([{ id: 'a', label: 'X', category: 'emergencia' }, { id: 'b', label: 'X', category: 'emergencia' }]).length, 2)
-  assert.equal(shortDate('2030-01-05'), '05/01/2030')
-  assert.equal(longDate('2030-01-05'), '5 de enero de 2030')
-  assert.equal(longDate('sin fecha'), 'sin fecha')
+test('old /prevencion anchors of the health blocks redirect to Inicio; report anchors stay', async () => {
+  assert.equal(legacyAnchorTarget('#prevenir'), '/#hoy')
+  assert.equal(legacyAnchorTarget('#sintomas'), '/#sintomas')
+  assert.equal(legacyAnchorTarget('#contactos'), '/#contactos')
+  assert.equal(legacyAnchorTarget('#mas-informacion'), '/#mas-informacion')
+  assert.equal(legacyAnchorTarget('#sintomas?x=1'), '/#sintomas', 'only the part before «?» is compared')
+  for (const hash of ['', '#', '#centros', '#reportar', '#seguimiento', '#seguimiento?codigo=SGD-RPT-ABC123', '#prevenir-no', '#constructor', '#%E0%A4%A']) {
+    assert.equal(legacyAnchorTarget(hash), null, hash)
+  }
+  const page = await readFile(new URL('frontend/src/pages/Prevencion.jsx', root), 'utf8')
+  assert.match(page, /const legacyTarget = legacyAnchorTarget\(hash\)/)
+  assert.match(page, /if \(legacyTarget\) navigate\(legacyTarget, \{ replace: true \}\)/)
 })
 
-test('/prevencion wording: no technical or prototype text, no text glyphs as icons, external sources marked', async () => {
+test('anchor ids are decoded without throwing: a malformed link never blanks Inicio or /prevencion', async () => {
+  assert.equal(hashId('#sintomas'), 'sintomas')
+  assert.equal(hashId('#m%C3%A1s'), 'más')
+  assert.equal(hashId(''), '')
+  for (const hash of ['#%', '#%E0%A4%A', '#100%']) assert.equal(hashId(hash), hash.slice(1), hash)
+  for (const file of ['pages/Dashboard.jsx', 'pages/Prevencion.jsx']) {
+    const source = await readFile(new URL(`frontend/src/${file}`, root), 'utf8')
+    assert.doesNotMatch(source, /decodeURIComponent/, `${file} decodes anchors through hashId`)
+    assert.match(source, /hashId\(/, file)
+  }
+})
+
+test('/prevencion wording: no technical or prototype text, no text glyphs as icons', async () => {
   for (const file of PAGE_FILES) {
     const source = await readFile(new URL(file, root), 'utf8')
     const visible = source.split('\n').filter(line => !/^\s*(\/\/|\/\*|\*)/.test(line) && !line.includes('demoMode &&') && !line.includes("demoMode) return")).join('\n')
@@ -213,8 +164,6 @@ test('/prevencion wording: no technical or prototype text, no text glyphs as ico
   }
   const page = await readFile(new URL('frontend/src/pages/Prevencion.jsx', root), 'utf8')
   assert.match(page, /data-sections-source=\{sectionsSource\}/)
-  assert.match(page, /\(enlace externo, se abre en otra pestaña\)<\/span><LineIcon name="external-link"/)
-  assert.match(page, /href=\{`tel:\$\{main\.number_tel\}`\}>Llamar<span className="sr-only"> al /)
   assert.doesNotMatch(page, /No se encontró un celular municipal|replaceAll\('_'/)
   // One h1 in the rendered page (the error state, shown instead of the page, has its own).
   assert.equal((page.match(/<h1 id=/g) || []).length, 1)

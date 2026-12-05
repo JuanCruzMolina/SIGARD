@@ -44,6 +44,41 @@ Cierre funcional del 21/10/2026: rama `entrenamiento-ML`. Alcance: prototipo aca
 no sistema sanitario operativo. Esta matriz contrasta documentación con código;
 no toma los estados históricos del plan como prueba de implementación.
 
+## Inicio y «Ayuda y reportes» sin contenido repetido (diseño v3) — 05/12/2026
+
+Según `docs/diseno/inicio-v3/` y `docs/diseno/ayuda-v3/`. El contenido sanitario deja de repetirse
+entre la portada y `/prevencion`; las rutas no cambian.
+
+- **Menú:** «Situación actual» pasa a «Inicio» (`/`) y «Prevención y ayuda» a «Ayuda y reportes»
+  (`/prevencion`). El resto del encabezado no cambia.
+- **Inicio (`pages/Dashboard.jsx`):** concentra todo el contenido sanitario publicado, completo
+  (sin vista previa de 3 ítems ni «Ver todo»): «Qué podés hacer hoy» con la tarjeta `prevencion` a
+  todo el ancho (lista en 3 columnas en escritorio, 1 en celular) y debajo, en dos columnas de igual
+  altura, `control-vectorial` y «Protección personal»; «Más información preventiva»
+  (`#mas-informacion`, secciones publicadas fuera de `PAGE_SLUGS`, el mismo criterio que usaba
+  `/prevencion`); «Síntomas y cuándo consultar» con tarjetas de igual altura y la frase fija
+  «SIGARD brinda orientación general; no realiza diagnósticos.»; y «Teléfonos y canales oficiales»
+  sin cambios. Los textos reservados `prevencion-resumen`, `prevencion-principio` y
+  `sintomas-encabezado` se muestran sólo si están publicados; sin ellos no aparece nada (tampoco
+  «Contenido pendiente…»). «Cómo prevenir» baja a `#hoy` en la misma página, y un ancla en la
+  dirección (`/#sintomas`) se alcanza cuando termina de cargar el contenido.
+- **Quitado de Inicio:** «La ciudad en números» (cifras, semanas recientes, tendencia y calendario)
+  y la carga del paquete de actividad; el subtítulo queda fijo. La vista «Actividad registrada»
+  (`/actividad`) no cambia.
+- **Ayuda y reportes (`pages/Prevencion.jsx`):** sólo centros de salud, reporte anónimo y
+  seguimiento, con el índice fijo «Centros de salud · Reportar · Seguimiento». Se borraron
+  `PreventionGuide.jsx` y `SymptomsAlert.jsx` y las reglas de los bloques quitados en
+  `PreventionPage.css` (`Prevention.css` se conserva: lo usa Administración). Sigue usando
+  `loadPreventionData` para los centros y el número de emergencia. Las anclas viejas `#prevenir`,
+  `#sintomas`, `#contactos` y `#mas-informacion` redirigen (con reemplazo en el historial) a
+  `/#hoy`, `/#sintomas`, `/#contactos` y `/#mas-informacion`; `#reportar`, `#centros` y
+  `#seguimiento?codigo=…` siguen igual.
+- **Pruebas:** `test:public-home` (16), `test:prevention` (12, con la redirección de anclas),
+  `test:research` (23) y los recorridos `test:public-home:browser` (disposición a 1440 y 390 px,
+  textos de introducción y «Más información» con secciones ficticias, anclas viejas, Ayuda y
+  reportes), `test:prevention:browser` y `test:content:layout:browser` (lo publicado desde
+  Administración se comprueba ahora en `/`). Capturas del manual ciudadano regeneradas.
+
 ## Ingreso del personal (diseño «Login SIGARD v2») — 01/12/2026
 
 - `AdminLoginForm.jsx` (único login de `/admin/*`), `AdminLogin.css` (tokens `--sg-*`),
@@ -69,7 +104,7 @@ no toma los estados históricos del plan como prueba de implementación.
 
 ## Portada pública ciudadana — 27/11/2026
 
-La ruta `/` («Situación actual») pasó a ser una portada para la ciudadanía, en siete bloques:
+La ruta `/` («Situación actual», desde el 05/12/2026 «Inicio»; ver arriba) pasó a ser una portada para la ciudadanía, en siete bloques:
 accesos (cómo prevenir, reportar un posible criadero, ver el mapa); registros de la ciudad en las
 últimas 8 semanas con fecha del dato y tendencia; qué hacer hoy y síntomas, tomados del contenido
 preventivo publicado con su fuente; cómo funciona el reporte y su privacidad; calendario de temporada

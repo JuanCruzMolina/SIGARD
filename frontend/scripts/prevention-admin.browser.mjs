@@ -74,27 +74,33 @@ try {
     }
     await page.setViewport({ width: 1440, height: 1000 })
   }
+  // The published health content is shown on Inicio (/); /prevencion (Ayuda y reportes) keeps the
+  // facilities, the report and its follow-up.
+  const PREVENTION_TITLE = 'article[data-slug="prevencion"] > h3'
   const openPublic = async () => {
-    await page.goto(origin + '/prevencion', { waitUntil: 'networkidle0' })
-    await page.waitForSelector('#prevention-title')
+    await page.goto(origin + '/', { waitUntil: 'networkidle0' })
+    await page.waitForSelector('#home-care-title')
+    await page.waitForFunction(() => document.querySelector('.public-home')?.dataset.sectionsSource)
   }
 
   await page.setViewport({ width: 1440, height: 1000 })
   await openPublic()
-  assert.equal(await page.$eval('.prevention-page', node => node.dataset.sectionsSource), 'api')
-  assert.equal(await page.$eval('#prevention-title', node => node.textContent), 'Prevenir empieza por eliminar criaderos')
-  assert.equal(await page.$$eval('.action-list li', nodes => nodes.length), 7)
-  checkpoint('Public page renders the published API sections')
-  // Intro texts not yet published: the pending state, never a sentence written in the code.
-  assert.deepEqual(await page.$$eval('.content-pending', nodes => nodes.map(node => [node.closest('section').id, node.textContent])),
-    [['prevenir', CONTENT_PENDING], ['sintomas', CONTENT_PENDING]])
-  assert.equal(await page.$eval('#symptoms-title', node => node.textContent), 'Síntomas')
+  assert.equal(await page.$eval('.public-home', node => node.dataset.sectionsSource), 'api')
+  assert.equal(await page.$eval(PREVENTION_TITLE, node => node.textContent), 'Prevenir empieza por eliminar criaderos')
+  assert.equal(await page.$$eval('article[data-slug="prevencion"] > ul > li', nodes => nodes.length), 7)
+  checkpoint('Inicio renders the published API sections, complete')
+  // Intro texts not yet published: nothing is shown on Inicio, never a sentence written in the code nor the pending text.
+  assert.equal(await page.$('.home-intro, .home-principle'), null)
+  assert.ok(!(await page.$eval('.public-home', node => node.textContent)).includes(CONTENT_PENDING))
+  assert.equal(await page.$eval('#home-care-title', node => node.textContent), 'Síntomas y cuándo consultar')
   assert.equal(await page.$('#mas-informacion'), null)
-  checkpoint('Unpublished intro texts show the pending state')
+  checkpoint('Unpublished intro texts are not shown on Inicio')
 
-  // Prevención y ayuda v2: text of at least 16 px, 44 px targets, contrast, names, no horizontal
+  // Ayuda y reportes: text of at least 16 px, 44 px targets, contrast, names, no horizontal
   // scroll, and the index marking the visible section (aria-current).
-  const TARGETS = '.section-nav a, .emergency-panel a, .emergency-call, .facility-actions a, .facility-list summary, .contact-call, .location-help button, .address-search, .submit-report, .status-submit'
+  await page.goto(origin + '/prevencion', { waitUntil: 'networkidle0' })
+  await page.waitForSelector('#prevention-page-title')
+  const TARGETS = '.section-nav a, .emergency-panel a, .facility-actions a, .facility-list summary, .location-help button, .address-search, .submit-report, .status-submit'
   for (const width of [1440, 390]) {
     await page.setViewport({ width, height: 1000 })
     await new Promise(done => setTimeout(done, 150))
@@ -122,18 +128,17 @@ try {
   }
   await page.setViewport({ width: 1440, height: 1000 })
   const current = () => page.$eval('.section-nav a[aria-current]', node => node.getAttribute('href'))
-  assert.equal(await current(), '#prevenir')
-  await page.$eval('#centros', node => node.scrollIntoView())
-  await page.waitForFunction(() => document.querySelector('.section-nav a[aria-current]')?.getAttribute('href') === '#centros')
-  await page.click('.section-nav a[href="#contactos"]')
-  await page.waitForFunction(() => document.querySelector('.section-nav a[aria-current]')?.getAttribute('href') === '#contactos')
+  assert.deepEqual(await page.$$eval('.section-nav a', nodes => nodes.map(node => node.getAttribute('href'))), ['#centros', '#reportar', '#seguimiento'])
+  assert.equal(await current(), '#centros')
+  await page.click('.section-nav a[href="#reportar"]')
+  await page.waitForFunction(() => document.querySelector('.section-nav a[aria-current]')?.getAttribute('href') === '#reportar')
   assert.equal(await page.$$eval('.section-nav a[aria-current]', nodes => nodes.length), 1)
-  assert.equal(await page.$eval('.contact-list li:first-child .contact-call', node => node.getAttribute('href')), 'tel:107')
+  assert.equal(await page.$eval('.emergency-panel a', node => node.getAttribute('href')), 'tel:107')
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   await page.waitForFunction(() => document.querySelector('.section-nav a[aria-current]')?.getAttribute('href') === '#seguimiento')
   await page.evaluate(() => window.scrollTo(0, 0))
   await shoot('public-v2')
-  checkpoint('Prevención y ayuda v2: 16 px text, 44 px targets, contrast, index aria-current, 1440/390 without horizontal scroll')
+  checkpoint('Ayuda y reportes: 16 px text, 44 px targets, contrast, index aria-current, 1440/390 without horizontal scroll')
 
   await page.goto(origin + '/admin/reportes', { waitUntil: 'networkidle0' })
   await fill('.admin-login input[type="email"]', service.credentials.email)
@@ -175,11 +180,11 @@ try {
   assert.ok(!draftState.includes(editedTitle) && !draftState.includes(draftMarker), 'draft must stay private')
   const adminPage = page
   const publicPage = await browser.newPage()
-  await publicPage.goto(origin + '/prevencion', { waitUntil: 'networkidle0' })
-  await publicPage.waitForSelector('#prevention-title')
-  assert.equal(await publicPage.$eval('#prevention-title', node => node.textContent), 'Prevenir empieza por eliminar criaderos')
+  await publicPage.goto(origin + '/', { waitUntil: 'networkidle0' })
+  await publicPage.waitForSelector(PREVENTION_TITLE)
+  assert.equal(await publicPage.$eval(PREVENTION_TITLE, node => node.textContent), 'Prevenir empieza por eliminar criaderos')
   await publicPage.close()
-  checkpoint('Public page and API keep showing the published version while the draft is pending')
+  checkpoint('Inicio and API keep showing the published version while the draft is pending')
 
   await clickText('Publicar')
   await adminPage.waitForSelector('.prevention-confirm[role="alertdialog"]')
@@ -193,13 +198,13 @@ try {
   checkpoint('Confirmation dialog published version 2; history shows author, dates and edits')
 
   await openPublic()
-  assert.equal(await page.$eval('#prevention-title', node => node.textContent), editedTitle)
-  assert.ok((await page.$eval('#prevenir', node => node.textContent)).includes(draftMarker))
-  assert.match(await page.$eval('#prevenir .section-source', node => node.textContent), /versión 2/)
+  assert.equal(await page.$eval(PREVENTION_TITLE, node => node.textContent), editedTitle)
+  assert.ok((await page.$eval('article[data-slug="prevencion"]', node => node.textContent)).includes(draftMarker))
+  assert.match(await page.$eval('article[data-slug="prevencion"] > .section-source', node => node.textContent), /versión 2/)
   await shoot('public-published')
-  checkpoint('Public page shows the newly published version')
+  checkpoint('Inicio shows the newly published version')
 
-  // A reserved intro section (fictional text) published from Administración replaces the pending state.
+  // A reserved intro section (fictional text) published from Administración appears on Inicio.
   await page.goto(origin + '/admin/reportes', { waitUntil: 'networkidle0' })
   await (await page.waitForSelector('.admin-nav a[href="/admin/contenido"]')).click()
   await page.waitForSelector('.prevention-section-list li button')
@@ -216,11 +221,12 @@ try {
   await clickText('Confirmar publicación')
   await page.waitForFunction(() => /publicada/.test(document.querySelector('.admin-prevention .account-notice')?.textContent || ''))
   await openPublic()
-  assert.equal(await page.$eval('.prevention-principle h3', node => node.textContent), principleTitle)
-  assert.match(await page.$eval('.prevention-principle .section-source', node => node.textContent), /Fuente ficticia de prueba/)
-  assert.deepEqual(await page.$$eval('.content-pending', nodes => nodes.map(node => node.closest('section').id)), ['sintomas'])
+  assert.equal(await page.$eval('article[data-slug="prevencion"] .home-principle-title', node => node.textContent), principleTitle)
+  assert.match(await page.$eval('.home-principle .section-source', node => node.textContent), /Fuente ficticia de prueba/)
+  assert.equal(await page.$('.home-intro'), null, 'unpublished intro sections stay hidden')
+  assert.ok(!(await page.$eval('.public-home', node => node.textContent)).includes(CONTENT_PENDING))
   assert.equal(await page.$('#mas-informacion'), null, 'reserved sections are not repeated under Más información')
-  checkpoint('Published reserved intro section replaces the pending state')
+  checkpoint('Published reserved intro section appears inside the prevention card on Inicio')
 
   await page.goto(origin + '/admin/reportes', { waitUntil: 'networkidle0' })
   await (await page.waitForSelector('.admin-nav a[href="/admin/contenido"]')).click()
@@ -229,17 +235,15 @@ try {
   await clickText('Despublicar')
   await clickText('Confirmar despublicación')
   await page.waitForFunction(() => document.querySelector('.admin-prevention .account-notice')?.textContent.includes('dejó de mostrarse'))
-  await page.goto(origin + '/prevencion', { waitUntil: 'networkidle0' })
-  await page.waitForSelector('#symptoms-title')
-  assert.equal(await page.$('.action-list'), null, 'unpublished section is hidden, not replaced by static fallback')
-  assert.equal(await page.$('.section-nav a[href="#prevenir"]') !== null, true, 'vector control section keeps the anchor')
-  checkpoint('Unpublished section disappears from the public page')
+  await openPublic()
+  assert.equal(await page.$('article[data-slug="prevencion"]'), null, 'unpublished section is hidden, not replaced by static fallback')
+  assert.notEqual(await page.$('#hoy article[data-slug="control-vectorial"]'), null, 'vector control card stays in «Qué podés hacer hoy»')
+  checkpoint('Unpublished section disappears from Inicio')
 
   blockPreventionApi = true
-  await page.goto(origin + '/prevencion', { waitUntil: 'networkidle0' })
-  await page.waitForSelector('#prevention-title')
-  assert.equal(await page.$eval('.prevention-page', node => node.dataset.sectionsSource), 'static')
-  assert.equal(await page.$eval('#prevention-title', node => node.textContent), 'Prevenir empieza por eliminar criaderos')
+  await openPublic()
+  assert.equal(await page.$eval('.public-home', node => node.dataset.sectionsSource), 'static')
+  assert.equal(await page.$eval(PREVENTION_TITLE, node => node.textContent), 'Prevenir empieza por eliminar criaderos')
   assert.equal(await page.$('[role="alert"]'), null)
   await shoot('public-static-fallback')
   blockPreventionApi = false

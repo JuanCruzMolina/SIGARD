@@ -1,5 +1,5 @@
-// Public home page (Situación actual): helpers and server render with generated fictional data only.
-// No real package or cartography is read here; the versioned public prevention guidance is read once,
+// Public home page (Inicio): helpers and server render with generated fictional data only.
+// No activity package or cartography is read here; the versioned public prevention guidance is read once,
 // only to confirm that every place of the photo strip is backed by its published text and source.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -9,36 +9,10 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import {
-  activityState, alarmLine, calendarPeaks, cityNumbers, contactGroups, emergencyContact, EMPTY, FICTIONAL_NOTICE, HOME_PLACES, isFictional, longDate, previewLimit,
-  PREVIEW_ITEMS, protectionItem, publishedContacts, publishedPlaces, rangeLabel, recentWeeks, reviewedLabel, seasonCalendar, shortDate, valueDisplay, weeklyTrend,
+  alarmLine, contactGroups, emergencyContact, EMPTY, HOME_PLACES, longDate, protectionItem, publishedContacts, publishedPlaces, reviewedLabel,
 } from '../src/services/publicHome.mjs'
 import { TRACKING_CODE_FORMAT } from '../src/services/citizenReportValidation.mjs'
-import { blockItemCount, legacySections, limitBlocks, parseRestrictedMarkdown } from '../src/services/preventionContent.mjs'
-
-const DAY = 86400000
-const iso = ms => new Date(ms).toISOString().slice(0, 10)
-
-// Generated fictional package: consecutive weeks from a Sunday, 4 weeks per period; null = "<5".
-function fictionalActivity(valuesByYear, { fictional = true, hidden = [] } = {}) {
-  const blocks = []
-  for (const [year, values] of Object.entries(valuesByYear)) {
-    let start = Date.UTC(Number(year), 0, 7)
-    for (let b = 0; b * 4 < values.length; b++) {
-      const city = values.slice(b * 4, b * 4 + 4).map((value, i) => {
-        const week = { year: Number(year), week: b * 4 + i + 1, start: iso(start), end: iso(start + 6 * DAY), value, display: value === null ? '<5' : null }
-        if (hidden.includes(`${year}-${week.week}`)) Object.assign(week, { value: null, display: 'oculto' })
-        start += 7 * DAY
-        return week
-      })
-      blocks.push({ id: `${year}-B${String(b + 1).padStart(2, '0')}`, year: Number(year), weeks: city.map(w => w.week), start: city[0].start, end: city.at(-1).end, radios: {}, city_weeks: city })
-    }
-  }
-  return {
-    schema: 'sigard-public-activity/1', blocks, generated_at: '2030-01-01',
-    period: { start: blocks[0].start, end: blocks.at(-1).end, first_block: blocks[0].id, last_block: blocks.at(-1).id },
-    source: fictional ? { kind: 'fixture', fictional: true, label: 'Datos ficticios de prueba' } : { kind: 'real', fictional: false, label: 'Fuente ficticia de prueba' },
-  }
-}
+import { CONTENT_PENDING, INTRO_SLUGS, legacySections } from '../src/services/preventionContent.mjs'
 
 const fictionalContent = (emergencyStatus = 'publicado') => ({
   emergency_number: '0000',
@@ -51,77 +25,20 @@ const fictionalContent = (emergencyStatus = 'publicado') => ({
   ],
   sources: [{ title: 'Fuente ficticia', publisher: 'Editor ficticio', url: 'https://example.org/fuente' }],
 })
-// Five fictional items per section, so the home preview (3) and the complete alarm signs can be told apart.
+// Five fictional items per section: the home shows every one of them (no preview cut).
 const ITEMS = 5
 const body = slug => Array.from({ length: ITEMS }, (_, i) => `- Ítem ficticio ${i + 1} de ${slug}.`).join('\n')
 const section = (slug, position) => ({ slug, title: `Título ficticio ${slug}`, body: body(slug), position, source_label: 'Fuente ficticia', source_url: 'https://example.org/s', version: 1 })
 const ALL_SLUGS = ['prevencion', 'control-vectorial', 'sintomas', 'consejos-medicos', 'signos-alarma']
-const prevention = ({ slugs = ALL_SLUGS, emergencyStatus } = {}) => ({ status: 'ready', data: { content: fictionalContent(emergencyStatus), sections: slugs.map((slug, i) => section(slug, i)) } })
+const prevention = ({ slugs = ALL_SLUGS, emergencyStatus, extra = [] } = {}) => ({ status: 'ready',
+  data: { content: fictionalContent(emergencyStatus), sections: [...slugs.map((slug, i) => section(slug, i)), ...extra] } })
+// Reserved intro sections and sections outside the page slugs, all fictional.
+const intro = slug => ({ ...section(slug, 50), body: `Texto ficticio de ${slug}.` })
+const INTROS = Object.values(INTRO_SLUGS).map(intro)
+const EXTRAS = [{ ...section('extra-ficticia-a', 60), title: 'Extra ficticia A' }, { ...section('extra-ficticia-b', 61), title: 'Extra ficticia B' }]
 
-test('date labels are plain language, never "SE" nor block numbers', () => {
+test('review dates are plain language', () => {
   assert.equal(longDate('2024-06-15'), '15 de junio de 2024')
-  assert.equal(rangeLabel('2024-06-02', '2024-06-08'), 'del 2 al 8 de junio de 2024')
-  assert.equal(rangeLabel('2024-05-26', '2024-06-01'), 'del 26 de mayo al 1 de junio de 2024')
-  assert.equal(rangeLabel('2024-01-07', '2024-02-03', { withYear: false }), 'del 7 de enero al 3 de febrero')
-  assert.equal(rangeLabel('2019-12-29', '2020-01-25', { withYear: false }), 'del 29 de diciembre de 2019 al 25 de enero de 2020')
-  const calendar = seasonCalendar(fictionalActivity({ 2030: [9, 9, 9, 9, 9, 9, 9, 9] }))
-  for (const period of calendar.years[0].periods) assert.match(period.label, /^del \d+ de [a-z]+ al \d+ de [a-z]+$/)
-  assert.ok(!JSON.stringify(calendar).match(/"label":"[^"]*(SE|[Bb]loque)/))
-})
-
-test('protected values are never turned into numbers', () => {
-  assert.deepEqual(valueDisplay(7), { known: true, text: '7 registros' })
-  assert.deepEqual(valueDisplay(null, '<5'), { known: false, text: 'Menos de 5' })
-  assert.deepEqual(valueDisplay(null, 'oculto'), { known: false, text: 'Dato protegido' })
-  const weeks = recentWeeks(fictionalActivity({ 2030: [5, 6, null, 8, 9, 10, 11, null, 13, 14] }))
-  assert.equal(weeks.length, 8)
-  assert.deepEqual(weeks.map(w => w.value), [null, 8, 9, 10, 11, null, 13, 14])
-  assert.ok(weeks.every(w => w.known === Number.isInteger(w.value)))
-  assert.equal(weeks[0].text, 'Menos de 5')
-})
-
-test('trend: only with 8 consecutive visible weeks; otherwise an honest message', () => {
-  const trend = values => weeklyTrend(recentWeeks(fictionalActivity({ 2030: values })))
-  assert.equal(trend([10, 10, 10, 10, 20, 20, 20, 20]).kind, 'up')
-  assert.equal(trend([20, 20, 20, 20, 10, 10, 10, 10]).kind, 'down')
-  assert.equal(trend([10, 10, 10, 10, 11, 10, 10, 10]).kind, 'flat')
-  assert.match(trend([10, 10, 10, 10, 20, 20, 20, 20]).text, /^80 registros en las últimas 4 semanas, frente a 40 registros en las 4 anteriores\.$/)
-  const protectedTrend = trend([10, 10, null, 10, 20, 20, 20, 20])
-  assert.equal(protectedTrend.kind, 'unavailable')
-  assert.match(protectedTrend.text, /sin revelar valores protegidos/)
-  assert.equal(trend([10, 10, 10]).kind, 'unavailable')
-  // 2022 is excluded from the package: weeks across the gap are not consecutive.
-  const gap = recentWeeks(fictionalActivity({ 2021: [9, 9, 9, 9], 2023: [9, 9, 9, 9] }))
-  assert.equal(weeklyTrend(gap).kind, 'unavailable')
-})
-
-test('calendar: a period total exists only when every week is visible; peaks come from data', () => {
-  const calendar = seasonCalendar(fictionalActivity({ 2030: [5, 6, 7, 8, 30, null, 9, 9, 40, 40, 40, 40] }, { hidden: ['2030-12'] }))
-  const [a, b, c] = calendar.years[0].periods
-  assert.equal(a.total, 26); assert.equal(a.text, '26 registros')
-  assert.equal(b.total, null); assert.equal(b.text, 'Incluye semanas con menos de 5')
-  assert.equal(c.total, null); assert.equal(c.text, 'Dato protegido')
-  assert.equal(calendar.max, 26)
-  assert.match(calendarPeaks(calendar), /^Los períodos con más registros fueron: del 7 de enero al 3 de febrero de 2030 \(26 registros\)\.$/)
-  assert.equal(calendarPeaks(seasonCalendar(fictionalActivity({ 2030: [null, 5, 5, 5] }))), '')
-  // A period across the new year names each year once (regression: "… de 2021 de 2020").
-  const crossing = { blocks: [{ id: 'x', year: 2030, start: '2030-12-29', end: '2031-01-25', city_weeks: [{ start: '2030-12-29', end: '2031-01-04', value: 9 }] }] }
-  assert.equal(calendarPeaks(seasonCalendar(crossing)), 'Los períodos con más registros fueron: del 29 de diciembre de 2030 al 25 de enero de 2031 (9 registros).')
-})
-
-test('city figures come only from the package and never turn protected weeks into numbers', () => {
-  const visible = cityNumbers(fictionalActivity({ 2030: [10, 10, 10, 10, 20, 20, 20, 20] }))
-  assert.deepEqual([visible.last.value, visible.four.value, visible.trend.value, visible.weeks.value], ['20', '80', 'En aumento', '8'])
-  assert.equal(visible.weeks.note, `Desde ${longDate(fictionalActivity({ 2030: [1] }).blocks[0].start)}`)
-  const hidden = cityNumbers(fictionalActivity({ 2030: [10, 10, 10, 10, 20, 20, 20, null] }))
-  assert.equal(hidden.last.value, 'Menos de 5')
-  assert.equal(hidden.last.known, false)
-  assert.deepEqual([hidden.four.value, hidden.four.known], ['No disponible', false])
-  assert.deepEqual([hidden.trend.value, hidden.trend.known], ['Sin comparación', false])
-  const secret = cityNumbers(fictionalActivity({ 2030: [10, 10, 10, 10] }, { hidden: ['2030-4'] }))
-  assert.equal(secret.last.value, 'Dato protegido')
-  assert.equal(cityNumbers({ blocks: [] }), null)
-  assert.equal(shortDate('2030-06-02'), '2 jun')
 })
 
 test('contacts and the emergency number are shown only when published or confirmed', () => {
@@ -148,27 +65,11 @@ test('contacts: only those marked as emergency are highlighted; the rest grouped
   assert.ok(!JSON.stringify(contactGroups(fictionalContent())).includes('fict-pending'))
 })
 
-test('preview: first items only, in order and verbatim; alarm signs never shortened', () => {
-  const blocks = parseRestrictedMarkdown('Párrafo ficticio.\n\n- Uno ficticio\n- Dos ficticio\n- Tres ficticio')
-  assert.equal(blockItemCount(blocks), 4)
-  assert.deepEqual(limitBlocks(blocks, 3), [blocks[0], { ...blocks[1], items: blocks[1].items.slice(0, 2) }])
-  assert.deepEqual(limitBlocks(blocks, undefined), blocks)
-  assert.equal(previewLimit({ slug: 'sintomas' }), PREVIEW_ITEMS)
-  assert.equal(previewLimit({ slug: 'signos-alarma' }), undefined)
+test('alarm strip line: published title and every item, verbatim', () => {
   assert.deepEqual(alarmLine(section('signos-alarma', 0)), { title: 'Título ficticio signos-alarma',
     text: Array.from({ length: ITEMS }, (_, i) => `Ítem ficticio ${i + 1} de signos-alarma.`).join(' ') })
   assert.deepEqual(alarmLine({ title: 'T', body: '**Uno** ficticio con [enlace](https://example.org/x).' }), { title: 'T', text: 'Uno ficticio con enlace.' })
   assert.equal(alarmLine(undefined), null)
-})
-
-test('activity state and fixture detection', () => {
-  assert.deepEqual(activityState({ enabled: false }), { status: 'disabled' })
-  assert.deepEqual(activityState({ enabled: false, unavailable: true }), { status: 'unavailable' })
-  const activity = fictionalActivity({ 2030: [9, 9, 9, 9] })
-  assert.deepEqual(activityState({ enabled: true, activity }), { status: 'ready', activity })
-  assert.equal(isFictional(activity), true)
-  assert.equal(isFictional(fictionalActivity({ 2030: [9] }, { fictional: false })), false)
-  assert.equal(isFictional({ source: { kind: 'fixture' } }), true)
 })
 
 // --- Server render of the real page component, with only the data loader stubbed.
@@ -203,96 +104,112 @@ const count = (html, text) => html.split(text).length - 1
 const sectionOrder = html => [...html.matchAll(/<section[^>]*id="([a-z]+)"/g)].map(m => m[1])
 const items = (html, slug) => (html.match(new RegExp(`<article data-slug="${slug}"[^>]*>.*?</article>`))?.[0].match(/<li>/g) || []).length
 
-test('home: accesses, alarm strip and blocks in the new order, without prediction, simulation, ranking or model names', () => {
-  const html = render({ prevention: prevention(), activity: { status: 'ready', activity: fictionalActivity({ 2030: [9, 9, 9, 9, 9, 9, 9, 9] }) } })
-  // "Sobre SIGARD" moved to the site footer (App.jsx): five blocks after the hero.
-  assert.deepEqual(sectionOrder(html), ['hoy', 'sintomas', 'reporte', 'datos', 'contactos'])
+test('home: accesses, alarm strip and blocks in the new order, without figures, prediction, simulation, ranking or model names', () => {
+  const html = render({ prevention: prevention() })
+  // "Sobre SIGARD" lives in the site footer (App.jsx); "La ciudad en números" was removed: four blocks after the hero.
+  assert.deepEqual(sectionOrder(html), ['hoy', 'sintomas', 'reporte', 'contactos'])
+  assert.doesNotMatch(html, /id="datos"|La ciudad en números|city-figures|fictional-notice|data-date|home-bars|calendario|situacion/)
   assert.match(html, /<\/nav><\/div><div class="home-hero-visual"><span class="home-photo home-photo-header"[^>]*><img [^>]*><\/span>/, 'header photo after the accesses')
   assert.match(html, /<\/header><aside class="home-alarm"/, 'alarm strip right after the hero')
   // Floating card over the photo: the published emergency number only.
   assert.match(html, /<a class="home-hero-card" data-testid="hero-call" href="tel:0000">.*?Llamá al 0000<\/strong>/)
   assert.ok(html.indexOf('data-testid="alarm-strip"') < html.indexOf('id="hoy"'))
-  assert.match(html, /data-testid="home-subtitle">[^<]*y cómo fueron los registros en años anteriores\.</)
-  // One data block holding the weeks and the calendar.
-  assert.equal(count(html, 'id="datos"'), 1)
-  assert.match(html, /<section[^>]*id="datos".*id="situacion".*id="calendario".*<\/section><section[^>]*id="contactos"/)
-  // Preview: 3 items per section with "Ver todo" to its anchor; alarm signs complete.
-  for (const slug of ['prevencion', 'control-vectorial', 'sintomas', 'consejos-medicos']) assert.equal(items(html, slug), PREVIEW_ITEMS, slug)
-  assert.equal(items(html, 'signos-alarma'), ITEMS)
-  assert.match(html, /<a class="home-more[^"]*" data-testid="see-all"[^>]*href="\/prevencion#prevenir"[^>]*>Ver todo<\/a>/)
-  assert.match(html, /<a class="home-more[^"]*" data-testid="see-all"[^>]*href="\/prevencion#sintomas"[^>]*>Ver todo<\/a>/)
-  assert.equal(count(html, 'data-testid="see-all"'), 2)
+  // Fixed subtitle (the long variant that depended on the figures is gone).
+  assert.match(html, /data-testid="home-subtitle">Cómo prevenirlo, qué síntomas observar y cómo avisar sobre un posible criadero\.</)
+  // Complete content: every item of every section, no "Ver todo" and no link to the old /prevencion anchors.
+  for (const slug of ALL_SLUGS) assert.equal(items(html, slug), ITEMS, slug)
+  assert.doesNotMatch(html, /data-testid="see-all"|Ver todo/)
+  assert.doesNotMatch(html, /\/prevencion#(prevenir|sintomas|contactos|mas-informacion)/)
   // Alarm strip: published title and every item, plus the published emergency call.
   const strip = html.match(/<aside class="home-alarm".*?<\/aside>/)[0]
   assert.ok(strip.includes(`<strong>Título ficticio signos-alarma:</strong> ${alarmLine(section('signos-alarma', 0)).text}`))
   assert.match(strip, /data-testid="alarm-call" href="tel:0000"/)
   // Every block has its small label over the title.
-  assert.equal(count(html, 'class="home-eyebrow"'), 5)
-  assert.match(html, /<a [^>]*href="\/prevencion#prevenir"[^>]*>Cómo prevenir<\/a>/)
+  assert.equal(count(html, 'class="home-eyebrow"'), 4)
+  assert.match(html, /<a class="home-cta-secondary" href="#hoy">Cómo prevenir<\/a>/)
   assert.match(html, /<a [^>]*href="\/prevencion#reportar"[^>]*>Reportar un posible criadero<\/a>/)
   assert.match(html, /<a [^>]*href="\/mapa"[^>]*>Ver el mapa <span aria-hidden="true">→<\/span><\/a>/)
+  assert.match(html, /<a [^>]*href="\/prevencion#centros"[^>]*>Buscar un centro de salud<\/a>/)
   // The tracking card shows only the shape of a code, never a real or invented one.
   assert.match(html, new RegExp(`data-testid="code-format">.*?<strong>${TRACKING_CODE_FORMAT}</strong>`))
   assert.ok([...html.matchAll(/SGD[^<"]*/g)].every(m => m[0] === TRACKING_CODE_FORMAT))
-  assert.equal(count(html, '<ul class="home-figures" data-testid="city-figures">'), 1)
   assert.doesNotMatch(html, /predic|simulaci|percentil|ranking|rf_|modelo|Random|radio censal/i)
   for (const slug of ALL_SLUGS) assert.match(html, new RegExp(`data-slug="${slug}"`))
   assert.equal(count(html, 'Fuente: <a href="https://example.org/s"'), ALL_SLUGS.length)
-  // A real (non-fixture) package: no prototype/demo wording and no claim of being official information.
-  const real = render({ prevention: prevention(), activity: { status: 'ready', activity: fictionalActivity({ 2030: [9, 9, 9, 9, 9, 9, 9, 9] }, { fictional: false }) } })
-  assert.doesNotMatch(real, /prototipo|demostraci|Información del Ministerio|Información clara y oficial/i)
+  assert.doesNotMatch(html, /prototipo|demostraci|Información del Ministerio|Información clara y oficial/i)
 })
 
-test('home with the fictional package: visible "Datos ficticios de demostración" in situation and calendar', () => {
-  const activity = fictionalActivity({ 2029: [5, 6, 7, 8, 9, 10, 11, 12], 2030: [9, null, 9, 9, 20, 20, 20, 20] })
-  const html = render({ prevention: prevention(), activity: { status: 'ready', activity } })
-  assert.equal(count(html, `data-testid="fictional-notice"`), 1)
-  assert.equal(count(html, `${FICTIONAL_NOTICE}.`), 1)
-  assert.equal(count(html, 'data-testid="data-date"'), 1)
-  assert.match(html, /Datos hasta el 3 de marzo de 2030\.<\/strong> Es una reconstrucción histórica: no muestra la situación actual\./)
-  assert.match(html, /Menos de 5/)
-  assert.doesNotMatch(html, />&lt;5</)
-  assert.match(html, /sin revelar valores protegidos/)
-  assert.match(html, /2022 no se incluye/)
-  // Protected rows carry no bar at all (regression: an unsized bar filled the whole track).
-  for (const row of html.match(/<li class="protected">.*?<\/li>/g)) assert.doesNotMatch(row, /bar-fill/)
-  const bars = (html.match(/<ol class="home-bars[^"]*".*?<\/ol>/g) || []).join('')
-  assert.equal(count(bars, 'class="bar-fill"'), (bars.match(/<li class=""/g) || []).length)
-  // Figures: a protected week inside the last 8 blocks the comparison; the last 4 are visible.
-  const figures = html.match(/<ul class="home-figures".*?<\/ul>/)[0]
-  assert.equal(count(figures, '<li'), 4)
-  assert.match(figures, /Últimas 4 semanas<\/span><strong>80<\/strong>/)
-  assert.match(figures, /Tendencia<\/span><strong>Sin comparación<\/strong>/)
-  assert.doesNotMatch(figures, /NaN|undefined|null/)
-  // A package that is not a fixture never carries the notice.
-  const real = render({ prevention: prevention(), activity: { status: 'ready', activity: fictionalActivity({ 2030: [9, 9, 9, 9] }, { fictional: false }) } })
-  assert.equal(count(real, 'data-testid="fictional-notice"'), 0)
-  assert.doesNotMatch(real, /ficticios de demostración/)
+test('home layout: prevention card first (whole row), then vector control and personal protection; care cards complete', () => {
+  const sections = [{ ...section('prevencion', 0), body: `${body('prevencion')}\n- Usá repelente ficticio y mosquiteros ficticios.` }, ...ALL_SLUGS.slice(1).map((slug, i) => section(slug, i + 1))]
+  const html = render({ prevention: { status: 'ready', data: { content: fictionalContent(), sections } } })
+  const cards = html.match(/<div class="home-cards numbered">.*?<\/section>/)[0]
+  assert.deepEqual([...cards.matchAll(/<article (?:data-slug="([a-z-]+)"|class="home-protection")/g)].map(m => m[1] || 'proteccion'), ['prevencion', 'control-vectorial', 'proteccion'])
+  assert.equal(items(html, 'prevencion'), ITEMS + 1, 'prevention list complete')
+  assert.match(html, /<div class="home-cards care">/)
+  assert.equal(items(html, 'signos-alarma'), ITEMS)
+  // The CSS: prevention card on the whole row with a three-column list, two equal-height cards below,
+  // care cards stretched to the same height; one column (and a one-column list) on a phone.
+  return readFile(new URL('../src/PublicHome.css', import.meta.url), 'utf8').then(css => {
+    assert.match(css, /\.home-cards:is\(\.numbered, \.care, \.extra\) \{ gap: 24px; align-items: stretch;/)
+    assert.match(css, /\.home-cards:is\(\.numbered, \.extra\) \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/)
+    assert.match(css, /\.home-cards\.numbered > article\[data-slug="prevencion"\] \{ grid-column: 1 \/ -1; \}/)
+    assert.match(css, /article\[data-slug="prevencion"\] > ul \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/)
+    assert.match(css, /@media \(max-width: 600px\) \{[^]*article\[data-slug="prevencion"\] > ul \{ grid-template-columns: 1fr; \}/)
+  })
 })
 
-test('home empty states: no package, no API, no published content', () => {
-  const disabled = render({ prevention: prevention({ slugs: [] }), activity: { status: 'disabled' } })
-  // One compact card with a single message; no calendar, weeks or "años anteriores" in the subtitle.
-  assert.equal(count(disabled, EMPTY.activityDisabled), 1)
-  const data = disabled.match(/<section class="home-band data" id="datos".*?<\/section>/)[0]
-  assert.match(data, /La ciudad en números<\/h2>/)
-  assert.equal(count(data, '<div class="home-empty" role="status"><p>'), 1)
-  assert.doesNotMatch(data, /home-figures|<strong>\d/)
-  assert.doesNotMatch(disabled, /id="(situacion|calendario)"|años anteriores/)
-  assert.match(disabled, /data-testid="home-subtitle">Cómo prevenirlo, qué síntomas observar y cómo avisar sobre un posible criadero\.</)
-  assert.equal(count(disabled, EMPTY.content), 2)
-  assert.doesNotMatch(disabled, /data-testid="(fictional-notice|data-date|trend)"/)
-  const unavailable = render({ prevention: { status: 'error' }, activity: { status: 'unavailable' } })
-  assert.equal(count(unavailable, EMPTY.activityUnavailable), 1)
+test('home symptoms: fixed scope sentence always; intro texts only when published, never the pending text', () => {
+  const plain = render({ prevention: prevention() })
+  const care = plain.match(/<section class="home-band tint" id="sintomas".*?<\/section>/)[0]
+  assert.match(care, /<h2 id="home-care-title">Síntomas y cuándo consultar<\/h2><p class="home-diagnosis" data-testid="diagnosis-note">SIGARD brinda orientación general; no realiza diagnósticos\.<\/p>/)
+  assert.equal(count(plain, 'SIGARD brinda orientación general; no realiza diagnósticos.'), 1)
+  assert.doesNotMatch(plain, /home-intro|home-principle|prevencion-resumen|prevencion-principio|sintomas-encabezado/)
+  assert.ok(!plain.includes(CONTENT_PENDING), 'no pending text for unpublished intro sections')
+
+  const html = render({ prevention: prevention({ extra: INTROS }) })
+  assert.ok(!html.includes(CONTENT_PENDING))
+  // Summary under «Qué podés hacer hoy», with its source.
+  assert.match(html, /<h2 id="home-today-title">Qué podés hacer hoy<\/h2><div class="home-intro" data-slug="prevencion-resumen"><p><span>Texto ficticio de prevencion-resumen\.<\/span><\/p><small class="section-source">Fuente: /)
+  // Principle inside the prevention card, between the card title and the list.
+  assert.match(html, /<article data-slug="prevencion"><h3>Título ficticio prevencion<\/h3><div class="home-principle" data-slug="prevencion-principio"><p class="home-principle-title">Título ficticio prevencion-principio<\/p><p><span>Texto ficticio de prevencion-principio\.<\/span><\/p><small class="section-source">Fuente: [^]*?<\/small><\/div><ul>/)
+  // Symptoms heading body first, then the fixed sentence; the section title does not change.
+  assert.match(html, /<h2 id="home-care-title">Síntomas y cuándo consultar<\/h2><div class="home-intro" data-slug="sintomas-encabezado"><p><span>Texto ficticio de sintomas-encabezado\.<\/span><\/p><small class="section-source">Fuente: [^]*?<\/small><\/div><p class="home-diagnosis"/)
+  assert.doesNotMatch(html, /Título ficticio sintomas-encabezado|Título ficticio prevencion-resumen/)
+  // Reserved intro slugs never reappear under «Más información preventiva».
+  assert.doesNotMatch(html, /id="mas-informacion"/)
+})
+
+test('home «Más información preventiva»: published sections outside the page slugs, complete, after the cards', () => {
+  const html = render({ prevention: prevention({ extra: [...INTROS, ...EXTRAS] }) })
+  const today = html.match(/<section class="home-band" id="hoy".*?<\/section>/)[0]
+  assert.equal(count(html, 'id="mas-informacion"'), 1)
+  assert.ok(today.indexOf('<div class="home-cards numbered">') < today.indexOf('id="mas-informacion"'), 'after the prevention cards, inside «hoy»')
+  const block = today.match(/<div id="mas-informacion".*$/)[0]
+  assert.match(block, /^<div id="mas-informacion" class="home-extra" aria-labelledby="home-extra-title"><h3 id="home-extra-title">Más información preventiva<\/h3><div class="home-cards extra">/)
+  assert.deepEqual([...block.matchAll(/<article data-slug="([a-z-]+)"><h3>([^<]+)<\/h3>/g)].map(m => [m[1], m[2]]), [['extra-ficticia-a', 'Extra ficticia A'], ['extra-ficticia-b', 'Extra ficticia B']])
+  for (const slug of ['extra-ficticia-a', 'extra-ficticia-b']) assert.equal(items(html, slug), ITEMS, `${slug} complete`)
+  assert.equal(count(block, 'Fuente: <a href="https://example.org/s"'), 2)
+  assert.doesNotMatch(block, /numbered|data-slug="(prevencion-resumen|prevencion-principio|sintomas-encabezado)"/)
+  // Without extra sections the block is not rendered.
+  assert.doesNotMatch(render({ prevention: prevention({ extra: INTROS }) }), /mas-informacion|Más información preventiva/)
+})
+
+test('home empty states: no API, no published content, loading', () => {
+  const empty = render({ prevention: prevention({ slugs: [] }) })
+  assert.equal(count(empty, EMPTY.content), 2)
+  assert.doesNotMatch(empty, /mas-informacion|home-intro|Ir a Prevención y ayuda|href="\/prevencion"/)
+  assert.match(empty, /data-testid="diagnosis-note"/)
+  const unavailable = render({ prevention: { status: 'error' } })
   assert.doesNotMatch(unavailable, /data-testid="alarm-strip"/)
-  assert.ok(unavailable.includes(EMPTY.contentError))
+  assert.equal(count(unavailable, EMPTY.contentError), 3)
   assert.doesNotMatch(unavailable, /data-testid="emergency-call"/)
-  const loading = render({ prevention: { status: 'loading' }, activity: { status: 'loading' } })
-  assert.match(loading, /Cargando los datos de la ciudad/)
+  const loading = render({ prevention: { status: 'loading' } })
+  assert.equal(count(loading, 'Cargando contenido…'), 2)
+  assert.match(loading, /Cargando teléfonos…/)
 })
 
 test('home emergency number follows the contacts rule', () => {
-  const published = render({ prevention: prevention({ emergencyStatus: 'publicado' }), activity: { status: 'disabled' } })
+  const published = render({ prevention: prevention({ emergencyStatus: 'publicado' }) })
   assert.match(published, /<a class="home-call" data-testid="emergency-call" href="tel:0000">/)
   assert.match(published, /Oficina ficticia/)
   assert.doesNotMatch(published, /Línea ficticia por confirmar|0800-000-0000/)
@@ -311,14 +228,14 @@ test('home emergency number follows the contacts rule', () => {
   assert.equal(count(published, 'data-testid="contacts-reviewed"'), 1)
   assert.equal(count(published, 'Revisado '), 1)
   assert.match(published, /<details class="home-sources"><summary>Fuentes oficiales \(1\)<\/summary>/)
-  const pending = render({ prevention: prevention({ emergencyStatus: 'vigencia_por_confirmar' }), activity: { status: 'disabled' } })
+  const pending = render({ prevention: prevention({ emergencyStatus: 'vigencia_por_confirmar' }) })
   assert.doesNotMatch(pending, /data-testid="(emergency-call|alarm-call)"|tel:0000"|Emergencia ficticia/)
   // Without a confirmed number the strip keeps the text and links to the symptoms block.
   const strip = pending.match(/<aside class="home-alarm".*?<\/aside>/)[0]
   assert.match(strip, /Título ficticio signos-alarma:/)
   assert.match(strip, /<a class="home-alarm-link" data-testid="alarm-link" href="#sintomas">/)
   assert.doesNotMatch(strip, /tel:/)
-  const none = render({ prevention: { status: 'ready', data: { content: { ...fictionalContent(), contacts: [] }, sections: [] } }, activity: { status: 'disabled' } })
+  const none = render({ prevention: { status: 'ready', data: { content: { ...fictionalContent(), contacts: [] }, sections: [] } } })
   assert.ok(none.includes(EMPTY.contacts))
 })
 
@@ -363,7 +280,7 @@ test('every place of the strip and the protection card are backed by the publish
 
 test('home render: strip with alt text, protection card, decorative header/report photos, all lazy', () => {
   const sections = [placesSection(), ...ALL_SLUGS.slice(1).map((slug, i) => section(slug, i + 1))]
-  const html = render({ prevention: { status: 'ready', data: { content: fictionalContent(), sections } }, activity: { status: 'disabled' } })
+  const html = render({ prevention: { status: 'ready', data: { content: fictionalContent(), sections } } })
   const strip = html.match(/<div class="home-places".*?<\/div>/)[0]
   assert.match(strip, /<h3>Revisá estos 3 lugares<\/h3>/)
   assert.deepEqual([...strip.matchAll(/data-place="([a-z]+)"/g)].map(m => m[1]), ['balde', 'tambor', 'canaleta'])
@@ -383,7 +300,7 @@ test('home render: strip with alt text, protection card, decorative header/repor
   assert.doesNotMatch(html.match(/<article data-slug="signos-alarma".*?<\/article>/)[0], /<img/)
   assert.ok([...html.matchAll(/<img src="([^"]+)"/g)].every(m => m[1].startsWith('/assets/')))
   // Without those words in the published text, neither the strip nor the card is rendered.
-  const plain = render({ prevention: prevention(), activity: { status: 'disabled' } })
+  const plain = render({ prevention: prevention() })
   assert.doesNotMatch(plain, /home-places|home-protection/)
 })
 

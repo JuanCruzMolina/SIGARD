@@ -84,7 +84,7 @@ test('root is the public home in every context (no redirect in dev); /dashboard 
     const html = render(App, slots)
     assert.doesNotMatch(html, /data-redirect|href="\/dashboard"/)
     assert.match(html, /<main>Dashboard<\/main>/)
-    assert.match(html, /<a[^>]*href="\/"[^>]*>Situación actual<\/a>/)
+    assert.match(html, /<a[^>]*href="\/"[^>]*>Inicio<\/a>/)
     // The home page no longer waits for the MVP publication (only /mapa uses it).
     assert.match(render(App, [null, '', null]), /<main>Dashboard<\/main>/)
     if (state.enabled) {
@@ -145,7 +145,7 @@ test('the Validación and Cómo funciona pages are gone: not in the menu, old UR
     state.enabled = enabled; state.path = '/'
     const html = render(App, slots)
     const menu = html.match(/<nav class="main-nav"[^]*?<\/nav>/)[0]
-    assert.deepEqual([...menu.matchAll(/>([^<>]+)<\/a>/g)].map(m => m[1]), ['Situación actual', 'Mapa público', 'Prevención y ayuda', 'Administración'])
+    assert.deepEqual([...menu.matchAll(/>([^<>]+)<\/a>/g)].map(m => m[1]), ['Inicio', 'Mapa público', 'Ayuda y reportes', 'Administración'])
     assert.doesNotMatch(html, /href="\/(validacion|metodologia)"|>Validación<|>Cómo funciona</)
     for (const path of ['/validacion', '/metodologia']) {
       state.path = path

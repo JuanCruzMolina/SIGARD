@@ -1,6 +1,7 @@
-// Browser check of the public home page (Situación actual) at 390 px and desktop.
-// Owns its Vite (5175) and two disposable loopback APIs: the generated fictional activity package
-// (plus the versioned public prevention guidance) and a disabled one (404) for the empty state.
+// Browser check of the public home page (Inicio) and of Ayuda y reportes (/prevencion) at 390 px
+// and desktop. Owns its Vite (5175) and two disposable loopback APIs, both with the versioned public
+// prevention guidance: one with the generated fictional activity package and a disabled one (404);
+// Inicio must look the same in both (it shows no figures).
 // Screenshots go to frontend/.tmp/public-home-review/<label>/ (ignored by Git); data/ is never written.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -10,10 +11,9 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ADMIN_API_PORTS, proxyRequest } from './browser-proxy.mjs'
 import { newRunDirectory, runLabel } from './private-output.mjs'
-import { auditAccessibility, tabReaches } from './browser-a11y.mjs'
+import { auditAccessibility } from './browser-a11y.mjs'
 import { spawnOwned } from './dev.mjs'
-import { EMPTY, FICTIONAL_NOTICE, PREVIEW_ITEMS } from '../src/services/publicHome.mjs'
-import { blockItemCount, parseRestrictedMarkdown } from '../src/services/preventionContent.mjs'
+import { blockItemCount, CONTENT_PENDING, INTRO_SLUGS, parseRestrictedMarkdown } from '../src/services/preventionContent.mjs'
 
 const require = createRequire(import.meta.url)
 const puppeteer = require(process.env.SIGARD_BROWSER_MODULE || 'puppeteer')
@@ -21,7 +21,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const outputBase = resolve(root, 'frontend/.tmp/public-home-review')
 const origin = 'http://127.0.0.1:5175'
 const delay = ms => new Promise(r => setTimeout(r, ms))
-const report = { checks: [], pageErrors: [], external: [], accessibility: [], fold: [], images: [], fixture: 'generated fictional activity package + versioned public prevention guidance' }
+const report = { checks: [], pageErrors: [], external: [], accessibility: [], fold: [], images: [], layout: [], fixture: 'generated fictional activity package + versioned public prevention guidance (+ fictional intro/extra sections in one check)' }
 const check = async (name, run) => { await run(); report.checks.push(name) }
 
 function startApi(fixture) {
@@ -47,6 +47,7 @@ async function openPage(browser, port) {
   await page.setRequestInterception(true)
   page.on('request', request => {
     const url = new URL(request.url())
+    if (ADMIN_API_PORTS.includes(url.port) && addExtra && url.pathname === '/api/v1/public/prevention' && request.method() === 'GET') return preventionWithExtra(request, port)
     if (ADMIN_API_PORTS.includes(url.port) && url.pathname.startsWith('/api/v1/')) return proxyRequest(request, `http://127.0.0.1:${port}${url.pathname}${url.search}`)
     if (!['127.0.0.1', 'localhost'].includes(url.hostname) && url.protocol.startsWith('http')) { report.external.push(url.origin); return request.abort() }
     return request.continue()
@@ -99,12 +100,16 @@ async function smallPhoneChecks(page, label, { call }) {
   }
 }
 
-// Changes shared by both states: alarm strip above the fold on a phone, complete alarm signs,
-// 3-item previews with "Ver todo", one data block, folded sources and a footer without MVP texts.
+// Shared by both API states: alarm strip above the fold on a phone, every section complete (no
+// preview, no «Ver todo»), the scope sentence of the symptoms block, no figures block, folded
+// sources and a footer without MVP texts.
 async function commonChecks(page, width, published, { call }) {
   const order = await page.$$eval('.public-home > section', n => n.map(e => e.id))
-  // "Sobre SIGARD" lives in the site footer now.
-  assert.deepEqual(order, ['hoy', 'sintomas', 'reporte', 'datos', 'contactos'])
+  // "Sobre SIGARD" lives in the site footer; "La ciudad en números" was removed.
+  assert.deepEqual(order, ['hoy', 'sintomas', 'reporte', 'contactos'])
+  assert.equal(await page.$('#datos'), null, 'sin bloque «La ciudad en números»')
+  assert.doesNotMatch(await page.$eval('.public-home', e => e.textContent), /La ciudad en números|Datos ficticios de demostración|Calendario de temporada/)
+  assert.equal(await page.$eval('[data-testid="home-subtitle"]', e => e.textContent), 'Cómo prevenirlo, qué síntomas observar y cómo avisar sobre un posible criadero.')
   assert.equal(await page.$eval('.public-home > header + aside', e => e.dataset.testid), 'alarm-strip')
   const strip = await page.$eval('[data-testid="alarm-strip"]', e => e.textContent)
   const alarm = published.find(section => section.slug === 'signos-alarma')
@@ -114,15 +119,20 @@ async function commonChecks(page, width, published, { call }) {
     if (width === 390) assert.ok(await aboveFold(page, '[data-testid="alarm-call"]', PHONE_MARGIN), `botón de emergencia visible sin scroll en 390 px: ${JSON.stringify(report.fold.at(-1))}`)
   }
   if (width === 390) assert.ok(await aboveFold(page, '[data-testid="alarm-strip"]', PHONE_MARGIN), `franja de alarma visible sin scroll en 390 px, con ${PHONE_MARGIN} px libres: ${JSON.stringify(report.fold.at(-1))}`)
-  assert.equal(await page.$$eval('article[data-slug="signos-alarma"] li', n => n.length), blockItemCount(parseRestrictedMarkdown(alarm.body)), 'signos de alarma completos')
-  for (const slug of ['prevencion', 'sintomas']) {
-    const total = blockItemCount(parseRestrictedMarkdown(published.find(section => section.slug === slug).body))
-    assert.ok(total > PREVIEW_ITEMS, `${slug} tiene más ítems que la vista previa`)
-    assert.equal(await page.$$eval(`article[data-slug="${slug}"] li`, n => n.length), PREVIEW_ITEMS, slug)
+  // Every published item of every card, nothing cut.
+  for (const slug of ['prevencion', 'control-vectorial', 'sintomas', 'consejos-medicos', 'signos-alarma']) {
+    const section = published.find(item => item.slug === slug)
+    const total = parseRestrictedMarkdown(section.body).reduce((sum, block) => sum + (block.type === 'list' ? block.items.length : 0), 0)
+    assert.equal(await page.$$eval(`article[data-slug="${slug}"] > ul > li`, n => n.length), total, `${slug} completo`)
   }
-  assert.deepEqual(await page.$$eval('[data-testid="see-all"]', n => n.map(e => [e.textContent, e.getAttribute('href'), e.closest('section').id])),
-    [['Ver todo', '/prevencion#prevenir', 'hoy'], ['Ver todo', '/prevencion#sintomas', 'sintomas']])
-  assert.equal(await page.$$eval('#datos', n => n.length), 1)
+  assert.ok(blockItemCount(parseRestrictedMarkdown(published.find(section => section.slug === 'prevencion').body)) > 3, 'la prevención tiene más de 3 ítems')
+  assert.equal(await page.$$eval('[data-testid="see-all"]', n => n.length), 0)
+  assert.doesNotMatch(await page.$eval('.public-home', e => e.textContent), /Ver todo/)
+  assert.equal(await page.$eval('#sintomas [data-testid="diagnosis-note"]', e => e.textContent), 'SIGARD brinda orientación general; no realiza diagnósticos.')
+  assert.match(await page.$eval('[data-testid="diagnosis-note"]', e => getComputedStyle(e).fontWeight), /^(600|700)$/)
+  // The versioned guidance publishes no intro sections: nothing is shown, never the pending text.
+  assert.equal(await page.$('.home-intro, .home-principle, #mas-informacion'), null)
+  assert.ok(!(await page.$eval('.public-home', e => e.textContent)).includes(CONTENT_PENDING))
   assert.match(await page.$eval('details.home-sources summary', e => e.textContent), /^Fuentes oficiales \(\d+\)$/)
   assert.equal(await page.$eval('details.home-sources', e => e.open), false)
   assert.equal(await page.$$eval('[data-testid="contacts-reviewed"]', n => n.length), 1)
@@ -131,10 +141,41 @@ async function commonChecks(page, width, published, { call }) {
   assert.doesNotMatch(footer, /Último corte epidemiológico disponible|Fuente técnica|respaldo estático local/)
   assert.match(footer, /No es un servicio oficial del Municipio ni del Ministerio de Salud y no reemplaza la consulta médica./)
   assert.doesNotMatch(await page.evaluate(() => document.body.textContent), /prototipo|Demostración local|Prototipo académico/i)
-  assert.equal(await page.$$eval('.public-home h2', n => n.filter(e => e.previousElementSibling?.classList.contains('home-eyebrow')).length), 5)
-  // Section backgrounds of the design: page, mint band (symptoms), white band (report), page, page.
+  assert.equal(await page.$$eval('.public-home h2', n => n.filter(e => e.previousElementSibling?.classList.contains('home-eyebrow')).length), 4)
+  // Section backgrounds of the design: page, mint band (symptoms), white band (report), page.
   const backgrounds = await page.$$eval('.public-home > section', n => n.map(e => getComputedStyle(e).backgroundColor))
-  assert.deepEqual(backgrounds, ['rgba(0, 0, 0, 0)', 'rgb(234, 244, 240)', 'rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'])
+  assert.deepEqual(backgrounds, ['rgba(0, 0, 0, 0)', 'rgb(234, 244, 240)', 'rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)'])
+}
+
+// Card layout of the design. 1440 px: prevention card on the whole row with its list in three
+// columns, vector control and personal protection side by side below (same height), the three care
+// cards of the same height. 390 px: one column everywhere.
+async function cardLayout(page, width) {
+  const boxes = await page.evaluate(() => {
+    const box = selector => { const e = document.querySelector(selector); if (!e) return null; const r = e.getBoundingClientRect(); return { left: Math.round(r.left), top: Math.round(r.top + scrollY), width: Math.round(r.width), height: Math.round(r.height) } }
+    const columns = selector => getComputedStyle(document.querySelector(selector)).gridTemplateColumns.split(' ').length
+    return { grid: box('#hoy .home-cards.numbered'), prevention: box('article[data-slug="prevencion"]'), vector: box('article[data-slug="control-vectorial"]'),
+      protection: box('#hoy .home-protection'), listColumns: columns('article[data-slug="prevencion"] > ul'),
+      care: [...document.querySelectorAll('.home-cards.care > article')].map(e => { const r = e.getBoundingClientRect(); return { left: Math.round(r.left), top: Math.round(r.top + scrollY), height: Math.round(r.height) } }) }
+  })
+  report.layout.push({ width, ...boxes })
+  const { grid, prevention, vector, protection, care } = boxes
+  assert.ok(protection, 'tarjeta «Protección personal» presente')
+  assert.equal(prevention.width, grid.width, `prevención a todo el ancho (${width})`)
+  if (width === 1440) {
+    assert.equal(boxes.listColumns, 3, 'lista de prevención en 3 columnas')
+    assert.ok(vector.top > prevention.top + prevention.height - 1 && protection.top === vector.top, 'control vectorial y protección en la fila de abajo')
+    assert.ok(protection.left > vector.left + vector.width - 1, 'protección a la derecha del control vectorial')
+    assert.equal(vector.height, protection.height, 'misma altura en la fila de dos')
+    assert.ok(Math.abs(vector.width - protection.width) <= 1 && vector.width < grid.width / 2, 'dos columnas iguales')
+    assert.equal(new Set(care.map(card => card.top)).size, 1, 'tarjetas de síntomas en una fila')
+    assert.equal(new Set(care.map(card => card.height)).size, 1, 'tarjetas de síntomas de igual altura')
+  } else {
+    assert.equal(boxes.listColumns, 1, 'lista de prevención en 1 columna')
+    for (const card of [vector, protection]) assert.deepEqual([card.left, card.width], [grid.left, grid.width], 'una columna en el celular')
+    assert.ok(vector.top > prevention.top && protection.top > vector.top, 'tarjetas apiladas')
+    assert.equal(new Set(care.map(card => card.left)).size, 1, 'síntomas apilados')
+  }
 }
 
 // Photos: every image has alt text or is marked decorative (alt="" inside aria-hidden), all load lazily
@@ -179,6 +220,32 @@ async function photoChecks(page, width) {
   assert.ok(unique.every(r => r.bytes > 0 && r.bytes < 150 * 1024), 'cada imagen pesa menos de 150 KB')
 }
 
+// Fictional intro and extra sections added to the published API answer, to check the blocks that
+// the versioned guidance does not publish (intro texts and «Más información preventiva»).
+const FICTIONAL_EXTRA = [
+  ...Object.values(INTRO_SLUGS).map((slug, i) => ({ slug, title: `Título ficticio de ${slug}`, body: `Texto ficticio de prueba para ${slug}.`, position: 900 + i,
+    source_label: 'Fuente ficticia de prueba', source_url: 'https://example.org/fuente-ficticia', version: 1 })),
+  ...['a', 'b', 'c'].map((letter, i) => ({ slug: `extra-ficticia-${letter}`, title: `Sección extra ficticia ${letter.toUpperCase()}`,
+    body: `Párrafo ficticio de la sección ${letter}.\n\n- Primer ítem ficticio.\n- Segundo ítem ficticio.`, position: 950 + i,
+    source_label: 'Fuente ficticia de prueba', source_url: 'https://example.org/fuente-ficticia', version: 1 })),
+]
+let addExtra = false
+// Same answer as the fixture API (headers included, as proxyRequest does) with the fictional sections added.
+async function preventionWithExtra(request, port) {
+  try {
+    const headers = { ...request.headers() }
+    delete headers.host
+    const response = await fetch(`http://127.0.0.1:${port}${new URL(request.url()).pathname}`, { headers })
+    const payload = await response.json()
+    payload.sections = [...payload.sections, ...FICTIONAL_EXTRA]
+    const responseHeaders = {}
+    response.headers.forEach((value, key) => { if (!['content-length', 'content-encoding', 'transfer-encoding', 'connection'].includes(key)) responseHeaders[key] = value })
+    await request.respond({ status: response.status, headers: responseHeaders, body: JSON.stringify(payload) })
+  } catch {
+    await request.abort('failed').catch(() => {})
+  }
+}
+
 let browser, vite, fixtureApi, disabledApi, output
 try {
   vite = spawnOwned(process.execPath, ['frontend/node_modules/vite/bin/vite.js', 'frontend', '--host', '127.0.0.1', '--port', '5175', '--strictPort'],
@@ -197,61 +264,105 @@ try {
   let page = await openPage(browser, port)
 
   for (const width of [390, 1440]) {
-    await check(`paquete ficticio a ${width} px: aviso visible, fecha del dato, tendencia y calendario`, async () => {
+    await check(`portada a ${width} px con un paquete de actividad autorizado: sin cifras, contenido completo y disposición del diseño`, async () => {
       await page.setViewport(viewport(width))
       await page.goto(`${origin}/`, { waitUntil: 'networkidle0' })
-      await page.waitForSelector('[data-testid="trend"]')
       await page.waitForSelector('.home-cards article')
-      const notices = await page.$$eval('[data-testid="fictional-notice"]', n => n.map(e => ({ text: e.textContent, visible: e.getBoundingClientRect().height > 0, section: e.closest('section').id })))
-      assert.deepEqual(notices.map(n => n.section), ['datos'])
-      assert.ok(notices.every(n => n.visible && n.text.startsWith(`${FICTIONAL_NOTICE}.`)))
-      assert.match(await page.$eval('#datos [data-testid="data-date"]', e => e.textContent), /^Datos hasta el \d+ de [a-z]+ de 2024\. Es una reconstrucción histórica/)
-      assert.match(await page.$eval('[data-testid="home-subtitle"]', e => e.textContent), /y cómo fueron los registros en años anteriores\.$/)
-      assert.ok(await page.$('#datos #situacion') && await page.$('#datos #calendario'), 'registros y calendario dentro de Datos de la ciudad')
       await commonChecks(page, width, published, { call: true })
-      assert.equal(await page.$$eval('#situacion .home-bars li', n => n.length), 8)
-      const calendarText = await page.$eval('#calendario', e => e.textContent)
-      assert.doesNotMatch(calendarText, /\bSE\b|[Bb]loque \d/)
+      await cardLayout(page, width)
       assert.doesNotMatch(await page.$eval('.public-home', e => e.textContent), /predic|simulaci|percentil|ranking|modelo|<5/i)
       assert.equal(await page.$$eval('[data-slug]', n => n.length), 5)
       assert.match(await page.$eval('[data-testid="emergency-call"]', e => e.getAttribute('href')), /^tel:/)
       await photoChecks(page, width)
-      await layout(page, `ficticio-${width}`)
-      await page.screenshot({ path: resolve(output, `portada-ficticia-${width}.png`), fullPage: true })
+      await layout(page, `portada-${width}`)
+      await page.screenshot({ path: resolve(output, `portada-${width}.png`), fullPage: true })
     })
   }
 
-  await check('paquete ficticio en 360×740 y 375×667: franja de alarma y 107 sin scroll, tres accesos, sin foto de encabezado', async () => {
-    await smallPhoneChecks(page, 'ficticio', { call: true })
+  await check('portada en 360×740 y 375×667: franja de alarma y 107 sin scroll, tres accesos, sin foto de encabezado', async () => {
+    await smallPhoneChecks(page, 'portada', { call: true })
   })
 
-  await check('calendario: los botones de año cambian el período mostrado, con teclado', async () => {
+  addExtra = true
+  for (const width of [1440, 390]) {
+    await check(`textos de introducción y «Más información preventiva» publicados (ficticios) a ${width} px`, async () => {
+      await page.setViewport(viewport(width))
+      await page.goto(`${origin}/`, { waitUntil: 'networkidle0' })
+      await page.waitForSelector('#mas-informacion')
+      const text = await page.$eval('.public-home', e => e.textContent)
+      assert.ok(!text.includes(CONTENT_PENDING))
+      assert.match(await page.$eval('#hoy .home-head .home-intro[data-slug="prevencion-resumen"]', e => e.textContent), /^Texto ficticio de prueba para prevencion-resumen\.Fuente: Fuente ficticia de prueba · versión 1$/)
+      // Principle between the card title and the list, with its source.
+      const principle = await page.$eval('article[data-slug="prevencion"]', a => [...a.children].map(e => e.className || e.tagName))
+      assert.deepEqual(principle.slice(0, 3), ['H3', 'home-principle', 'UL'])
+      assert.equal(await page.$eval('.home-principle-title', e => e.textContent), 'Título ficticio de prevencion-principio')
+      assert.deepEqual(await page.$$eval('#sintomas .home-head > div > *', n => n.map(e => e.className || e.tagName)), ['home-eyebrow', 'H2', 'home-intro', 'home-diagnosis'])
+      assert.equal(await page.$eval('#home-care-title', e => e.textContent), 'Síntomas y cuándo consultar')
+      // «Más información preventiva»: inside «hoy», after the cards; reserved slugs never repeated.
+      assert.equal(await page.$eval('#mas-informacion', e => e.closest('section').id), 'hoy')
+      assert.equal(await page.$eval('#mas-informacion > h3', e => e.textContent), 'Más información preventiva')
+      assert.deepEqual(await page.$$eval('#mas-informacion article', n => n.map(e => e.dataset.slug)), ['extra-ficticia-a', 'extra-ficticia-b', 'extra-ficticia-c'])
+      assert.deepEqual(await page.$$eval('#mas-informacion article', n => n.map(e => e.querySelectorAll('li').length)), [2, 2, 2])
+      assert.equal(await page.$$eval('#mas-informacion .section-source', n => n.length), 3)
+      const columns = await page.$eval('#mas-informacion .home-cards', e => getComputedStyle(e).gridTemplateColumns.split(' ').length)
+      assert.equal(columns, width === 1440 ? 2 : 1)
+      assert.equal(await page.$eval('#mas-informacion article', e => getComputedStyle(e, '::before').content), 'none', 'sin número')
+      await layout(page, `introducciones-${width}`)
+      await page.screenshot({ path: resolve(output, `portada-introducciones-${width}.png`), fullPage: true })
+    })
+  }
+
+  await check('anclas viejas de /prevencion: redirigen a Inicio y se desplazan al bloque; #seguimiento?codigo= no se redirige', async () => {
     await page.setViewport(viewport(1440))
-    await page.goto(`${origin}/`, { waitUntil: 'networkidle0' })
-    await page.waitForSelector('#calendario')
-    const years = await page.$$eval('.home-years button', n => n.map(e => e.textContent))
-    assert.deepEqual(years, ['2020', '2021', '2023', '2024'])
-    assert.ok(await tabReaches(page, '.home-years button'), 'botón de año alcanzable con Tab')
-    await page.click('.home-years button:first-child')
-    await page.waitForFunction(() => document.querySelector('#calendario [data-testid="calendar-year"]')?.textContent.endsWith('2020'))
-    assert.equal(await page.$eval('.home-years button:first-child', e => e.getAttribute('aria-pressed')), 'true')
-    assert.equal(await page.$$eval('#calendario .home-bars li', n => n.length), 13)
-    assert.ok((await page.$$eval('#calendario .home-bars li.protected', n => n.length)) > 0)
-    assert.equal(await page.$$eval('.home-bars li.protected .bar-fill', n => n.length), 0)
-    assert.doesNotMatch(await page.$eval('[data-testid="peaks"]', e => e.textContent), /de (\d{4}) de \d{4}/)
+    for (const [from, hash] of [['#prevenir', '#hoy'], ['#sintomas', '#sintomas'], ['#contactos', '#contactos'], ['#mas-informacion', '#mas-informacion']]) {
+      await page.goto(`${origin}/prevencion${from}`, { waitUntil: 'networkidle0' })
+      await page.waitForFunction(h => location.pathname === '/' && location.hash === h, {}, hash)
+      await page.waitForSelector(hash)
+      await page.waitForFunction(s => { const r = document.querySelector(s).getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0 && scrollY > 0 }, {}, hash)
+    }
+    await page.goto(`${origin}/prevencion#seguimiento?codigo=SGD-RPT-ABC123`, { waitUntil: 'networkidle0' })
+    await page.waitForSelector('#tracking-code')
+    assert.equal(await page.evaluate(() => location.pathname + location.hash), '/prevencion#seguimiento?codigo=SGD-RPT-ABC123')
+    assert.equal(await page.$eval('#tracking-code', e => e.value), 'SGD-RPT-ABC123')
+    for (const anchor of ['#reportar', '#centros']) {
+      await page.goto(`${origin}/prevencion${anchor}`, { waitUntil: 'networkidle0' })
+      await page.waitForSelector(anchor)
+      assert.equal(await page.evaluate(() => location.pathname + location.hash), `/prevencion${anchor}`)
+    }
   })
+  addExtra = false
+
+  for (const width of [1440, 390]) {
+    await check(`Ayuda y reportes a ${width} px: sólo centros, reporte y seguimiento`, async () => {
+      await page.setViewport(viewport(width))
+      await page.goto(`${origin}/prevencion`, { waitUntil: 'networkidle0' })
+      await page.waitForSelector('.facility-marker')
+      assert.equal(await page.$eval('.prevention-hero .prv-eyebrow', e => e.textContent), 'Ayuda y reportes')
+      assert.equal(await page.$eval('#prevention-page-title', e => e.textContent), 'Atención cerca tuyo y un canal para avisar')
+      assert.deepEqual(await page.$$eval('.section-nav a', n => n.map(e => [e.getAttribute('href'), e.textContent])), [['#centros', 'Centros de salud'], ['#reportar', 'Reportar'], ['#seguimiento', 'Seguimiento']])
+      assert.equal(await page.$('#prevenir, #sintomas, #contactos, #mas-informacion, .source-section, .contact-list'), null)
+      assert.ok(await page.$('#centros') && await page.$('#reportar') && await page.$('#seguimiento'))
+      assert.match(await page.$eval('.emergency-panel a', e => e.getAttribute('href')), /^tel:\d+$/)
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `desborde horizontal en Ayuda y reportes (${width})`)
+      assert.deepEqual(await page.$$eval('.main-nav a', n => n.map(e => e.textContent).filter(t => t !== 'Actividad registrada')), ['Inicio', 'Mapa público', 'Ayuda y reportes', 'Administración'])
+      await page.screenshot({ path: resolve(output, `ayuda-y-reportes-${width}.png`), fullPage: true })
+    })
+  }
 
   await check('los tres accesos llevan a su destino', async () => {
     await page.setViewport({ width: 390, height: 900 })
-    for (const [label, path, anchor] of [['Cómo prevenir', '/prevencion', '#prevenir'], ['Reportar un posible criadero', '/prevencion', '#reportar']]) {
-      await page.goto(`${origin}/`, { waitUntil: 'networkidle0' })
-      const [link] = await page.$$(`xpath/.//nav[@aria-label="Accesos principales"]//a[contains(., "${label}")]`)
-      await link.click()
-      await page.waitForFunction(p => location.pathname === p, {}, path)
-      await page.waitForSelector(anchor)
-      await page.waitForFunction(s => { const r = document.querySelector(s).getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0 }, {}, anchor)
-      assert.ok(await inViewport(page, anchor), `${anchor} visible`)
-    }
+    await page.goto(`${origin}/`, { waitUntil: 'networkidle0' })
+    await page.waitForSelector('.home-cards article')
+    await page.click('nav[aria-label="Accesos principales"] a[href="#hoy"]')
+    await page.waitForFunction(() => location.pathname === '/' && location.hash === '#hoy')
+    await page.waitForFunction(() => { const r = document.querySelector('#hoy').getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0 && scrollY > 0 })
+    await page.goto(`${origin}/`, { waitUntil: 'networkidle0' })
+    const [link] = await page.$$('xpath/.//nav[@aria-label="Accesos principales"]//a[contains(., "Reportar un posible criadero")]')
+    await link.click()
+    await page.waitForFunction(() => location.pathname === '/prevencion')
+    await page.waitForSelector('#reportar')
+    await page.waitForFunction(s => { const r = document.querySelector(s).getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0 }, {}, '#reportar')
+    assert.ok(await inViewport(page, '#reportar'), '#reportar visible')
     await page.goto(`${origin}/`, { waitUntil: 'networkidle0' })
     await page.click('nav[aria-label="Accesos principales"] a[href="/mapa"]')
     await page.waitForFunction(() => location.pathname === '/mapa' && document.querySelector('.page-intro h1')?.textContent === 'Mapa público agregado')
@@ -269,29 +380,25 @@ try {
   await page.close()
   await fixtureApi.stop()
 
+  // Without an authorized activity package (404) Inicio is the same: it never depended on it.
   disabledApi = startApi(false)
   const off = await disabledApi.ready
   assert.equal((await fetch(`http://127.0.0.1:${off.port}/api/v1/public/activity`)).status, 404)
   const offPublished = (await (await fetch(`http://127.0.0.1:${off.port}/api/v1/public/prevention`)).json()).sections
   page = await openPage(browser, off.port)
   for (const width of [390, 1440]) {
-    await check(`estado vacío a ${width} px: sin paquete autorizado, sin aviso ficticio ni cifras`, async () => {
+    await check(`sin paquete autorizado a ${width} px: la misma portada, sin cifras ni avisos de datos`, async () => {
       await page.setViewport(viewport(width))
       await page.goto(`${origin}/`, { waitUntil: 'networkidle0' })
-      await page.waitForSelector('#datos .home-empty')
       await page.waitForSelector('.home-cards article')
-      assert.deepEqual(await page.$$eval('#datos .home-empty', n => n.map(e => e.textContent)), [EMPTY.activityDisabled])
-      assert.equal(await page.$('#situacion, #calendario'), null)
-      assert.equal(await page.$('[data-testid="fictional-notice"]'), null)
-      assert.equal(await page.$('.home-bars'), null)
-      assert.equal(await page.$eval('[data-testid="home-subtitle"]', e => e.textContent), 'Cómo prevenirlo, qué síntomas observar y cómo avisar sobre un posible criadero.')
       await commonChecks(page, width, offPublished, { call: true })
-      await layout(page, `vacio-${width}`)
-      await page.screenshot({ path: resolve(output, `portada-vacia-${width}.png`), fullPage: true })
+      await cardLayout(page, width)
+      await layout(page, `sin-paquete-${width}`)
+      await page.screenshot({ path: resolve(output, `portada-sin-paquete-${width}.png`), fullPage: true })
     })
   }
-  await check('estado vacío en 360×740 y 375×667: franja de alarma y 107 sin scroll, tres accesos, sin foto de encabezado', async () => {
-    await smallPhoneChecks(page, 'vacio', { call: true })
+  await check('sin paquete autorizado en 360×740 y 375×667: franja de alarma y 107 sin scroll, tres accesos, sin foto de encabezado', async () => {
+    await smallPhoneChecks(page, 'sin-paquete', { call: true })
   })
   assert.deepEqual(report.pageErrors, [])
   assert.equal(disabledApi.errors(), '')

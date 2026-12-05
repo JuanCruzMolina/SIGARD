@@ -1,11 +1,11 @@
-/* Prevención y ayuda v2 (docs/diseno/prevencion-v2). Phone first is not used here because the page
+/* Ayuda y reportes (docs/diseno/prevencion-v2, ayuda-v3). Phone first is not used here because the page
    keeps the markup and classes of Prevention.css (shared with Administración): every rule is scoped
    to .prevention-page and overrides the former public look. Colours, fonts, radii and the focus ring
    are the login tokens (--sg-*, defined on :root in components/AdminLogin.css, always loaded by
    App.jsx through StaffHeader). Text is never under 16 px; touch targets are at least 44 × 44 px. */
 .prevention-page {
   --prv-gutter: max(20px, calc((100% - 1200px) / 2));
-  --prv-soft: #ecf7f3; /* --sg-mint 55 % over white: symptoms band, legend, checked option */
+  --prv-soft: #ecf7f3; /* --sg-mint 55 % over white: legend, checked option, consent boxes */
   --prv-ring: 0 0 0 2px #fff, 0 0 0 5px var(--sg-green);
   display: block;
   color: var(--sg-ink);
@@ -19,7 +19,7 @@
 
 /* Focus: the login ring (green, 3 px) on light surfaces; white on the dark ones. */
 .prevention-page :is(a, button, summary, .leaflet-container):focus-visible { outline: 3px solid var(--sg-green); outline-offset: 2px; }
-.prevention-page :is(.prevention-hero, .status-section, .contact-alarm, .contact-emergency) :is(a, button):focus-visible { outline-color: #fff; }
+.prevention-page :is(.prevention-hero, .status-section) :is(a, button):focus-visible { outline-color: #fff; }
 .prevention-page :is(input, select, textarea):focus { outline: none; }
 .prevention-page :is(input:not([type="radio"], [type="checkbox"]), select, textarea):focus-visible { border-color: var(--sg-green); box-shadow: inset 0 0 0 1px var(--sg-green), var(--prv-ring); }
 .prevention-page :is(input[type="radio"], input[type="checkbox"]):focus-visible { box-shadow: var(--prv-ring); }
@@ -32,7 +32,6 @@
 .prevention-page .prv-tile svg { width: 24px; height: 24px; }
 .prevention-page .prv-tile.solid { color: #fff; background: var(--sg-green); }
 .prevention-page .prv-tile.alarm { color: #fff; background: var(--sg-red); }
-.prevention-page .prv-count, .prevention-page .prv-badge { width: max-content; padding: 4px 12px; color: var(--sg-green); background: var(--sg-mint); border-radius: var(--sg-radius-pill); font-size: 16px; line-height: 24px; font-weight: 600; white-space: nowrap; }
 .prevention-page .prv-dots { margin: 0; padding: 0; list-style: none; }
 .prevention-page .prv-dots li { position: relative; margin: 0 0 12px; padding-left: 20px; }
 .prevention-page .prv-dots li::before { content: ''; position: absolute; top: 9px; left: 0; width: 7px; height: 7px; background: var(--sg-green); border-radius: 50%; }
@@ -43,7 +42,6 @@
 .prevention-page .prv-button.outline:hover:not(:disabled) { background: var(--sg-canvas); }
 .prevention-page .section-source { margin-top: 16px; color: var(--sg-muted); font-size: 16px; line-height: 24px; }
 .prevention-page .section-source a { color: inherit; }
-.prevention-page .content-pending { color: var(--sg-muted); }
 .prevention-page :is(.primary-button, .secondary-button, .text-button) { font-size: 16px; }
 
 /* Hero */
@@ -73,52 +71,9 @@
 /* Sections: full-width bands, content on the 1200 px column. */
 .prevention-page .prevention-content { max-width: none; margin: 0; padding: 0; }
 .prevention-page .info-section { padding: 88px var(--prv-gutter); scroll-margin-top: 170px; border-bottom: 0; }
-.prevention-page .symptoms-section { background: var(--prv-soft); }
-.prevention-page .contact-section, .prevention-page .source-section { background: #fff; }
 .prevention-page .info-section-heading { margin: 0 0 40px; display: block; }
-.prevention-page .info-section-heading h2, .prevention-page .source-section h2 { max-width: none; margin: 0; color: var(--sg-dark); font-size: 40px; line-height: 48px; }
-.prevention-page .info-section-heading > p:not(.prv-eyebrow, .prv-badge), .prevention-page .info-section-heading > .section-intro { max-width: 760px; margin-top: 12px; }
-.prevention-page .info-section-heading > p:not(.prv-eyebrow, .prv-badge), .prevention-page .section-intro p { color: var(--sg-muted); font-size: 18px; line-height: 28px; }
-.prevention-page .section-intro p + p { margin-top: 8px; }
-
-/* Prevention */
-.prevention-page .prevention-layout { display: grid; grid-template-columns: minmax(0, 1fr) 400px; align-items: start; gap: 24px; }
-.prevention-page .prevention-actions { padding: 32px; }
-.prevention-page .prevention-principle { margin: 0 0 16px; padding: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; color: var(--sg-ink); background: none; border-radius: 0; }
-.prevention-page .prevention-principle h3 { margin: 4px 0 0; color: var(--sg-dark); font-size: 20px; line-height: 28px; }
-.prevention-page .prevention-principle p { margin: 8px 0 0; color: var(--sg-muted); font-size: 16px; line-height: 24px; }
-.prevention-page .prevention-principle .content-pending { margin: 4px 0 0; }
-.prevention-page .prevention-principle .section-source, .prevention-page .prevention-principle .section-source a { color: var(--sg-muted); }
-.prevention-page .action-list { margin: 0; padding: 0; display: block; columns: 2; column-gap: 40px; list-style: none; background: none; border-radius: 0; box-shadow: none; }
-.prevention-page .action-list li { min-height: 0; padding: 16px 0; display: flex; align-items: flex-start; gap: 16px; break-inside: avoid; border-right: 0; border-bottom: 1px solid var(--sg-line); }
-.prevention-page .action-list li:last-child { border-bottom: 1px solid var(--sg-line); }
-/* Lucide «check» (2 px line) on a green disc, drawn with CSS because the items are published Markdown. */
-.prevention-page .action-list li::before { content: ''; width: 28px; height: 28px; flex: none; background: var(--sg-green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 16px no-repeat; border-radius: 50%; }
-.prevention-page .action-list p { margin: 2px 0 0; color: var(--sg-ink); font-size: 16px; line-height: 24px; }
-.prevention-page .section-body > p { color: var(--sg-ink); font-size: 16px; line-height: 24px; }
-.prevention-page .vector-note { margin: 0; padding: 32px; display: block; background: var(--sg-mint); border-radius: var(--sg-radius-card); box-shadow: none; }
-.prevention-page .vector-note h3 { margin: 16px 0 12px; color: var(--sg-dark); font-size: 20px; line-height: 28px; }
-.prevention-page .vector-note p { color: var(--sg-muted); font-size: 16px; line-height: 24px; }
-
-/* Symptoms */
-.prevention-page .symptom-columns { display: grid; grid-template-columns: minmax(0, 1fr) 400px; align-items: start; gap: 24px; }
-.prevention-page .symptom-columns article { padding: 32px; border-radius: var(--sg-radius-card); }
-.prevention-page .symptom-card { display: grid; grid-template-columns: 1fr 1fr; }
-.prevention-page .symptom-card > div:only-child { grid-column: 1 / -1; }
-.prevention-page .symptom-block { padding-right: 32px; }
-.prevention-page .care-advice { margin: 0; padding: 0 0 0 32px; border-top: 0; border-left: 1px solid var(--sg-line); }
-.prevention-page .symptom-columns h3, .prevention-page .care-advice h3 { margin: 20px 0 12px; color: var(--sg-dark); font-size: 20px; line-height: 28px; }
-.prevention-page .symptom-columns :is(p, ul) { color: var(--sg-ink); font-size: 16px; line-height: 24px; }
-.prevention-page .care-advice p { margin: 0 0 12px; color: var(--sg-ink); font-size: 16px; font-weight: 400; }
-.prevention-page .care-advice p:first-of-type { font-weight: 600; }
-.prevention-page .symptom-columns article.alarm-panel { color: var(--sg-red); background: var(--sg-red-soft); border: 1px solid var(--sg-red-line); box-shadow: none; }
-.prevention-page .symptom-columns .alarm-panel h3 { color: var(--sg-red); }
-.prevention-page .symptom-columns .alarm-panel :is(ul, p) { color: var(--sg-red); }
-.prevention-page .alarm-panel .prv-dots li::before { background: var(--sg-red); }
-.prevention-page .alarm-panel .emergency-call { width: 100%; min-height: 44px; margin-top: 8px; padding: 8px 16px; display: flex; align-items: center; justify-content: center; color: #fff; background: var(--sg-red); border-radius: var(--sg-radius); font-size: 16px; font-weight: 600; text-decoration: none; }
-.prevention-page .alarm-panel .emergency-call:hover { background: #961d23; }
-.prevention-page .symptom-sources { margin-top: 40px; }
-.prevention-page .symptom-sources .section-source { display: block; margin: 0; }
+.prevention-page .info-section-heading h2 { max-width: none; margin: 0; color: var(--sg-dark); font-size: 40px; line-height: 48px; }
+.prevention-page .info-section-heading > p:not(.prv-eyebrow) { max-width: 760px; margin-top: 12px; color: var(--sg-muted); font-size: 18px; line-height: 28px; }
 
 /* Health facilities */
 .prevention-page .facility-card { overflow: hidden; }
@@ -164,30 +119,6 @@
 .prevention-page .facility-list strong { font-size: 16px; }
 .prevention-page .facility-list span { color: var(--sg-muted); font-size: 16px; line-height: 24px; }
 .prevention-page .directory-notice { margin: 16px 0 0; color: var(--sg-muted); font-size: 16px; line-height: 24px; }
-
-/* Useful phones */
-.prevention-page .contact-section .info-section-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0 24px; }
-.prevention-page .contact-section .prv-eyebrow { grid-column: 1 / -1; }
-.prevention-page .contact-section .prv-badge { margin-bottom: 8px; }
-.prevention-page .contact-list { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; gap: 24px; list-style: none; }
-.prevention-page .contact-list li { min-width: 0; padding: 24px 20px; display: flex; flex-direction: column; align-items: flex-start; background: #fff; border: 1px solid var(--sg-line); border-radius: var(--sg-radius-card); box-shadow: var(--sg-shadow); }
-.prevention-page .contact-list h3 { margin: 0 0 12px; color: var(--sg-dark); font-size: 20px; line-height: 28px; }
-.prevention-page .contact-list p { margin: 0; color: var(--sg-muted); font-size: 16px; line-height: 24px; }
-.prevention-page .contact-list .contact-number { margin: 12px 0 16px; color: var(--sg-dark); font: 600 40px/48px var(--sg-font-title); overflow-wrap: anywhere; }
-.prevention-page .contact-list .contact-number.long { font-size: 28px; line-height: 36px; white-space: nowrap; }
-.prevention-page .contact-list .contact-extra { margin: -4px 0 16px; color: var(--sg-green); font-weight: 600; }
-.prevention-page .contact-list .contact-extra a { margin: 0; display: inline; color: inherit; font-size: inherit; font-weight: inherit; white-space: nowrap; }
-.prevention-page .contact-call { min-height: 44px; margin-top: auto; padding: 8px 20px; display: inline-flex; align-items: center; color: #fff; background: var(--sg-green); border-radius: var(--sg-radius); font-size: 16px; font-weight: 600; text-decoration: none; }
-.prevention-page .contact-call:hover { background: var(--sg-dark); }
-.prevention-page .contact-list li:is(.contact-alarm, .contact-emergency) { border: 0; box-shadow: none; }
-.prevention-page .contact-list li.contact-alarm { background: var(--sg-red); }
-.prevention-page .contact-list li.contact-emergency { background: var(--sg-dark); }
-.prevention-page :is(.contact-alarm, .contact-emergency) :is(h3, .contact-number) { color: #fff; }
-.prevention-page .contact-alarm p { color: #fde3e1; }
-.prevention-page .contact-emergency p { color: var(--sg-panel-text); }
-.prevention-page .contact-alarm .contact-call { color: var(--sg-red); background: #fff; }
-.prevention-page .contact-emergency .contact-call { color: var(--sg-dark); background: #fff; }
-.prevention-page :is(.contact-alarm, .contact-emergency) .contact-call:hover { background: var(--sg-canvas); }
 
 /* Anonymous report */
 .prevention-page .report-band { padding-bottom: 88px; }
@@ -256,20 +187,6 @@
 .prevention-page .status-result p { color: var(--sg-panel-text); font-size: 16px; }
 .prevention-page .status-result strong { font-size: 16px; }
 
-/* Extra published sections */
-.prevention-page .extra-section-list article { padding: 32px; }
-.prevention-page .extra-section-list h3 { margin: 0 0 12px; color: var(--sg-dark); font-size: 20px; line-height: 28px; }
-.prevention-page .extra-section-list :is(p, ul) { color: var(--sg-ink); font-size: 16px; line-height: 24px; }
-
-/* Sources */
-.prevention-page .source-section { padding: 88px var(--prv-gutter); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); gap: 64px; }
-.prevention-page .source-section > div > p:last-child { max-width: 400px; margin-top: 16px; color: var(--sg-muted); font-size: 16px; line-height: 24px; }
-.prevention-page .source-section ul { margin: 0; padding: 0; columns: 2; column-gap: 40px; list-style: none; }
-.prevention-page .source-section li { padding: 16px 0; display: flex; flex-direction: column; gap: 4px; break-inside: avoid; border-top: 0; border-bottom: 1px solid var(--sg-line); }
-.prevention-page .source-section a { min-height: 24px; color: var(--sg-green); font-size: 16px; font-weight: 600; line-height: 24px; text-underline-offset: 3px; }
-.prevention-page .external-icon { width: 20px; height: 20px; margin-left: 8px; vertical-align: -4px; }
-.prevention-page .source-section li span { color: var(--sg-muted); font-size: 16px; text-align: left; }
-
 @media (min-width: 1281px) {
   /* The site header is sticky and 82 px high here: the index stays right under it. */
   .prevention-page .section-nav { position: sticky; top: 82px; z-index: 1050; }
@@ -277,15 +194,13 @@
 
 @media (max-width: 1280px) {
   .prevention-page .info-section, .prevention-page .status-section { scroll-margin-top: 160px; }
-  .prevention-page .contact-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 1100px) {
   .prevention-page .prevention-hero { grid-template-columns: minmax(0, 1fr); gap: 40px; }
   .prevention-page .emergency-panel { max-width: 480px; }
-  .prevention-page :is(.prevention-layout, .symptom-columns, .facility-explorer) { grid-template-columns: minmax(0, 1fr); }
+  .prevention-page .facility-explorer { grid-template-columns: minmax(0, 1fr); }
   .prevention-page .facility-map-wrap, .prevention-page .facility-map { min-height: 420px; }
-  .prevention-page .contact-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .prevention-page .report-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "privacy" "form" "next"; }
 }
 
@@ -297,23 +212,13 @@
   .prevention-page .section-nav ul { display: contents; }
   .prevention-page .info-section { padding: 56px 20px; }
   .prevention-page .info-section-heading { margin-bottom: 32px; }
-  .prevention-page .info-section-heading h2, .prevention-page .source-section h2 { font-size: 28px; line-height: 36px; }
-  .prevention-page .info-section-heading > p:not(.prv-eyebrow, .prv-badge), .prevention-page .section-intro p { font-size: 16px; line-height: 24px; }
-  .prevention-page .prevention-actions { padding: 24px; }
-  .prevention-page .prevention-principle { flex-direction: column; gap: 12px; }
-  .prevention-page .action-list { columns: 1; }
-  .prevention-page .vector-note, .prevention-page .symptom-columns article { padding: 24px; }
-  .prevention-page .symptom-card { grid-template-columns: minmax(0, 1fr); }
-  .prevention-page .symptom-block { padding-right: 0; }
-  .prevention-page .symptom-card > .care-advice { margin-top: 12px; padding: 24px 0 0; border-top: 1px solid var(--sg-line); border-left: 0; }
+  .prevention-page .info-section-heading h2 { font-size: 28px; line-height: 36px; }
+  .prevention-page .info-section-heading > p:not(.prv-eyebrow) { font-size: 16px; line-height: 24px; }
   .prevention-page .facility-controls { padding: 20px; grid-template-columns: minmax(0, 1fr); }
   .prevention-page .facility-legend { padding: 12px 20px; flex-wrap: wrap; }
   .prevention-page .facility-map-wrap, .prevention-page .facility-map { min-height: 280px; height: 280px; }
   .prevention-page .facility-detail { padding: 24px 20px; }
   .prevention-page .facility-list summary { padding: 16px 20px; }
-  .prevention-page .contact-section .info-section-heading { grid-template-columns: minmax(0, 1fr); }
-  .prevention-page .contact-section .prv-badge { margin: 12px 0 0; }
-  .prevention-page .contact-list { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .prevention-page .report-band { padding-bottom: 56px; }
   .prevention-page .report-section { padding-bottom: 40px; }
   .prevention-page .report-form { padding: 24px 20px; }
@@ -326,8 +231,6 @@
   .prevention-page .status-section { margin: 0 20px; padding: 24px; grid-template-columns: minmax(0, 1fr); }
   .prevention-page .status-controls { grid-template-columns: minmax(0, 1fr); }
   .prevention-page .status-submit { width: 100%; }
-  .prevention-page .source-section { padding: 56px 20px; grid-template-columns: minmax(0, 1fr); gap: 32px; }
-  .prevention-page .source-section ul { columns: 1; }
 }
 
 @media (max-width: 640px) {

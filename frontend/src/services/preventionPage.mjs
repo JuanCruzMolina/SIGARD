@@ -1,4 +1,4 @@
-// Helpers of /prevencion (Prevención y ayuda).
+// Helpers of /prevencion (Ayuda y reportes).
 // «En esta página»: which section the index marks as current (aria-current).
 // `tops` lists [id, top of the section relative to the viewport] in page order; a section becomes
 // current once its top passes `threshold` (the bottom of the sticky header and index plus a margin).
@@ -11,27 +11,17 @@ export function activeSection(tops, threshold, atPageEnd = false) {
   return current
 }
 
-const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
-// 2026-08-19 → 19/08/2026 and «19 de agosto de 2026»; anything else is shown as received.
-export const shortDate = date => ISO_DATE.test(date || '') ? date.split('-').reverse().join('/') : date
-export function longDate(date) {
-  if (!ISO_DATE.test(date || '')) return date
-  const [year, month, day] = date.split('-').map(Number)
-  return `${day} de ${MONTHS[month - 1]} de ${year}`
+// The id an anchor names («#sintomas» → «sintomas»), decoded. A malformed escape such as «#%»
+// is returned as received instead of throwing, so a mistyped link never breaks the page.
+export function hashId(hash) {
+  const id = String(hash || '').replace(/^#/, '')
+  try { return decodeURIComponent(id) } catch { return id }
 }
 
-// Phone cards: consecutive contacts with the same label and no category (the municipal
-// switchboards) share one card; the first number is the main one and the rest go under «También».
-// Emergency lines keep the order of the content (107 first); lines whose validity is still to be
-// confirmed go after the published ones. No contact is dropped.
-export function contactCards(contacts) {
-  const cards = []
-  for (const contact of contacts) {
-    const last = cards.at(-1)
-    if (last && !contact.category && !last.main.category && last.main.label === contact.label) last.extra.push(contact)
-    else cards.push({ main: contact, extra: [] })
-  }
-  const rank = ({ main }) => main.category === 'emergencia' ? 0 : main.status === 'publicado' ? 1 : 2
-  return cards.map((card, index) => [card, index]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([card]) => card)
+// Anchors of the health blocks that moved from /prevencion to Inicio. Only the part of the hash
+// before «?» is compared, so «#seguimiento?codigo=…» (and #reportar, #centros) stay on this page.
+export const LEGACY_ANCHORS = { prevenir: 'hoy', sintomas: 'sintomas', contactos: 'contactos', 'mas-informacion': 'mas-informacion' }
+export function legacyAnchorTarget(hash) {
+  const id = hashId(String(hash || '').split('?')[0])
+  return Object.hasOwn(LEGACY_ANCHORS, id) ? `/#${LEGACY_ANCHORS[id]}` : null
 }
