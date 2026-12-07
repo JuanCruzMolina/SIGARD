@@ -2,7 +2,7 @@
   "assets": {
     "data/available_weeks.json": "5614253bcb43c5894ac2bb96c7d34ccbe8b6d110c648c469a14721cfbc44f93f",
     "data/experimental_spatial_history.geojson": "cba113ad054c6817c87dd8a8d69a8a4d28686ab53f7f2091cdc261cb61192470",
-    "data/health_facilities.geojson": "790f94c6d4caa9dea971db4d35afc247d71287411c7c3eac168306dee1539817",
+    "data/health_facilities.geojson": "8dc73b7f9162d65886b65303ae89e6b98f42f924e750dda0d2064e119bbe1801",
     "data/model_evaluation.json": "fb1887a525177a3ebbcd96528882cab10ce0cce1142c8932e5c8225dc1dc592c",
     "data/mvp_metadata.json": "cb8bbdabb3edc27caaab1bbcd1d35a72d87c7745396fe4caf3467e9e5e91c973",
     "data/prevention_content.json": "b19b97081fedb1cdfd59350202eadb1843238109dabb2867953e0a43ba54266c",
