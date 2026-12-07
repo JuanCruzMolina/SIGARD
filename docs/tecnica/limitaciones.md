@@ -16,7 +16,7 @@ un **prototipo académico**: no es un sistema operativo de vigilancia.
 | 1 | La auditoría no registra ingresos, intentos fallidos ni cierres de sesión | Auditoría | Medio | Medio |
 | 2 | Las cuentas desactivadas no se pueden reactivar | Cuentas | Bajo | Bajo |
 | 3 | El historial de un reporte se borra con el reporte al vencer la retención | Auditoría / reportes | Medio | Medio (requiere decisión) |
-| 4 | Las fechas de la auditoría usan un desfase fijo UTC−3 | Auditoría | Bajo | Bajo |
+| 4 | Las fechas de la auditoría y de la situación actual usan un desfase fijo UTC−3 | Auditoría / situación actual | Bajo | Bajo |
 | 5 | Alertas: sin conteo histórico en «Reglas activas» ni «próxima semana pendiente» | Alertas internas | Bajo | Bajo–medio |
 | 6 | La auditoría no tiene pantalla en un despliegue | Auditoría | Medio | Medio |
 | 7 | 6 pruebas PostGIS no se ejecutaron | Pruebas | Medio | Bajo (requiere autorización) |
@@ -26,6 +26,24 @@ un **prototipo académico**: no es un sistema operativo de vigilancia.
 | 11 | Variabilidad de las mediciones de rendimiento | Rendimiento | Medio | Bajo |
 | 12 | Clima de un único punto para toda la ciudad | Modelo / datos | Medio | Alto |
 | 13 | Limitaciones conocidas del modelo predictivo | Modelo | Alto | Alto |
+| 14 | Barrios digitalizados: límites aproximados, 49 nombres dudosos y PostGIS sin verificar | Modelo / datos | Medio | Medio |
+| 15 | Situación actual: ventana de transmisión de 8–12 días (por defecto 10) sin validación epidemiológica | Situación actual | Medio | Medio (requiere decisión) |
+| 16 | Situación actual: clima por SE sin fuente oficial definida | Situación actual / datos | Medio | Medio |
+| 17 | Situación actual: PostGIS sin verificar (incluida la migración de lotes de Excel SISA) | Situación actual | Medio | Medio |
+| 18 | Situación actual: calendario epidemiológico validado hasta el 02/01/2027 | Situación actual / datos | Medio | Medio |
+| 19 | Carga manual: enlaces cortos de mapas sin resolver y coordenadas sólo por texto | Situación actual | Bajo | Bajo |
+| 20 | Carga manual sin fecha de síntomas ni de notificación | Situación actual | Medio | Medio |
+| 21 | Fecha de referencia FIS en importaciones: la ventana y la SE de los casos importados se cuentan desde el inicio de síntomas; los manuales, desde la confirmación | Situación actual | Medio | Medio |
+| 22 | Excel SISA: importación síncrona (progreso indeterminado); duplicadas sólo por punto a 5 decimales y misma fecha de FIS | Situación actual | Bajo | Bajo |
+| 23 | Excel SISA: la revisión muestra las primeras 200 filas; el resultado no informa barrios ni semanas cubiertas | Situación actual | Bajo | Bajo |
+| 24 | Excel SISA: hoja elegida por coordenadas y columna combinada «lat, lng» (coma o punto y coma); sin columna de barrio; hasta 10 MB y 20.000 filas de datos | Situación actual | Bajo | Bajo |
+| 25 | Excel SISA: tras importar, el staging de error y duplicadas de cada lote se conserva para el reporte; los lotes sin importar se purgan a los 7 días | Situación actual | Bajo | Bajo |
+| 26 | Excel SISA: en PostgreSQL, dos lotes distintos confirmados a la vez pueden importar el mismo punto y la misma FIS | Situación actual / datos | Medio | Medio |
+| 27 | Mapa público por barrio: flag apagado por defecto y sin modo real; «fixture» sirve sólo conteos ficticios | Mapa público por barrio | Alto | Alto (requiere autorización) |
+| 28 | Mapa público por barrio: umbral provisorio (5 por defecto) y población mínima por barrio sin definir | Mapa público por barrio | Alto | Medio (requiere decisión) |
+| 29 | Mapa público por barrio: las clases no están normalizadas por población; sin denominador ni tasa | Mapa público por barrio / datos | Medio | Medio |
+| 30 | Mapa público por barrio: sólo bloques de 4 SE cerrados; sin selector de semana ni período abierto | Mapa público por barrio | Bajo | Bajo |
+| 31 | Mapa público por barrio: el ranking puede inducir lecturas estigmatizantes si se publica sin revisión | Mapa público por barrio | Alto | Bajo (revisión con comunicación) |
 
 ## Administración y auditoría
 
@@ -62,7 +80,8 @@ un **prototipo académico**: no es un sistema operativo de vigilancia.
   el plazo y el contenido que se conserva.
 
 ### 4. Desfase fijo UTC−3
-- **Qué pasa:** los filtros de fecha de la auditoría usan un desfase fijo UTC−3. Argentina no
+- **Qué pasa:** los filtros de fecha de la auditoría y las fechas de referencia de la situación actual
+  usan un desfase fijo UTC−3. Argentina no
   tiene horario de verano desde 2009 y en Windows la biblioteca estándar de Python no trae base de
   zonas horarias (no se agregó `tzdata`).
 - **Impacto:** ninguno hoy. Si volviera el horario de verano, los eventos cerca de la medianoche
@@ -180,8 +199,175 @@ puertos libres, no en paralelo con las suites de navegador.
   cobertura, llegada de los datos) con el Ministerio; mejorar la representación de las
   transiciones de cero a positivo y la señal espacial, sin búsqueda masiva de hiperparámetros.
 
+### 14. Barrios digitalizados: límites aproximados
+- **Qué pasa:** la capa de barrios (`frontend/public/data/barrios_la_rioja_2025.geojson`) se digitalizó
+  del plano DGEyC 2025 con un método semiautomático. Sus 296 polígonos son aproximados y no oficiales:
+  la segmentación por color puede fusionar barrios vecinos o partir uno cruzado por una avenida, y
+  la división entre barrios fusionados es Voronoi entre rótulos, no la frontera real. Los 49 polígonos
+  `dudoso` no tienen revisión fina. Dos nombres de la leyenda (JULIO CESAR CORZO y LA QUEBRADA) no se
+  hallaron en el mapa. La precisión se informa con un RMSE de 18,99 m, medido sobre los mismos 8 puntos del ajuste (sin puntos independientes).
+- **Impacto:** un caso cerca del borde de dos barrios puede asignarse al equivocado, y un barrio
+  `dudoso` puede ser una división aproximada o un fragmento asignado. La tabla `neighborhoods` y la
+  búsqueda por punto (`ST_Contains`) no se verificaron en PostGIS.
+- **Posible solución:** revisar a mano los `dudoso` contra el plano y la cartografía vigente, resolver
+  los dos nombres faltantes y ejecutar la migración `20261201_01` y la búsqueda por punto en PostGIS
+  real. Detalle en [barrios DGEyC 2025](../barrios-dgeyc-2025.md).
+
+## Situación actual (administración)
+
+### 15. Ventana de transmisión sin validar
+- **Qué pasa:** la ventana de 8 a 12 días (por defecto 10) que decide qué casos cuentan como activos
+  es un supuesto técnico. La pantalla lo marca «A validar» y el README del backend lo indica igual.
+- **Impacto:** los indicadores «casos activos en ventana» y el mapa dependen de ese valor; con otra
+  ventana cambian los conteos, aunque los casos no cambien.
+- **Posible solución:** validar la duración con el área epidemiológica competente antes de usar los
+  indicadores para algo más que el estudio retrospectivo; fijar el valor definitivo en la API y en
+  el SPEC.
+
+### 16. Clima por semana sin fuente oficial
+- **Qué pasa:** el clima se carga a mano por semana epidemiológica para toda la ciudad. La fuente por
+  defecto es «Pendiente de definir» y no hay integración con un servicio meteorológico.
+- **Impacto:** el dato es de contexto, no un valor verificado; una carga errónea no tiene validación
+  contra fuente alguna. El clima no se asocia a casos ni a barrios.
+- **Posible solución:** definir la fuente oficial (servicio meteorológico o institucional), registrarla
+  en el campo `source` y, si corresponde, importar el dato de forma automática y auditada.
+
+### 17. PostGIS sin verificar (Situación actual)
+- **Qué pasa:** la carga manual (Iteración B) y la importación de Excel SISA (Iteración C) están en la pantalla. La migración
+  `20261201_02` y la de lotes `20261201_03`, el punto-en-polígono (`ST_Contains`) y la consulta de lotes no se verificaron en PostGIS.
+- **Impacto:** las pruebas de las Iteraciones A, B y C corren sobre SQLite; la verificación en PostgreSQL/PostGIS está pendiente.
+  Resultados en el informe de verificación.
+
+### 18. Calendario epidemiológico validado hasta el 02/01/2027
+- **Qué pasa:** el calendario `ar-snvs-2020-2026-v1` llega hasta el sábado 02/01/2027. Desde el 03/01/2027 no
+  se pueden guardar ni editar casos con fecha posterior a ese límite, porque la SE no se puede derivar, y el
+  resumen sin filtros responde `current_epi_week: null`.
+- **Impacto:** la pantalla avisa del límite, deshabilita el selector de SE y muestra los casos por fecha
+  («Confirmados entre»). La consulta por fecha sigue funcionando. La carga manual (B) y el Excel SISA (C) ya
+  aplican la misma regla. No se extrapola el calendario.
+- **Posible solución:** incorporar el calendario oficial 2027 como una nueva versión de `epi_calendar.py`, con
+  su prueba de límites, y actualizar `calendar_rules.py` del ML en el mismo cambio.
+
+### 19. Carga manual: enlaces cortos y coordenadas sin resolver
+- **Qué pasa:** los enlaces cortos de Google Maps (`maps.app.goo.gl`, `goo.gl/maps`) no traen coordenadas y no se
+  resuelven: la pantalla pide la URL completa o «Compartir › Copiar coordenadas». No hay geocodificación externa; el
+  barrio se sugiere sólo por punto-en-polígono sobre la capa DGEyC aproximada.
+- **Impacto:** cargar desde un enlace corto obliga a un paso manual. Un punto mal copiado puede caer en otro barrio;
+  el admin lo ve en el mapa y en el campo antes de guardar.
+- **Posible solución:** decidir si se admite resolver enlaces cortos con un servicio aprobado y con consentimiento
+  registrado. Mientras tanto, se mantiene el rechazo sin red.
+
+### 20. Carga manual sin fecha de síntomas ni de notificación
+- **Qué pasa:** el formulario de la Iteración B no pide la fecha de síntomas ni la de notificación, porque el diseño
+  no las muestra. La API las acepta y la edición no las cambia; un caso cargado a mano queda sin esas fechas.
+- **Impacto:** los análisis que usen inicio de síntomas o notificación sólo tendrán datos de la carga por lote (Excel
+  SISA, Iteración C).
+- **Posible solución:** sumar los campos al formulario si el diseño lo incorpora, o tomarlos del Excel SISA.
+
+### 21. Fecha de referencia FIS en importaciones
+- **Qué pasa:** por decisión del responsable (01/12/2026), los casos importados desde el Excel SISA toman como fecha de
+  referencia la FIS (inicio de síntomas): `confirmed_on = symptoms_on = FIS`. Los casos cargados a mano usan la fecha de
+  confirmación.
+- **Impacto:** la ventana de transmisión de los casos importados se cuenta desde el inicio de síntomas y la de los manuales,
+  desde la confirmación. Las dos fuentes no son directamente comparables en un mismo análisis.
+- **Posible solución:** si el análisis necesita una sola referencia, separar la fuente en las consultas
+  (`origin`/`batch_id`, `reference_date_source` del lote) o recalcular con un criterio común, con nueva decisión.
+
+### 22. Importación síncrona y duplicadas por punto
+- **Qué pasa:** la importación es una sola petición: el progreso es indeterminado hasta la respuesta. Una fila es duplicada
+  si el punto (redondeado a 5 decimales) y la fecha de inicio de síntomas coinciden, dentro del archivo o contra la base,
+  también contra casos retirados. La revalidación al confirmar se hace dentro de la transacción del reclamo del lote; el
+  caso de dos lotes en paralelo sobre PostgreSQL es el ítem 26.
+- **Impacto:** un archivo grande puede tardar sin avance visible. Dos casos distintos en el mismo punto y el mismo día se
+  marcan como duplicados y no se importan.
+- **Posible solución:** progreso real por lotes y un criterio de duplicado que use el identificador del evento, con
+  decisión del responsable.
+
+### 23. Revisión limitada y resultado sin barrios ni semanas
+- **Qué pasa:** la API devuelve las primeras 200 filas del lote; las pestañas filtran sólo esas. El resultado no muestra
+  barrios ni semanas cubiertas porque la respuesta de confirmación no los trae.
+- **Impacto:** en lotes de más de 200 filas, la revisión en pantalla no cubre todas; el resto se ve en el reporte de errores
+  y en el mapa.
+- **Posible solución:** paginar las filas en la API y agregar a la respuesta de confirmación el resumen por barrio y SE.
+
+### 24. Hoja y formato de la importación
+- **Qué pasa:** se usa la primera hoja con coordenadas con valor, o la que se elige en «Hoja». La coordenada combinada
+  «lat, lng» acepta coma o punto y coma como separador. No se usa una columna de barrio del archivo: el barrio se calcula con
+  la ubicación. Las columnas sin alias conocido no se leen. El archivo tiene como máximo 10 MB y 20.000 filas de datos en la
+  hoja elegida; por encima, responde 422 y no crea lote. El número de domicilio admite hasta 10 caracteres alfanuméricos
+  («123», «123 B», «S/N»).
+- **Impacto:** un libro con otro formato (por ejemplo, sin encabezado SISA) se rechaza con mensaje; la pantalla no adapta
+  columnas por su cuenta.
+- **Posible solución:** ampliar los alias o ofrecer un mapeo manual de columnas no reconocidas, con decisión de alcance.
+
+### 25. Staging de Excel SISA tras la importación
+- **Qué pasa:** al confirmar, las filas válidas salen de `case_import_rows` porque ya son casos. Las de error y duplicadas
+  se conservan, con sólo celdas ya validadas y sin columnas de identidad, para que `errors.csv` siga disponible después de
+  importar. Quedan mientras exista el lote importado: no tienen purga propia. Los lotes validado o fallido, sin importar, se
+  purgan con su staging al crear un lote nuevo si tienen más de 7 días; hasta entonces conservan su staging.
+- **Impacto:** un lote importado con muchos errores deja filas de staging sin valores de identidad. El tamaño es el de
+  su archivo, como mucho 20.000 filas.
+- **Posible solución:** generar el reporte al confirmar y guardarlo en el lote, o purgar las filas de un lote importado a
+  los N días; con decisión del responsable sobre la retención.
+
+### 26. Duplicados entre lotes confirmados a la vez en PostgreSQL
+- **Qué pasa:** el reclamo del lote (`validado` → `importando`) y la revalidación de duplicadas van en una sola transacción.
+  En SQLite el bloqueo de escritura serializa las confirmaciones, así que dos lotes no se pisan. En PostgreSQL, dos lotes
+  distintos confirmados en paralelo leen la base antes de que el otro confirme y pueden importar el mismo punto con la misma
+  FIS. El mismo lote sí se protege: el reclamo lo bloquea.
+- **Impacto:** no se da con el uso previsto (un archivo a la vez por admin). Un doble envío de dos archivos simultáneos
+  puede duplicar casos. La verificación en PostgreSQL sigue pendiente (ítem 17).
+- **Posible solución:** serializar las importaciones con un bloqueo de aplicación (bloqueo consultivo de PostgreSQL) o una
+  restricción única sobre el punto redondeado y la fecha. Esta última necesita migración y tratar los casos existentes.
+
+## Mapa público por barrio (Situación actual, Iteración D)
+
+### 27. Flag apagado y sin modo real
+- **Qué pasa:** `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS` vale `off` por defecto. Con `off`, `/api/v1/public/neighborhood-counts`
+  responde 404 y la interfaz muestra sólo la delimitación. `fixture` sirve conteos ficticios sobre los barrios cargados. No hay
+  ningún valor que sirva casos reales: el modo real no está implementado.
+- **Impacto:** la vista pública por barrio no puede publicar datos reales. Esto es deliberado hasta tener la autorización del
+  Ministerio de Salud de La Rioja, el umbral definitivo y la población mínima por barrio.
+- **Posible solución:** modo real con autorización formal, un paquete con hash y auditoría como el de «Actividad registrada».
+  Requiere decisión institucional, no técnica.
+
+### 28. Umbral provisorio y población mínima sin definir
+- **Qué pasa:** el umbral (`SIGARD_PUBLIC_MIN_COUNT`, 5 por defecto, entre 3 y 50) es configurable y no tiene valor final. Con
+  U=2 «Menos de 2» equivale a exactamente 1 caso, por eso el mínimo es 3. Las bandas se ajustan al umbral: con U=5 son 5–10,
+  11–20 y 21+; con U=10, 10–20 y 21+ (la banda de un solo valor se fusiona con la siguiente, sin publicar un conteo exacto);
+  con U=20, sólo 20+. Tampoco hay población mínima por barrio: un barrio con pocos
+  habitantes podría quedar protegido o no según el criterio que se adopte.
+- **Impacto:** los cortes visibles pueden cambiar cuando se fije el valor definitivo. «Actividad registrada» usa su propio
+  mínimo de 5 y su supresión complementaria; los dos valores no se relacionan.
+- **Posible solución:** fijar U y la población mínima con el responsable y el área de epidemiología, y revisar la supresión
+  complementaria antes de publicar.
+
+### 29. Clases sin población
+- **Qué pasa:** las clases cuentan casos, no tasas. Un barrio grande y uno pequeño con el mismo número de casos quedan en la
+  misma clase. No hay población de referencia por barrio en la capa.
+- **Impacto:** el mapa puede sugerir más riesgo en barrios muy poblados, o menos en los pequeños, aunque el número de casos sea
+  igual. Por eso el aviso dice «casos registrados», no incidencia.
+- **Posible solución:** denominador censal por barrio (requiere el censo a esa escala) y, sólo después, tasas con su
+  incertidumbre. Sin eso, no se debe presentar como incidencia.
+
+### 30. Sólo bloques cerrados
+- **Qué pasa:** la vista pública usa bloques fijos de 4 SE ya cerrados. Un período que todavía no cerró responde 422 y no se
+  publica parcial. No hay selector de semana ni de «últimas 4 semanas».
+- **Impacto:** la información tiene hasta 4 semanas de demora respecto de la carga, y no hay vista de la semana en curso.
+- **Posible solución:** decisión de producto sobre un período móvil; con él se necesitaría su propio criterio de supresión.
+
+### 31. Ranking y lecturas estigmatizantes
+- **Qué pasa:** el ranking «Barrios con más casos registrados» ordena por clase y nombra barrios. Puede leerse como una lista de
+  barrios «peligrosos». El texto de la interfaz habla de casos registrados y aclara que un número alto indica dónde reforzar la
+  prevención, no la responsabilidad de los vecinos. Esa redacción aún no fue revisada con el área de comunicación.
+- **Impacto:** si se publica sin esa revisión, el ranking puede estigmatizar barrios. Por eso el ranking sólo se ve en la
+  vista previa del admin y en la vista de prueba local.
+- **Posible solución:** revisión de la redacción con comunicación antes de cualquier publicación, o publicar sólo la clase sin
+  ranking.
+
 ## Pendientes institucionales relacionados
 
 - Sesiones de aceptación con dos referentes del Ministerio (kit en `docs/aceptacion/`).
 - Autorización institucional para publicar «Actividad registrada» con datos reales.
 - Tarea programada de retención en un despliegue institucional.
+- Licencia y condiciones de uso del plano DGEyC 2025, a confirmar con la DGEyC.

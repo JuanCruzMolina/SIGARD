@@ -812,3 +812,91 @@ el backend ni `data/` (salvo la evidencia privada de la corrida final).
   `data/interim/official/ux-admin-v2-f4/ancho-fluido/ancho-<pantalla>-<ancho>.private.png`.
 - **Capturas de manuales**: las 13 imágenes de Administración se regeneraron desde corridas con
   fixtures ficticias (`SIGARD_DIAG_PHASE=admin-ancho`), a 1440 px como antes.
+
+## Situación actual · Iteración A (A1–A4)
+
+Implementada en la rama `MapaSitActual-Admin` (01/12/2026). Alcance y decisiones en el SPEC
+`docs/specs/admin-situacion-actual.md` (§6). Sólo administración; sin pantalla pública.
+
+- **Pantalla nueva:** `/admin/situacion` (`frontend/src/pages/AdminSituacion.jsx` y `AdminSituacion.css`).
+  Entrada «Situación actual» en el grupo Operación de `ADMIN_SECTIONS` (`frontend/src/services/adminShell.mjs`),
+  después de Inicio; ruta registrada en `AdminArea.jsx`.
+- **Componentes y servicio:** `components/SituationMap.jsx` (Leaflet con casos y delimitación de barrios,
+  capas y leyenda); `components/SituationWeatherDialog.jsx` (modal accesible de clima); `services/situation.mjs`
+  (cliente con transporte inyectado, filtros con allowlist, fechas y pines).
+- **Estados:** A1 mapa con lista de casos en la ventana; A2 detalle con «Quitar del mapa» y confirmación;
+  A3 estado vacío; A4 «Cargar clima».
+- **Acciones deshabilitadas:** «Cargar caso» y «Subir Excel SISA» (iteraciones B y C). «Editar» queda
+  diferido a B: la API ya acepta el `PATCH`, la pantalla no.
+- **APIs** (`backend/app/situation.py`, prefijo `/api/v1/admin/situation`): `GET /neighborhoods`, `GET /cases`,
+  `GET /cases/{id}`, `PATCH /cases/{id}`, `GET /summary`, `GET /weather/{año}/{SE}`, `POST /weather`.
+  Todas exigen `get_current_admin`.
+- **Modelo:** `confirmed_cases`, `confirmed_case_audit` y `weekly_weather` (migración `20261201_02`).
+- **Pruebas (scripts, sin resultados aquí):** backend `backend/tests/test_situation_cases.py` y
+  `backend/tests/test_epi_calendar.py`; frontend `npm run test:situation` (`frontend/security/situation.test.mjs`),
+  `npm run test:situation:browser` (`frontend/scripts/situation.browser.mjs`, con
+  `backend/tests/situation_browser_fixture.py` en SQLite descartable) y la prueba de menú en
+  `frontend/security/admin-shell.test.mjs`. Resultados: ver informe de verificación.
+- **Datos:** `backend/tests/situation_fixture.py` genera datos ficticios (`is_fictitious`), no es carga real.
+
+## Situación actual · Iteración D (D1–D3, mapa público por barrio)
+
+Diseño de referencia: FigCraft, página AdminMapaSituacionActual, frames D1–D3. SPEC `docs/specs/admin-situacion-actual.md`, §9.
+Sólo lectura: la publicación no está implementada.
+
+- **Pantalla nueva:** `/admin/situacion/publico` («Así lo verá el público», D3) (`frontend/src/pages/AdminSituacionPublico.jsx`
+  y `AdminSituacionPublico.css`). Vista previa con `NeighborhoodMap`, estado «No publicado», selector de bloque, interruptor
+  «Mostrar ranking de barrios» (sólo cambia la vista previa), botón «Publicar» deshabilitado con explicación, lista de pendientes
+  y casos sin barrio. Enlace «Así lo verá el público» desde el encabezado de la pantalla A.
+- **Componentes:** `frontend/src/components/NeighborhoodMap.jsx` (y `.css`): delimitación, calor por clase con trama para
+  «Sin casos» y puntos para «Menos de U», leyenda desde las clases de la API, ranking, selector de barrio por teclado, tabla
+  «Ver como tabla» y aviso metodológico. Con `preview` no muestra conmutadores públicos. Sin conteos, sólo la delimitación
+  (D2, texto neutro).
+- **Pública:** capa «Barrios» en `/mapa` (`frontend/src/pages/Mapa.jsx`, selector de vista con tres opciones; `TemporalControls`
+  acepta `views` y `showWeek`), con `frontend/src/components/PublicNeighborhoods.jsx`.
+- **Servicios:** `frontend/src/services/publicNeighborhoods.mjs` (funciones puras y lectura pública) y `neighborhoodPreview`
+  en `frontend/src/services/situation.mjs`.
+- **Diseño y desvíos:** el selector de período del diseño («Semana actual / Últimas 4 semanas») se sustituye por bloques
+  cerrados; la nota de origen dice «barrio asignado», no «domicilio de residencia». Ver SPEC §9, «Decisiones de D (frontend)».
+
+## Situación actual · Iteración C (C1–C5, Excel SISA)
+
+- **Pantalla nueva:** `/admin/situacion/excel` (`frontend/src/pages/AdminSituacionExcel.jsx` y `AdminSituacionExcel.css`).
+  Stepper de tres pasos con `aria-current`; C1 subir, C2 errores de archivo, C3 mapeo y validación, C4 importando (progreso
+  indeterminado con `aria-busy`) y C5 resultado. Se entra desde «Subir Excel SISA» en el mapa (encabezado y estado vacío) y
+  en la carga manual.
+- **Servicio:** `services/situation.mjs` (`previewImport`, `updateImportMapping`, `confirmImport`, `getImport`, `listImports`,
+  `downloadTemplate`, `downloadErrorsCsv`) y funciones puras (validación previa, etiquetas, contadores, mapeo permitido,
+  `saveBlob`). `services/citizenReports.js` suma `apiUpload` y `apiDownload`, sin cambiar `apiRequest`.
+- **Pruebas:** `frontend/security/situation-excel.test.mjs` (`npm run test:situation`) y
+  `frontend/scripts/situation-excel.browser.mjs` (`npm run test:situation:excel:browser`, con `situation_browser_fixture.py --sisa`).
+- **Contrato final:** selector «Hoja» (C3) cuando el libro tiene más de una; «No se usan» (`unused_columns`) separado de
+  «Se ignoran al importar» (identidad); la nota FIS aparece en C1, C3 y C5; «Columnas que se usan» lista coordenadas,
+  domicilio y FIS como obligatorias, y la semana FIS y la clasificación como opcionales.
+- **Desvíos del diseño:** el resultado no muestra barrios ni semanas cubiertas (la API no los devuelve); latitud y longitud
+  pueden venir separadas o combinadas; el texto de C4 no promete que una interrupción deje casos marcados (la importación
+  es atómica).
+
+## Situación actual · Iteración B (B1–B3 y edición)
+
+Implementada en la rama `MapaSitActual-Admin` (01/12/2026). Alcance y decisiones en el SPEC
+`docs/specs/admin-situacion-actual.md` (§7). Sólo administración; sin pantalla pública.
+
+- **Pantalla nueva:** `/admin/situacion/cargar` (`frontend/src/pages/AdminSituacionCargar.jsx` y `AdminSituacionCargar.css`)
+  y edición de un caso en `/admin/situacion/casos/:id/editar`, la misma pantalla con `editing`. No hay entrada nueva en el
+  menú: queda activa «Situación actual».
+- **Componentes y servicios:** `components/SituationLocationMap.jsx` (mini-mapa Leaflet con pin arrastrable, clic y límites
+  de barrio); `components/useLoad.js` (carga con cancelación, compartida con A); `services/coordinates.mjs` (parser de
+  enlaces y coordenadas, sin red); `services/situation.mjs` (`createCase`, `locateNeighborhood`, `updateCase`, validaciones
+  y mapeo de errores 422).
+- **Estados:** B1 formulario en tres secciones, con «Antes de guardar» y «Uso interno»; B2 resumen de errores con foco y
+  mensajes por campo; B3 confirmación con «Ver en el mapa», «Cargar otro caso» y «Editar».
+- **Acciones habilitadas:** «Cargar caso» (encabezado y estado vacío de A) y «Editar» (detalle del caso).
+  «Subir Excel SISA» sigue deshabilitado hasta C.
+- **APIs usadas:** `POST /api/v1/admin/situation/cases`, `GET /neighborhoods/locate`, `PATCH /cases/{id}`,
+  `GET /neighborhoods`, `GET /cases` y `GET /summary`.
+- **Pruebas (scripts, sin resultados aquí):** `frontend/security/coordinates.test.mjs` y
+  `frontend/security/situation-cargar.test.mjs` (`npm run test:situation`); `frontend/scripts/situation-cargar.browser.mjs`
+  (`npm run test:situation:cargar:browser`, con `backend/tests/situation_browser_fixture.py` en SQLite descartable).
+  Resultados: ver informe de verificación.
+- **Datos:** ficticios; la carga real es sólo local.

@@ -13,7 +13,7 @@ const source = path => readFile(new URL(path, import.meta.url), 'utf8')
 test('menu: groups, order and routes of the design (Operación / Gestión)', () => {
   assert.deepEqual(ADMIN_GROUPS.map(g => g.label), ['Operación', 'Gestión'])
   assert.deepEqual(ADMIN_SECTIONS.map(s => [s.group, s.label, s.path]), [
-    ['operacion', 'Inicio', '/admin/inicio'], ['operacion', 'Módulo predictivo', '/admin/predictivo'],
+    ['operacion', 'Inicio', '/admin/inicio'], ['operacion', 'Situación actual', '/admin/situacion'], ['operacion', 'Módulo predictivo', '/admin/predictivo'],
     ['operacion', 'Alertas internas', '/admin/alertas'], ['operacion', 'Reportes ciudadanos', '/admin/reportes'],
     ['gestion', 'Contenido preventivo', '/admin/contenido'], ['gestion', 'Cuentas', '/admin/cuentas'], ['gestion', 'Auditoría', '/admin/auditoria'],
   ])
@@ -26,9 +26,9 @@ test('menu: groups, order and routes of the design (Operación / Gestión)', () 
 
 test('sections per mode: the viewer only in local research, internal alerts never in the demo', () => {
   const keys = mode => visibleSections(mode).map(s => s.key)
-  assert.deepEqual(keys({ localResearch: true, demo: false }), ['inicio', 'predictivo', 'alertas', 'reportes', 'contenido', 'cuentas', 'auditoria'])
-  assert.deepEqual(keys({ localResearch: false, demo: false }), ['inicio', 'alertas', 'reportes', 'contenido', 'cuentas', 'auditoria'])
-  assert.deepEqual(keys({ localResearch: false, demo: true }), ['inicio', 'reportes', 'contenido', 'cuentas', 'auditoria'])
+  assert.deepEqual(keys({ localResearch: true, demo: false }), ['inicio', 'situacion', 'predictivo', 'alertas', 'reportes', 'contenido', 'cuentas', 'auditoria'])
+  assert.deepEqual(keys({ localResearch: false, demo: false }), ['inicio', 'situacion', 'alertas', 'reportes', 'contenido', 'cuentas', 'auditoria'])
+  assert.deepEqual(keys({ localResearch: false, demo: true }), ['inicio', 'situacion', 'reportes', 'contenido', 'cuentas', 'auditoria'])
   assert.equal(environmentLabel({ demo: true }), 'Demo ficticia')
   assert.equal(environmentLabel({ localResearch: true, dev: true }), 'Local')
   assert.equal(environmentLabel({ dev: false }), 'Producción')
@@ -98,7 +98,7 @@ test('screens keep their content; the frame replaces header navigation and the d
   const viewer = await source('../src/pages/AdminPredictivo.jsx')
   assert.doesNotMatch(viewer, /admin-predictive-bar/); assert.match(viewer, /<AdminLayout active="predictivo"/)
   const area = await source('../src/pages/AdminArea.jsx')
-  for (const path of ['inicio', 'predictivo', 'alertas', 'reportes', 'contenido', 'cuentas', 'auditoria']) assert.match(area, new RegExp(`path="${path}"`))
+  for (const path of ['inicio', 'situacion', 'predictivo', 'alertas', 'reportes', 'contenido', 'cuentas', 'auditoria']) assert.match(area, new RegExp(`path="${path}"`))
   assert.match(area, /<Route index element={<Navigate to={ADMIN_HOME} replace\/>}\/>/)
   const css = await source('../src/index.css')
   // F7a: the same families and weights, served by the project (no Google Fonts).

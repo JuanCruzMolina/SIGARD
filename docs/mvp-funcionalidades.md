@@ -98,6 +98,20 @@ El inventario incluye 24 CAPS y 3 hospitales. En la revisión vigente, 23 CAPS
 están marcados `vigencia_por_confirmar`; la interfaz no los presenta como
 abiertos en tiempo real.
 
+### 7. Ver la situación actual (sólo administración)
+
+La ruta administrativa `/admin/situacion` muestra los casos confirmados que siguen en su
+ventana de transmisión, sobre el mapa y con la delimitación aproximada de barrios. Permite
+filtrar por semana, fechas, ventana (8 a 12 días) y barrio; cargar el clima de cada semana y
+quitar un caso del mapa sin borrarlo. La ubicación exacta es sólo para uso interno y no
+forma parte del mapa público. Los datos de prueba son ficticios.
+Desde la Iteración B también se carga un caso a mano (ubicación por mapa, enlace o coordenadas, barrio sugerido y
+semana calculada) y se editan su dirección, barrio o fechas; la ubicación no se edita. Los enlaces cortos de mapas
+no se admiten: se pega la URL completa o las coordenadas.
+Desde la Iteración C también se importan casos desde un Excel SISA (`.xlsx`, hasta 10 MB): se elige la hoja, se revisa el mapeo y cada fila con su motivo, se descarga un reporte de errores y reimportar el mismo archivo no duplica casos. La ventana y la SE de los casos importados se cuentan desde el inicio de síntomas. Los datos identificatorios del archivo no se leen.
+
+Desde la Iteración D, la pantalla «Así lo verá el público» (`/admin/situacion/publico`) muestra la vista previa del mapa público por barrio con los casos cargados. No publica nada: el botón de publicación está deshabilitado y la lista de pendientes indica qué falta (autorización, umbral definitivo, población mínima, licencia del plano y revisión del ranking).
+
 ## Datos que consume el frontend
 
 El MVP carga artefactos estáticos versionados desde `frontend/public/data/`:
@@ -128,6 +142,11 @@ misma semana objetivo.
    limitado.
 5. El frontend puede desplegarse de forma independiente; el entrenamiento se
    ejecuta fuera del backend y la API sólo debe servir resultados ya generados.
+6. La situación actual es de uso interno en Administración. Los
+   casos confirmados se cargan a mano desde la pantalla o por API, y el Excel SISA llega con la
+   Iteración C. La ventana de 8 a 12 días no está validada y el clima por
+   semana no tiene fuente oficial. El mapa público por barrio (Iteración D) está apagado por
+   defecto: sin el flag, la ciudadanía ve sólo la delimitación de barrios; no publica datos reales.
 
 ## Próximo paso para evolucionar el producto
 

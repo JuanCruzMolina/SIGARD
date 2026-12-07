@@ -32,7 +32,7 @@ levantar el sistema, ver el [manual de instalación](manual-instalacion.md).
 
 Dentro de Administración (diseño v2, F4) la pantalla tiene dos partes fijas:
 
-- **Menú lateral** (verde oscuro): grupos **Operación** (Inicio, Módulo predictivo, Alertas
+- **Menú lateral** (verde oscuro): grupos **Operación** (Inicio, Situación actual, Módulo predictivo, Alertas
   internas, Reportes ciudadanos) y **Gestión** (Contenido preventivo, Cuentas, Auditoría). La
   sección abierta se marca en verde claro. Los números naranjas salen de la API: alertas
   candidatas pendientes y reportes en estado «Recibido»; si la API no da un número, no se muestra.
@@ -366,7 +366,8 @@ En **Auditoría** (`/admin/auditoria`) se consulta, sólo para leer, quién hizo
 - consultas al detalle de reportes, exportaciones y cambios de estado;
 - borradores y publicaciones de contenido;
 - reglas, evaluaciones y decisiones de alertas;
-- consultas del visor con valores exactos.
+- consultas del visor con valores exactos;
+- casos de Situación actual: consultas de detalle, cambios y «Quitar del mapa»; cargas de clima.
 
 Se puede filtrar por categoría, acción, usuario y rango de fechas (en hora de Argentina; «Hasta»
 incluye el día completo). Los filtros y la página quedan en la dirección, así que se puede
@@ -379,7 +380,176 @@ recargar o compartir la vista.
 - Sólo está disponible en el entorno local de administración (`npm run dev`). En la demo y en
   producción la pantalla lo indica.
 
-## 8. Buenas prácticas de privacidad
+## 8. Situación actual
+
+Se abre en **Situación actual** (`/admin/situacion`), en el grupo Operación del menú. Muestra los casos
+confirmados que el equipo cargó y que siguen en su ventana de transmisión. **Es sólo para uso interno**:
+la ubicación exacta de los casos nunca se publica en el mapa ciudadano.
+
+**Qué muestra**
+
+- **Indicadores:** casos activos en la ventana, la semana epidemiológica elegida con sus fechas,
+  barrios con casos sobre el total de la capa y la última carga.
+- **Mapa:** un punto por caso y la delimitación aproximada de los barrios. Un punto relleno es un
+  caso en ventana; un punto con contorno punteado está fuera de ventana y no se ve salvo que actives
+  **Fuera de ventana**. Las capas **Casos** y **Delimitación de barrios** se pueden apagar.
+  El mapa se ajusta a los casos visibles cada vez que cambian los filtros; si lo desplazaste o acercaste,
+  conserva tu vista aunque cambie el tamaño de la ventana.
+- **Lista de casos en la ventana**, ordenada por fecha de confirmación. Al elegir uno se abre su
+  detalle: dirección, barrio, coordenadas, fechas, origen y fin de su ventana.
+
+**Filtros**
+
+- **Semana epidemiológica:** por defecto, la actual.
+- **Confirmados entre:** «Desde» y «Hasta». No se puede elegir una fecha posterior a hoy. Si completás
+  «Hasta», esa fecha es la de referencia (si es posterior a hoy, vale hoy), el selector de semana queda fijo
+  y muestra la semana de esa fecha. Si no, se usa la semana elegida.
+- **Calendario.** Si hoy queda después del 02/01/2027, el calendario epidemiológico validado no llega hasta
+  hoy: la pantalla avisa, no hay semana para elegir y se muestran los casos por fecha con «Confirmados entre».
+  No se pueden cargar casos con fecha posterior al 02/01/2027 hasta que se incorpore el calendario oficial 2027.
+- **Ventana de transmisión:** 8, 9, 10, 11 o 12 días; por defecto, 10. Está marcada **«A validar»**:
+  ese valor todavía no tiene validación epidemiológica.
+- **Barrio:** uno puntual o todos.
+- **Limpiar filtros** vuelve a los valores iniciales.
+
+Un caso está en ventana desde su fecha de confirmación hasta esa fecha más los días de la ventana, con
+el primer y el último día incluidos. Un caso fuera de ventana no cuenta en los indicadores.
+
+**Clima por semana**
+
+- Cada semana tiene un registro de clima de la ciudad: temperaturas, precipitación, humedad y fuente.
+  Es contexto del mapa; no se asocia a casos ni a barrios.
+- **Cargar clima** abre el formulario. Se revisa que la mínima no supere a la media ni la media a la
+  máxima, que la humedad esté entre 0 y 100 y que, si llovió, los días con lluvia estén entre 1 y 7 (o
+  queden vacíos). Si dejás la
+  media vacía, se calcula. Guardar reemplaza el registro de esa semana y queda auditado.
+- Si la semana no tiene clima, la tarjeta dice «Sin datos de clima para esta SE». La fuente todavía no
+  está definida: registrá en el campo **Fuente** de dónde sale el dato.
+
+**Quitar del mapa**
+
+- En el detalle del caso, **Quitar del mapa** pide confirmación. El caso deja de contarse en los
+  indicadores y de verse en el mapa. El registro **no se borra**: queda guardado y auditado.
+
+**Cargar un caso**
+
+- Desde **Cargar caso** (encabezado del mapa o estado vacío) se abre el formulario de un caso confirmado.
+  Se carga **un caso por vez**. Al guardar, un aviso confirma el alta con su origen «Carga manual».
+- **Ubicación.** Podés hacer clic en el mapa o arrastrar el pin; o pegar un enlace o unas coordenadas en
+  **Pegar enlace o coordenadas** y elegir **Extraer coordenadas** (también con Enter); o escribir la latitud y
+  la longitud. Las tres formas quedan sincronizadas. El punto debe estar dentro de la ciudad.
+- **Formatos de enlace admitidos:** Google Maps con `@lat,lng` (por ejemplo, un lugar o una ruta), `?q=lat,lng`,
+  `?ll=lat,lng` y `?query=lat,lng`; OpenStreetMap con `#map=zoom/lat/lng` o `?mlat=&mlon=`; y texto `lat, lng`
+  con punto decimal (también `lat lng`, y el signo menos «−»).
+- **Enlaces cortos no se admiten** (`maps.app.goo.gl`, `goo.gl/maps`). SIGARD no los abre ni consulta servicios
+  externos. Abrí el enlace en el navegador y copiá la URL completa, o usá **Compartir › Copiar coordenadas** y
+  pegá eso. Un enlace sin coordenadas responde «Sin coordenadas en el enlace».
+- **Domicilio y barrio.** La dirección es calle y número, sin datos personales: el formulario rechaza DNI,
+  teléfonos y correos. El barrio se sugiere con la ubicación y podés cambiarlo. Al cargar es obligatorio:
+  «Sin barrio» no se admite (para quitarlo, se edita el caso). Si la base no tiene barrios cargados, el campo queda
+  deshabilitado, el caso se guarda sin barrio y conviene importar la capa (`python -m app.neighborhood_import`, ver
+  `docs/barrios-dgeyc-2025.md` §6). La demo (`npm.cmd --prefix frontend run dev:demo`) ya la importa al iniciar.
+- **Fechas.** La fecha de confirmación no puede ser futura. La semana epidemiológica se calcula desde la fecha;
+  si la cambiás a mano, tiene que contener la fecha de confirmación. La vista previa indica hasta cuándo se ve
+  el caso en el mapa (fecha de confirmación más 10 días). La clasificación es sólo «Confirmado».
+- **Errores.** Cada campo muestra su mensaje al salir de él. Al enviar, un resumen lista los campos a revisar y
+  recibe el foco; cada mensaje lleva a su campo. Si el servidor rechaza un dato, el mensaje aparece junto a ese campo.
+- **Después de guardar.** **Ver en el mapa** abre el caso seleccionado en su semana; **Cargar otro caso** limpia
+  el formulario. La carga queda auditada con el actor.
+
+**Editar un caso**
+
+- Desde el detalle de un caso del mapa, **Editar** abre el formulario con sus datos.
+- La ubicación es de sólo lectura: al editar no cambian las coordenadas.
+- Podés cambiar la dirección, el barrio («Sin barrio» sí se admite al editar) y las fechas. Sólo se envían los
+  campos que cambiaste; si no cambiaste nada, lo dice y no envía nada.
+- Al guardar, vuelve al mapa con el caso seleccionado y un aviso. La edición queda auditada.
+
+**Importar un Excel SISA**
+
+Se abre con **Subir Excel SISA** (encabezado del mapa o de la carga manual). Son tres pasos, con el paso actual marcado.
+
+1. **Subir archivo.** Elegí el `.xlsx` con **Elegir archivo** (también con el teclado) o arrastrándolo a la zona. Se admite
+   hasta 10 MB y 20.000 filas de datos; un archivo más grande se rechaza con un aviso y hay que dividirlo. Se usa la primera
+   hoja con coordenadas (o la que elijas después) y se detecta la fila de encabezado.
+   **Descargar plantilla .xlsx** baja la plantilla con los encabezados aceptados. «Columnas que se usan» indica qué se
+   lee: coordenadas (separadas o en una columna «lat, lng»), domicilio (calle y número, o dirección normalizada) y la fecha de
+   inicio de síntomas (FIS), que son obligatorias; la semana epidemiológica FIS y la clasificación son opcionales. «Se
+   ignoran al importar» lista los datos identificatorios, que no se leen ni se guardan, y «No se usan» lista las demás
+   columnas del archivo. **Últimas cargas** muestra los lotes recientes.
+2. **Revisar columnas y filas.** Cada columna reconocida tiene una variable de SIGARD. Si un campo puede venir de dos
+   columnas, elegí cuál usar en el selector; la revisión se recalcula sola. Si el libro tiene más de una hoja, el selector
+   **Hoja** permite cambiarla: cada cambio crea un lote nuevo con esa hoja. Una hoja sin coordenadas se rechaza con un aviso.
+   Los contadores muestran filas leídas, válidas, con error y duplicadas. Las pestañas filtran las filas (con las flechas del
+   teclado se cambia de pestaña, e Inicio y Fin van a la primera y a la última); la tabla muestra las primeras 200 y lo indica
+   si hay más. **Importar N casos** queda deshabilitado si no hay filas válidas.
+3. **Confirmar importación.** Mientras se importa, la pantalla espera la respuesta: no la cierres. El resultado indica
+   cuántos casos se importaron y cuántos se rechazaron, y ofrece **Ver en el mapa** (con la semana más reciente del
+   lote), **Descargar reporte de errores (.csv)** y **Subir otro archivo**. Al importar, las filas válidas se quitan del
+   servidor porque ya son casos; el reporte de errores sigue disponible con las filas con error y duplicadas. Un lote que
+   nunca se importó se borra a los 7 días al subir otro archivo.
+
+Estados de cada fila:
+- **Válida:** se importa.
+- **Con error:** no se importa. El motivo dice qué corregir: sin coordenadas, sin domicilio, sin fecha, fecha futura,
+  fecha anterior al calendario validado, fuera de la ciudad, semana que no contiene la fecha, o un domicilio o número con datos
+  personales, o un número de más de 10 caracteres.
+- **Duplicada:** el mismo punto (a 5 decimales) con la misma fecha, repetido dentro del archivo o ya cargado en la base.
+  No se importa.
+
+Reglas que conviene saber:
+- **La ventana y la SE de los casos importados se cuentan desde el inicio de síntomas (FIS).** La pantalla lo indica en la
+  carga, en la revisión y en el resultado. Los casos cargados a mano usan la fecha de confirmación.
+- Las coordenadas pueden venir en columnas separadas de latitud y longitud, o en una sola columna «lat, lng» (con coma o
+  punto y coma).
+- El barrio no se toma del archivo: se calcula con la ubicación.
+- **Reimportar el mismo archivo no duplica casos:** las filas ya cargadas salen como duplicadas. Confirmar un lote que ya
+  se importó devuelve el mismo resultado sin crear casos.
+- El reporte de errores (columnas: fila, estado, motivo, latitud, longitud, domicilio y FIS) no contiene datos identificatorios
+  y neutraliza las celdas que empiezan con «=», «+», «-» o «@».
+- Las cargas quedan auditadas con el código del lote y los conteos, sin valores de casos.
+
+**Qué todavía no está**
+
+- La fecha de síntomas y la de notificación no se cargan desde la pantalla.
+- Los enlaces cortos no se resuelven: ver «Cargar un caso».
+- Si entre los casos que se ven hay ficticios, aparece la etiqueta **Datos ficticios**. Esos casos no son reales.
+
+**Privacidad**
+
+- La dirección y la ubicación exacta son datos sensibles. No las copies ni las captures para terceros.
+- No se guardan nombres, documentos, teléfonos ni fechas de nacimiento.
+- Ver el detalle de un caso queda registrado en la auditoría (categoría «Casos y clima»).
+- Ninguna ruta pública devuelve casos ni coordenadas.
+
+### Así lo verá el público (vista previa del mapa por barrio)
+
+Se abre desde el botón **Así lo verá el público** del encabezado de la pantalla de situación actual, en
+`/admin/situacion/publico`. Muestra el mapa público por barrio tal como lo vería la ciudadanía, con los casos cargados en
+este módulo. Es sólo una vista previa: **esta pantalla no publica nada**.
+
+- **Mapa:** la delimitación de barrios y el calor por clase. Cada barrio se colorea según su clase. «Sin casos» tiene trama
+  diagonal y «Menos de N» tiene puntos; la forma distingue las clases además del color. Nunca aparecen puntos ni conteos exactos.
+- **Bloque a publicar:** elija uno de los últimos seis bloques de 4 semanas ya cerrados. Sin elección, aparece el último bloque
+  cerrado.
+- **Mostrar ranking de barrios:** sólo cambia esta vista previa. El ranking ordena los barrios por clase.
+- **Estado:** aparece **No publicado**. El botón **Publicar en el mapa público** está deshabilitado. Esta versión no implementa
+  la publicación.
+- **Pendiente antes de publicar:** la lista de pendientes que faltan para una publicación real (autorización del Ministerio,
+  umbral definitivo, población mínima por barrio, licencia del plano DGEyC y PostGIS sin verificar, y la revisión de la
+  redacción del ranking con comunicación).
+- **Casos del período:** se indica cuántos casos sin barrio no se incluyen en el mapa.
+- **Datos ficticios:** si entre los casos contados hay ficticios, aparece la etiqueta **Datos ficticios de demostración**.
+- **Límites en revisión:** los barrios con límite aproximado en revisión llevan la nota «Límite aproximado en revisión» en la
+  tabla y en el tooltip. En esta pantalla se cuenta cuántos son.
+
+**Qué todavía no está**
+
+- Publicar. El flag `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS` sólo admite `off` (por defecto, la ciudadanía no ve la capa) o
+  `fixture` (datos ficticios en un entorno local).
+- Selector de semana o de «últimas 4 semanas». Sólo hay bloques cerrados.
+
+## 9. Buenas prácticas de privacidad
 
 1. **Nunca copies** ubicaciones exactas, descripciones ni exportaciones a mapas públicos, redes,
    chats o servicios de terceros.

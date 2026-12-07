@@ -1,0 +1,150 @@
+/* Administración · Situación actual, importación de Excel SISA (Iteración C). Tokens de App.css; componentes base
+   en AdminUI.css y campos compartidos en AdminSituacion.css. */
+.excel-page { display: flex; flex-direction: column; gap: 18px; }
+.excel-header .ui-screen-aside { align-items: flex-end; }
+.excel-muted { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.45; }
+.excel-muted svg { flex: none; vertical-align: -3px; margin-right: 6px; color: var(--navy); }
+.excel-status { margin: 0; color: var(--ink-soft); font-weight: 600; }
+.excel-empty-tab { margin: 12px 0 0; }
+.excel-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Pasos (stepper de 3): el paso actual se marca con aria-current, la forma del círculo y el texto de estado. */
+.excel-stepper { list-style: none; margin: 0; padding: 14px 18px; display: flex; align-items: center;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
+.excel-step { min-width: 0; display: flex; align-items: center; gap: 10px; }
+/* Línea entre pasos: ocupa el espacio entre el texto de un paso y el círculo del siguiente (sólo en fila). */
+.excel-step:not(:last-child) { flex: 1 1 0; }
+.excel-step:not(:last-child)::after { content: ""; flex: 1 1 auto; min-width: 16px; height: 2px; margin: 0 12px; border-radius: 2px; background: var(--line-strong); }
+.excel-step-done:not(:last-child)::after { background: var(--teal); }
+.excel-step-dot { width: 30px; height: 30px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;
+  border: 2px solid var(--line-strong); background: var(--paper); color: var(--muted); font-weight: 700; }
+.excel-step-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.excel-step-text strong { color: var(--ink-soft); font-size: .95rem; }
+.excel-step-text small { color: var(--muted); font-size: .8rem; }
+.excel-step-current .excel-step-dot { border-color: var(--navy); background: var(--navy); color: #fff; box-shadow: 0 0 0 3px var(--gold-deep); }
+.excel-step-current .excel-step-text strong { color: var(--navy); }
+.excel-step-current .excel-step-text small { color: var(--navy); font-weight: 700; }
+.excel-step-done .excel-step-dot { border-color: var(--teal); background: var(--teal); color: #fff; }
+.excel-step-done .excel-step-text strong { color: var(--teal-deep); }
+
+/* C1 y C2: zona de arrastre, archivo elegido y columnas a la derecha (se apilan en pantallas angostas). */
+.excel-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.excel-main, .excel-side, .excel-review { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.excel-drop { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 20px; border: 2px dashed var(--teal);
+  border-radius: 14px; background: var(--paper); text-align: center; }
+.excel-drop-error { border-color: var(--red-deep); background: #fdf3f1; }
+.excel-drop-icon { width: 48px; height: 48px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--mint); color: var(--teal-deep); }
+.excel-drop-error .excel-drop-icon { background: #f9e1dd; color: var(--red-deep); }
+.excel-drop-title { margin: 6px 0 0; color: var(--ink); font-size: 1.1rem; }
+.excel-limits { max-width: 520px; font-size: .85rem; }
+.excel-drop .ui-button svg { flex: none; }
+
+/* Archivo elegido (C2 con error en rojo, con texto además del color). */
+.excel-file { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 12px 16px; border: 1px solid #b9dccf; border-radius: 10px; background: var(--mint); color: var(--teal-deep); }
+.excel-file > svg { flex: none; }
+.excel-file-name { min-width: 0; flex: 1 1 160px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.excel-file strong { color: var(--ink); overflow-wrap: anywhere; }
+.excel-file small { color: var(--ink-soft); }
+.excel-file-actions { min-width: 0; max-width: 100%; margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.excel-file .ui-button { flex: none; max-width: 100%; }
+.excel-file-error { border-color: var(--red-deep); background: #f9e1dd; color: #6e221c; }
+.excel-file-error small { color: #6e221c; font-weight: 700; }
+
+/* Avisos de error (C2): título, mensaje del servidor y cómo resolverlo. */
+.excel-problem .excel-problem-title { margin: 0; font-weight: 700; }
+.excel-problem p { margin: 0; }
+.excel-problem p + p { margin-top: 4px; }
+
+.excel-loads { list-style: none; margin: 8px 0 0; padding: 0; }
+.excel-loads li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--canvas-deep); }
+.excel-load-name { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; color: var(--ink); font-weight: 600; }
+.excel-load-date { color: var(--muted); font-size: .85rem; }
+
+.excel-check-list { list-style: none; margin: 10px 0 14px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.excel-check-list li { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: .94rem; }
+.excel-check-list li > svg { flex: none; color: var(--teal-deep); }
+.excel-check-list li > span { flex: 1 1 0; min-width: 0; }
+.excel-check-list .ui-badge { flex: none; font-size: .8rem; padding: 3px 10px; }
+.excel-ignored { border-color: #b7d3da; background: var(--blue); }
+.excel-ignored .ui-card-title { color: var(--navy); }
+.excel-chips { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.excel-chips li { min-height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #b7d3da; border-radius: 999px;
+  background: var(--paper); color: var(--navy); font-size: .88rem; font-weight: 600; }
+
+/* C3: mapeo y validación. El mapeo va a la izquierda; las columnas ignoradas, a la derecha. */
+.excel-review { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.excel-review > .excel-mapping, .excel-review > .excel-ignored { min-width: 0; }
+.excel-mapping .excel-muted { margin: -4px 0 12px; }
+.excel-select { width: 100%; min-width: 180px; min-height: 44px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  background: #fff; color: var(--ink); font: inherit; }
+.excel-select:disabled { color: var(--muted); background: var(--canvas-deep); }
+.excel-select:focus-visible, .excel-tabs button:focus-visible { outline: 3px solid var(--gold-deep); outline-offset: 2px; }
+.excel-counters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 12px 0 14px; }
+.excel-counter { min-width: 0; padding: 12px 14px; border: 1px solid transparent; border-radius: 10px; display: flex; flex-direction: column; gap: 2px; }
+.excel-counter strong { font-size: 1.6rem; line-height: 1.1; }
+.excel-counter span { font-size: .85rem; font-weight: 600; }
+.excel-counter-neutral { border-color: var(--line); background: var(--canvas-deep); color: var(--ink); }
+.excel-counter-ok { border-color: #b9dccf; background: var(--mint); color: var(--teal-deep); }
+.excel-counter-alert { border-color: var(--red-deep); background: #f9e1dd; color: #6e221c; }
+.excel-counter-warn { border-color: #e8cf86; background: #fbf1d2; color: #6b4e10; }
+.excel-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.excel-tabs button { min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper);
+  color: var(--ink-soft); font: inherit; font-weight: 600; cursor: pointer; }
+.excel-tabs button:hover { border-color: var(--teal); background: var(--mint); }
+.excel-tabs button[aria-selected="true"] { border-color: var(--teal); background: var(--mint); color: var(--navy); }
+.excel-rows td { font-size: .9rem; }
+.excel-row-error td { background: #fdf3f1; }
+.excel-row-duplicada td { background: #fdf8e6; }
+.excel-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
+.excel-actions > p { margin: 0; }
+.excel-actions .ui-button svg, .excel-result-actions .ui-button svg { flex: none; }
+.excel-actions .ui-button { display: inline-flex; }
+
+/* C4: importación en curso. Progreso indeterminado (la importación es síncrona). */
+.excel-importing { max-width: 760px; display: flex; flex-direction: column; gap: 14px; }
+.excel-importing h2 { margin: 0; color: var(--ink); font-size: 1.25rem; }
+.excel-importing .excel-muted { margin: -6px 0 0; }
+.excel-progress { position: relative; height: 10px; overflow: hidden; border-radius: 999px; background: var(--canvas-deep); }
+.excel-progress span { position: absolute; top: 0; bottom: 0; left: 0; width: 35%; border-radius: 999px; background: var(--teal);
+  animation: excel-indeterminate 1.3s ease-in-out infinite; }
+@keyframes excel-indeterminate { from { left: -35%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .excel-progress span { animation: none; left: 0; width: 100%; opacity: .55; } }
+
+/* C5: resultado. */
+.excel-result { display: flex; flex-direction: column; gap: 16px; }
+.excel-result-head { display: flex; align-items: flex-start; gap: 12px; }
+.excel-result-head h2 { margin: 0; color: var(--ink); font-size: 1.25rem; }
+.excel-result-head p { margin: 4px 0 0; color: var(--ink-soft); line-height: 1.5; }
+.excel-result-icon { width: 36px; height: 36px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;
+  background: var(--mint); color: var(--teal-deep); }
+.excel-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.excel-result .situation-facts { margin: 0; }
+.excel-result-actions { justify-content: flex-start; }
+
+@media (max-width: 1100px) {
+  .excel-layout, .excel-review { grid-template-columns: minmax(0, 1fr); }
+  .excel-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+@media (max-width: 760px) {
+  .excel-side, .excel-counters, .excel-kpis { grid-template-columns: minmax(0, 1fr); }
+  .excel-counters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .excel-kpis { grid-template-columns: minmax(0, 1fr); }
+  .excel-drop { padding: 24px 14px; }
+  .excel-actions .ui-button { width: 100%; justify-content: center; }
+}
+@media (max-width: 560px) {
+  /* Bajo 560 px los pasos se apilan: sin líneas entre ellos. */
+  .excel-stepper { flex-direction: column; align-items: stretch; gap: 12px; }
+  .excel-step:not(:last-child) { flex: none; }
+  .excel-step:not(:last-child)::after { display: none; }
+  .excel-counters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  /* Archivo elegido: el nombre ocupa la fila completa y los controles (hoja y botón) van en la fila siguiente. */
+  .excel-file-name { flex-basis: 100%; }
+  .excel-file-actions { width: 100%; margin-left: 0; }
+}
+
+/* Nota de la regla FIS (C1, C3, C5), selector de hoja y bloque «No se usan». */
+.excel-note { margin: 0 0 12px; color: var(--navy); font-size: .88rem; font-weight: 600; line-height: 1.45; }
+.excel-sheet { min-width: 0; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ink); font-weight: 600; font-size: .9rem; }
+.excel-sheet .excel-select { width: auto; min-width: min(200px, 100%); max-width: 100%; }
+.excel-unused { background: var(--paper); }

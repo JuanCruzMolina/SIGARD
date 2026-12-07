@@ -44,6 +44,7 @@ const replacements = {
   '../services/sigardData': url('export const getSelectedWeek=()=>({}),getSelectedPrediction=()=>({}),getExperimentalCollection=()=>({}),getDisclaimer=()=>"fictional";'),
   '../components/SigardComponents': url('export const MethodNotice=({children})=>children,PageIntro=({title})=>title,TemporalControls=()=>"simulation controls",TerritorialMap=()=>"simulation map";'),
   '../components/HistoricalBacktest': url('export default function Backtest(){return "backtest fixture"}'),
+  '../components/PublicNeighborhoods': url('export default function PublicNeighborhoods(){return "neighborhoods fixture"}'),
   './App.css': url(''),
   './components/EmergencyChip': url('export default function EmergencyChip(){return null}'),
   './components/StaffHeader': url(`import {jsx} from ${JSON.stringify(new URL('../node_modules/react/jsx-runtime.js', import.meta.url).href)}; export default function StaffHeader(){return jsx('header',{className:'staff-header'})}`),

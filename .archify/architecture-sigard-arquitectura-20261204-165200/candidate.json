@@ -1,0 +1,224 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Arquitectura de SIGARD",
+    "locale": "es",
+    "output": ".archify/architecture-sigard-arquitectura-20261204-165200/sigard-arquitectura.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/JuanCruzMolina/SIGARD.git",
+      "revision": "35688a0fcfb7f66248eed271849e10ecb63966d5"
+    }
+  },
+  "components": [
+    {
+      "id": "ciudadania",
+      "type": "external",
+      "label": "Ciudadanía",
+      "sublabel": "Prevención · reportes",
+      "pos": [40, 70],
+      "size": [140, 62],
+      "explanation": "Accede al sitio público (/ , /mapa, /actividad y /prevencion) para consultar prevención, centros de salud y enviar reportes anónimos.",
+      "sources": [
+        { "path": "frontend/src/App.jsx", "line": 21, "end_line": 42 }
+      ]
+    },
+    {
+      "id": "admin",
+      "type": "external",
+      "label": "Administración",
+      "sublabel": "Rol admin · JWT",
+      "pos": [40, 210],
+      "size": [140, 62],
+      "explanation": "Opera el panel autenticado (/admin/*): Inicio, Situación actual, Módulo predictivo, Alertas internas, Reportes, Contenido preventivo, Cuentas y Auditoría.",
+      "sources": [
+        { "path": "frontend/src/services/adminShell.mjs", "line": 8, "end_line": 18 }
+      ]
+    },
+    {
+      "id": "frontend",
+      "type": "frontend",
+      "label": "SPA React + Vite",
+      "sublabel": "Vercel / :5173",
+      "tag": "Leaflet",
+      "pos": [290, 140],
+      "size": [150, 66],
+      "explanation": "Aplicación React 19 + Vite 8 + Leaflet. En producción se despliega estática en Vercel; en desarrollo local se coordina con npm run dev.",
+      "sources": [
+        { "path": "frontend/src/App.jsx", "line": 21, "end_line": 45 },
+        { "path": "frontend/scripts/dev.mjs", "line": 171, "end_line": 188 }
+      ]
+    },
+    {
+      "id": "public_assets",
+      "type": "cloud",
+      "label": "Respaldo Estático",
+      "sublabel": "public/data/*.json",
+      "pos": [290, 310],
+      "size": [150, 62],
+      "explanation": "Archivos públicos aprobados (prevención, centros de salud, barrios DGEyC 2025 y respaldo del mapa) usados cuando no hay API configurada.",
+      "sources": [
+        { "path": "frontend/src/services/sigardData.js", "line": 42, "end_line": 52 },
+        { "path": "frontend/src/services/preventionData.js", "line": 12, "end_line": 15 }
+      ]
+    },
+    {
+      "id": "api_publica",
+      "type": "backend",
+      "label": "API Pública FastAPI",
+      "sublabel": "app.main :8000",
+      "tag": "Sin ML",
+      "pos": [560, 50],
+      "size": [155, 64],
+      "explanation": "Servicio FastAPI desplegable para reportes ciudadanos, prevención, situación actual y actividad pública autorizada. Nunca monta rutas del visor predictivo ni auditoría local.",
+      "sources": [
+        { "path": "backend/app/main.py", "line": 60, "end_line": 100 }
+      ]
+    },
+    {
+      "id": "db_publica",
+      "type": "database",
+      "label": "PostgreSQL / PostGIS",
+      "sublabel": "Base institucional",
+      "pos": [840, 50],
+      "size": [155, 64],
+      "explanation": "Persistencia institucional de reportes ciudadanos, contenido preventivo, cuentas admin, barrios y casos de situación actual.",
+      "sources": [
+        { "path": "backend/app/main.py", "line": 31, "end_line": 58 }
+      ]
+    },
+    {
+      "id": "api_local",
+      "type": "backend",
+      "label": "API Local Unificada",
+      "sublabel": "alerts_local :8767",
+      "tag": "npm run dev",
+      "pos": [560, 210],
+      "size": [155, 64],
+      "explanation": "Lanzada por npm run dev sobre app.main. Suma visor predictivo, alertas internas, auditoría y carga idempotente de prevención y 296 barrios DGEyC 2025.",
+      "sources": [
+        { "path": "backend/app/alerts_local.py", "line": 1, "end_line": 21 },
+        { "path": "frontend/scripts/dev-alerts.mjs", "line": 1, "end_line": 22 }
+      ]
+    },
+    {
+      "id": "guard_local",
+      "type": "security",
+      "label": "Guardia Local + JWT",
+      "sublabel": "Loopback · SHA-256",
+      "pos": [840, 210],
+      "size": [155, 64],
+      "explanation": "Exige cliente 127.0.0.1, Origin exacto, JWT admin validado en base de datos y verificación SHA-256 por consulta. Falla cerrada (401/503).",
+      "sources": [
+        { "path": "backend/app/predictive_admin.py", "line": 1, "end_line": 17 }
+      ]
+    },
+    {
+      "id": "sqlite_local",
+      "type": "database",
+      "label": "SQLite Privado",
+      "sublabel": "internal-alerts-v1",
+      "pos": [560, 340],
+      "size": [155, 62],
+      "explanation": "Base local persistente ignorada por Git para desarrollo en npm run dev (cuentas, reportes, prevención, barrios, situación actual, alertas y auditoría).",
+      "sources": [
+        { "path": "backend/app/alerts_local.py", "line": 36, "end_line": 54 }
+      ]
+    },
+    {
+      "id": "pipeline_ml",
+      "type": "backend",
+      "label": "Pipeline ML Offline",
+      "sublabel": "ml/ · walk-forward",
+      "pos": [560, 490],
+      "size": [155, 62],
+      "explanation": "Preparación territorial, consolidación radio × semana y campañas ML prerregistradas ejecutadas fuera del backend web.",
+      "sources": [
+        { "path": "ml/src/sigard_ml" }
+      ]
+    },
+    {
+      "id": "paquetes_ml",
+      "type": "database",
+      "label": "Paquetes Congelados",
+      "sublabel": "Backtest · ML v2",
+      "tag": "SHA-256",
+      "pos": [840, 490],
+      "size": [155, 64],
+      "explanation": "Artefactos retrospectivos congelados y verificados por hash. La aplicación web nunca entrena ni infiere al navegar.",
+      "sources": [
+        { "path": "docs/tecnica/arquitectura.md", "line": 11, "end_line": 17 }
+      ]
+    },
+    {
+      "id": "db_inv",
+      "type": "database",
+      "label": "PostGIS Investigación",
+      "sublabel": "WSL :55439",
+      "pos": [560, 610],
+      "size": [155, 62],
+      "explanation": "Clúster local independiente de investigación para entregas SISA, censo y consolidación. Nunca comparte credenciales ni tablas con la API pública.",
+      "sources": [
+        { "path": "docs/tecnica/arquitectura.md", "line": 52, "end_line": 59 }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Despliegue Institucional",
+      "wraps": ["api_publica", "db_publica"]
+    },
+    {
+      "kind": "security-group",
+      "label": "Host Local Exclusivo (npm run dev · 127.0.0.1)",
+      "wraps": ["api_local", "guard_local", "sqlite_local"]
+    },
+    {
+      "kind": "region",
+      "label": "Preparación y ML Offline",
+      "wraps": ["pipeline_ml", "db_inv", "paquetes_ml"]
+    }
+  ],
+  "connections": [
+    { "id": "c-ciudadania-fe", "from": "ciudadania", "to": "frontend", "label": "sitio público", "variant": "emphasis" },
+    { "id": "c-admin-fe", "from": "admin", "to": "frontend", "label": "panel /admin", "variant": "security" },
+    { "id": "c-fe-assets", "from": "frontend", "to": "public_assets", "label": "fallback", "variant": "dashed" },
+    { "id": "c-fe-pub", "from": "frontend", "to": "api_publica", "label": "REST :8000" },
+    { "id": "c-pub-db", "from": "api_publica", "to": "db_publica", "label": "SQL / PostGIS" },
+    { "id": "c-fe-local", "from": "frontend", "to": "api_local", "label": "npm run dev", "variant": "emphasis" },
+    { "id": "c-local-guard", "from": "api_local", "to": "guard_local", "label": "JWT + origen", "variant": "security" },
+    { "id": "c-local-sqlite", "from": "api_local", "to": "sqlite_local", "label": "SQLite + seeds" },
+    { "id": "c-guard-ml", "from": "guard_local", "to": "paquetes_ml", "label": "lectura SHA-256", "variant": "security" },
+    { "id": "c-ml-dbinv", "from": "pipeline_ml", "to": "db_inv", "label": "SISA + Censo" },
+    { "id": "c-ml-pkg", "from": "pipeline_ml", "to": "paquetes_ml", "label": "exporta hash", "variant": "dashed" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Frontend y Despliegue",
+      "items": [
+        "Vercel aloja únicamente la SPA estática; FastAPI y PostGIS son independientes",
+        "Respaldo en frontend/public/data/ si no hay API configurada"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Entorno Local Unificado (npm run dev)",
+      "items": [
+        "Vite :5173 + alerts_local.py :8767 con SQLite privado persistente",
+        "Carga idempotente de 5 secciones preventivas y 296 barrios DGEyC 2025",
+        "dev:demo (:8766) se conserva sin borrar solo como legado"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Privacidad y Falla Cerrada",
+      "items": [
+        "Valores menores a 5 protegidos; reportes ciudadanos anónimos",
+        "Sin entrenamiento ni inferencia online: solo paquetes SHA-256 verificados"
+      ]
+    }
+  ]
+}

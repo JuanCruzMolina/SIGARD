@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "explainer",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\Users\\santi\\OneDrive\\Documentos\\GitHub\\SIGARD\\.archify\\explainer-sigard-unificacion-dev-20261204-165201\\candidate.archify.md",
+    "sha256": "d8704508b8603494413efd674aebf96ed4db66dd24d9732b1d9f05c8ba65544d",
+    "bytes": 5971
+  },
+  "artifact": {
+    "path": "C:\\Users\\santi\\OneDrive\\Documentos\\GitHub\\SIGARD\\.archify\\explainer-sigard-unificacion-dev-20261204-165201\\sigard-unificacion-dev.html",
+    "sha256": "ebac093ead169347a95f6a6f5e1493a0c8cda9fe32340adb11ea00db78de5f4a",
+    "bytes": 730846
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "not-run"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\santi\\OneDrive\\Documentos\\GitHub\\SIGARD\\.archify\\explainer-sigard-unificacion-dev-20261204-165201\\sigard-unificacion-dev.finalize.json",
+    "summaryReceipt": "C:\\Users\\santi\\OneDrive\\Documentos\\GitHub\\SIGARD\\.archify\\explainer-sigard-unificacion-dev-20261204-165201\\sigard-unificacion-dev.finalize-summary.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.4",
+    "availableVersion": "3.3.4",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-04T19:55:01.086Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 3954,
+  "browserCheck": {
+    "requested": false,
+    "ran": false
+  }
+}

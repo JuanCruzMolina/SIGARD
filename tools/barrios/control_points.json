@@ -1,0 +1,10 @@
+[
+  {"name": "Plaza 25 de Mayo (centro del recuadro cian / centroide OSM)", "px": [13561, 7123], "lonlat": [-66.855924, -29.412728]},
+  {"name": "Plaza 9 de Julio (centro del recuadro cian / centroide OSM)", "px": [13129, 7499], "lonlat": [-66.859712, -29.415564]},
+  {"name": "Plaza Facundo Quiroga (centro del recuadro cian / centroide OSM)", "px": [14243, 7030], "lonlat": [-66.850040, -29.412106]},
+  {"name": "Av. Ortiz de Ocampo x Av. Facundo Quiroga (intersección)", "px": [13002, 8549], "lonlat": [-66.860980, -29.423383]},
+  {"name": "Parque de las Juventudes (centroides)", "px": [12597, 9213], "lonlat": [-66.864681, -29.428448]},
+  {"name": "Parque de la Ciudad (centroides)", "px": [8955, 10781], "lonlat": [-66.895614, -29.439732]},
+  {"name": "Av. 2 de Abril x Av. Crel. Felipe Varela (intersección)", "px": [16215, 3689], "lonlat": [-66.832500, -29.387176]},
+  {"name": "Acceso al Aeropuerto x Brig. Bartolomé de la Colina (rotonda)", "px": [20758, 3348], "lonlat": [-66.793536, -29.384443]}
+]
