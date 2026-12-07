@@ -72,6 +72,8 @@ GET   /api/v1/public/experimental-spatial-history/{cutoff_date}
 GET   /api/v1/public/metadata
 GET   /api/v1/public/activity          (404 salvo autorización privada; ver docs/actividad-registrada-publica.md)
 GET   /api/v1/public/prevention
+GET   /api/v1/public/neighborhoods
+GET   /api/v1/public/neighborhood-counts (404 salvo SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS=fixture; sólo ficticio)
 POST  /api/v1/citizen-reports
 GET   /api/v1/citizen-reports/status/{tracking_code}
 POST  /api/v1/geocoding/address
@@ -90,6 +92,23 @@ PATCH /api/v1/admin/prevention/{id}
 POST  /api/v1/admin/prevention/{id}/publish
 POST  /api/v1/admin/prevention/{id}/unpublish
 GET   /api/v1/admin/prevention/{id}/history
+GET   /api/v1/admin/situation/neighborhoods
+GET   /api/v1/admin/situation/neighborhoods/locate
+GET   /api/v1/admin/situation/cases
+POST  /api/v1/admin/situation/cases
+GET   /api/v1/admin/situation/cases/{case_id}
+PATCH /api/v1/admin/situation/cases/{case_id}
+GET   /api/v1/admin/situation/summary
+GET   /api/v1/admin/situation/weather/{epi_year}/{epi_week}
+POST  /api/v1/admin/situation/weather
+POST  /api/v1/admin/situation/imports/preview
+GET   /api/v1/admin/situation/imports
+GET   /api/v1/admin/situation/imports/template.xlsx
+GET   /api/v1/admin/situation/imports/{batch_id}
+PATCH /api/v1/admin/situation/imports/{batch_id}/mapping
+POST  /api/v1/admin/situation/imports/{batch_id}/confirm
+GET   /api/v1/admin/situation/imports/{batch_id}/errors.csv
+GET   /api/v1/admin/situation/public-preview
 ```
 
 Los endpoints epidemiológicos públicos leen exclusivamente el lote marcado
@@ -117,6 +136,173 @@ CSV exporta todos los resultados filtrados, sin paginación, y audita su cantida
 sin filtros conserva la exportación completa. Requiere JWT/rol administrador.
 El alta y la búsqueda de dirección validan longitud después de normalizar espacios;
 un texto vacío normalizado no se persiste ni se consulta al geocodificador.
+
+### Barrios (Situación actual, Iteración 0)
+
+`GET /api/v1/public/neighborhoods` devuelve la delimitación aproximada de los barrios como
+FeatureCollection con `metadata` (fuente, aviso y versión). Sólo incluye `code`, `name`,
+`review_status` y la geometría; responde 404 si no hay barrios cargados.
+`GET /api/v1/admin/situation/neighborhoods` (admin) devuelve la lista y el mismo GeoJSON.
+Ninguna de las dos contiene casos ni coordenadas de casos.
+
+Para cargar la capa en la base de `DATABASE_URL`, con la migración aplicada (`--create-schema` sólo en desarrollo local):
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -B -m app.neighborhood_import ..\frontend\public\data\barrios_la_rioja_2025.geojson
+```
+
+La importación valida todo el archivo antes de escribir y es idempotente por `code`. Procedencia y
+límites de la digitalización: [docs/barrios-dgeyc-2025.md](../docs/barrios-dgeyc-2025.md).
+
+### Conteos por barrio (Situación actual, Iteración D)
+
+Código: `app/neighborhood_counts.py` (lógica, períodos y clases), `app/public_neighborhood_counts.py` (ruta pública) y
+`GET /api/v1/admin/situation/public-preview` en `app/situation.py`. Decisiones y pendientes: SPEC §9.
+
+- **Flag.** `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS`, apagado por defecto. Sólo el literal `fixture` cambia algo: con él,
+  la ruta pública sirve conteos **ficticios** deterministas sobre los barrios de `neighborhoods` y **nunca** lee casos.
+  Cualquier otro valor, incluido `real`, deja la ruta en 404 (`La vista de conteos por barrio no está habilitada`).
+  Un modo real no está implementado.
+- **Umbral.** `SIGARD_PUBLIC_MIN_COUNT`, entero de 3 a 50 (5 por defecto; con 2, «Menos de 2» equivale a exactamente 1 caso). Fuera de ese rango la aplicación no arranca.
+- **Períodos.** `period=block` (por defecto) con `epi_year` y `block` (1–13), o `period=week` con `epi_year` y `epi_week`.
+  Los bloques son de 4 SE fijas sin solapamiento; el bloque 13 incluye la SE 53 si el año la tiene. Fechas del calendario
+  `ar-snvs-2020-2026-v1`. Sin parámetros se usa el último bloque cerrado según hoy (Argentina): cerrado significa que su
+  sábado final es anterior a hoy. Un período que todavía no cerró, un año fuera del calendario o un parámetro desconocido
+  responden 422.
+- **Respuesta pública.** `period`, `updated_at`, `threshold`, `classes` (`[{code, label, min, max}]`, leyenda en orden
+  ascendente), `fictitious`, `notice` e `items` (`[{code, name, class, rank}]`, ordenados por clase descendente y luego
+  por nombre). Sin conteos exactos, coordenadas ni ids internos. `Cache-Control: public, max-age=300`.
+- **Clases.** `sin_casos` (0), `menos_del_umbral` (1 a U−1; el rótulo es «Menos de U») y bandas desde U: con U=5,
+  `5-10`, `11-20`, `21+`; con U=8, `8-10`, `11-20`, `21+`; con U=12, `12-20`, `21+`; con U=25, `25+`. El código es estable
+  aunque cambie U; el rótulo y los límites viajan en `classes`.
+- **Vista previa admin.** Misma agregación con casos `activo` reales, mismo umbral y clases. Devuelve `published: false`,
+  `flag` (`off` o `fixture`), `pending` (autorización, umbral definitivo, población mínima, licencia DGEyC y PostGIS sin
+  verificar), `unassigned_cases` (casos del período sin barrio, sólo admin) e `items` con `rank`. Sin conteos exactos.
+
+Código de clase `menos_del_umbral` y no `menos_de_5`: el código no depende del umbral y el rótulo sí.
+
+### Situación actual, Iteración A (admin)
+
+Código en `app/situation.py` (rutas), `app/situation_schemas.py` (contratos) y `app/epi_calendar.py`
+(calendario `ar-snvs-2020-2026-v1`, portado sin importar ML). Migración `20261201_02`
+(`confirmed_cases`, `confirmed_case_audit`, `weekly_weather`). Todas las rutas exigen
+`get_current_admin` y responden `Cache-Control: no-store`.
+
+- **Período.** `epi_year` y `epi_week` van juntos. La fecha de referencia es `min(confirmed_to, hoy)` si se
+  envía `confirmed_to`; si no, `min(sábado de la SE pedida, hoy)`; si no, hoy (UTC−3 fijo, equivalente a
+  America/Argentina/Cordoba). Nunca se usa una fecha futura: una SE futura colapsa a hoy (no se rechaza) y un
+  `confirmed_to` futuro se acota a hoy. Un `confirmed_from` posterior a hoy responde 422. Los años fuera de
+  2020–2026 responden 422, con un mensaje que indica el límite del calendario validado.
+- **Ventana.** `window_days` entre 8 y 12 (por defecto 10, **a validar**). `in_window` es verdadero si
+  `confirmed_on ≤ referencia ≤ confirmed_on + window_days`, con día 0 y día N incluidos.
+  `confirmed_from` y `confirmed_to` acotan la fecha de confirmación dentro de esa ventana.
+  `include_outside_window=true` agrega los casos de los 30 días previos a la referencia, con `in_window: false`.
+- **Casos.** `GET /cases` devuelve por defecto los `activo`. `GET /cases/{id}` registra la auditoría
+  `view_detail`. `PATCH /cases/{id}` edita dirección, barrio, fechas y SE (no coordenadas ni origen);
+  `status: "retirado"` equivale a «Quitar del mapa» y exige al menos un cambio.
+- **Resumen.** `GET /summary` devuelve casos activos en ventana, la SE actual, barrios con casos sobre
+  el total de la capa y la última carga (`rows` sólo para cargas SISA). Si la fecha de referencia queda
+  fuera del calendario verificado, `current_epi_week` es `null` y la respuesta sigue siendo 200.
+  `calendar_limit` ({`verified_until`, `version`}) informa hasta qué fecha llega el calendario.
+- **Calendario.** No se extrapola: sin el calendario oficial 2027 no se pueden cargar ni editar casos con
+  fecha posterior al 02/01/2027 (la SE no se puede derivar). La consulta por fecha sigue funcionando.
+- **Clima.** `GET /weather/{año}/{SE}` responde 404 si no hay registro. `POST /weather` es un upsert por
+  (año, SE): valida `temp_mín ≤ temp_media ≤ temp_máx`, humedad 0–100 y días de lluvia 0–7. Sin lluvia
+  (`rain=false`) no admite días; con lluvia, 0 días se rechaza (se envía vacío o 1–7). Si no se envía la
+  media, se calcula, se redondea a un decimal y se acota al rango mín–máx. La fuente por defecto es
+  «Pendiente de definir».
+  Usa POST porque CORS no admite PUT.
+- **Auditoría.** `view_detail`, `update`, `withdraw` y `weather_upsert` (en el clima `case_id` queda
+  nulo y el año y la SE van en `changes_json`). `create` e `import` llegan con las iteraciones B y C.
+- **Identidad.** Las respuestas incluyen `is_fictitious`. No hay columnas ni campos de identidad.
+- **Datos ficticios.** `tests/situation_fixture.py` genera barrios `fixture-*`, 30 casos y clima de dos
+  semanas, todo marcado como ficticio. Es sólo para pruebas y demos; no es carga real.
+
+#### Carga manual de un caso, Iteración B (admin)
+
+- `POST /api/v1/admin/situation/cases` (201). Cuerpo: `latitude`, `longitude`, `address`, `confirmed_on`,
+  `classification: "confirmado"` y, opcionales, `neighborhood_id`, `symptoms_on`, `notified_on`, `epi_year` y
+  `epi_week` (juntos). `extra="forbid"`: cualquier campo de identidad o desconocido responde 422 (el mensaje
+  de FastAPI no repite el valor). Crea `origin="manual"`, `status="activo"` e `is_fictitious=false`; el
+  cliente no puede fijarlos. Respuesta: el mismo esquema de `GET /cases/{id}`.
+- **Errores por campo.** 422 con `detail` como lista `[{loc: ["body", campo], msg, type}]`, con un error por
+  campo y mensaje en español: `latitude`/`longitude` «Fuera de la ciudad»; `confirmed_on` futura o fuera del
+  calendario verificado; `symptoms_on` posterior a la confirmación; `notified_on` futura; `address` con
+  datos personales, vacía o de más de 160 caracteres; `epi_year`/`epi_week` sólo uno, o SE que no contiene
+  `confirmed_on`; `neighborhood_id` inexistente.
+- **Semana epidemiológica.** Si no se envía, se calcula con el calendario (`epi_week_source` `calculada`). Si se
+  envía, debe contener `confirmed_on`; se acepta y la auditoría la marca como `manual`.
+- **Barrio.** Si `neighborhood_id` no viene o viene `null`, se sugiere con punto-en-polígono (`null` si el
+  punto cae en ningún barrio). Si viene, debe existir y prevalece sobre la sugerencia.
+- **Auditoría.** `create` con `actor_id` y `changes_json` `{"to": {...}, "epi_week_source": "manual"|"calculada"}`.
+  `to` incluye dirección, barrio, fechas, SE y estado, pero no coordenadas.
+- `GET /api/v1/admin/situation/neighborhoods/locate?lat=&lng=` (admin) devuelve
+  `{neighborhood: {id, code, name, review_status} | null, inside_city: bool}`. Fuera de la ciudad responde
+  200 con `inside_city: false` y `neighborhood: null`; fuera de rango global de coordenadas responde 422.
+
+#### Importación de Excel SISA, Iteración C (admin)
+
+Código en `app/situation_imports.py` (rutas), `app/sisa_workbook.py` (lectura en memoria y elección de hoja),
+`app/sisa_rows.py` (validación y duplicadas), `app/sisa_columns.py` (alias) y `app/situation.py` (`case_rules`, reglas
+compartidas con B). Dependencias agregadas: `openpyxl==3.1.5` y `python-multipart==0.0.34`. Migración
+`20261201_03_case_imports` (`case_import_batches` con `sheet_name` y `reference_date_source`, `case_import_rows` y la FK
+`confirmed_cases.batch_id`).
+
+Formato real de SISA (01/12/2026): dos hojas, «Revision» (sin coordenadas) y «Hoja 1» (con `geocod_latitud_longitud`).
+
+- **Sin disco.** El archivo se parsea en memoria (python-multipart) y el libro se abre desde un `BytesIO`. No se usa
+  `UploadFile` de Starlette, que en 0.38 vuelca a disco cualquier parte mayor de 1 MB. Ningún archivo ni valor de
+  identidad se guarda, se devuelve en un error o se registra en logs.
+- **Identidad, no leída.** `Id Evento caso` y `Grupo etario diagnóstico` (también apellido, nombre, DNI, teléfono,
+  fecha de nacimiento y correo, si el archivo los trae). Su nombre canónico queda en `ignored_columns`.
+- **Sin uso, no leída.** Las columnas reconocidas sin uso y las no reconocidas. Sus encabezados (sólo nombres) van en
+  `unused_columns`.
+- **Staging.** `case_import_rows.cells_json` guarda, sólo para las columnas de caso, `{"v", "bad"}` normalizado. Así el
+  remapeo revalida sin volver al archivo.
+
+| Método y ruta | Comportamiento |
+|---|---|
+| `POST /imports/preview` (201) | `multipart/form-data` con `file` (`.xlsx`, ≤ 10 MB) y, opcional, `sheet` (nombre de hoja). Crea un lote `validado` (código `SISA-AAAA-MM-DD-NN`) y devuelve `{batch, mapping, counts, unused_columns, sheet, sheets, rows}`. `sheets` es `[{name, recognized, has_coordinates}]`; `rows` son las primeras 200 filas: `source_row`, `status` `valida\|error\|duplicada`, `reason`, `latitude`, `longitude`, `address`, `symptoms_on` (la FIS), `neighborhood`. Cambiar de hoja es reenviar el archivo con otro `sheet`: crea un lote nuevo. |
+| `PATCH /imports/{id}/mapping` | Cuerpo `{target, column}` (`column: null` quita el proveedor). Sólo acepta una columna del mismo campo; revalida y devuelve lo mismo que el preview. 409 si el lote no está `validado`. |
+| `POST /imports/{id}/confirm` | Importa las válidas (`origin="excel_sisa"`, `batch_id`, `source_row`, `is_fictitious=false`), revalida duplicadas contra la base y registra la auditoría `import`. Devuelve `{batch, mapping, counts}`. |
+| `GET /imports/{id}` | Estado, conteos, mapeo y `progress: {total, processed}` (0 hasta terminar; la importación es síncrona). |
+| `GET /imports/{id}/errors.csv` | Filas con error o duplicadas: `fila, estado, motivo, latitud, longitud, domicilio, fis`. `safe_cell` y `Cache-Control: no-store`. |
+| `GET /imports` | Últimas 10 cargas. |
+| `GET /imports/template.xlsx` | Plantilla con `Calle Domicilio, Numero Domicilio, geocod_latitud, geocod_longitud, Fecha de inicio de síntomas, Semana Epi FIS, CLASIFICACION CASO` (sin identidad), generada en memoria. |
+
+**Destinos del mapeo** (`PATCH .../mapping`): `latitude`, `longitude`, `coordinates`, `street`, `street_number`,
+`address`, `symptoms_on` (FIS), `epi_week_fis` y `classification`. Cada columna sólo sirve a su campo.
+
+**Errores (422).** Formato distinto de `.xlsx`, tipo de archivo no admitido, más de 10 MB, archivo vacío o sin firma
+ZIP, `.xlsx` dañado, hoja inexistente, encabezado no reconocido, sin filas de datos, sin columnas de coordenadas
+(latitud y longitud, o combinada), sin columnas de domicilio (calle, o domicilio), sin FIS (`Falta la columna Fecha de
+inicio de síntomas (FIS).`), columna de identidad, no usada o de otro campo en el mapeo. El 404 es para lotes
+inexistentes; el 409, para lotes que ya no están en `validado` (mapeo) o que están en curso (confirmación).
+
+**Motivos por fila.** `Sin coordenadas` (hay domicilio), `Sin coordenadas ni domicilio`, `Sin domicilio`
+(hay coordenadas), `Coordenadas no numéricas` (separadas), `Coordenadas inválidas` (combinada), `Sin fecha de
+inicio de síntomas`, `Fecha de inicio de síntomas inválida`, `La SE FIS no coincide con la fecha`, `No es un caso
+confirmado`, `Sin clasificación`, y los de `case_rules` (fuera de la ciudad, FIS futura, fuera del calendario, domicilio
+con datos personales). Duplicadas: `Repetida dentro del archivo` y `Ya cargada en la base` (punto a 5 decimales y misma FIS).
+
+**Decisiones y límites.**
+- Hoja: sin `sheet` se usa la primera con coordenadas con valores; «Revision» de la fixture, sin valores, no se elige sola.
+  `has_coordinates` no devuelve valores: sólo indica si hay alguna celda no vacía en esas columnas.
+- Fecha de referencia: la FIS para todo caso importado (`confirmed_on = symptoms_on = FIS`), por decisión del responsable
+  del 01/12/2026. La ventana de transmisión de estos casos se cuenta desde la FIS y no es directamente comparable con
+  la de los casos manuales, que usan la confirmación.
+- Sin columna de clasificación se asume «confirmado»; con la columna, una celda vacía es error de fila.
+- La SE del archivo sólo verifica la FIS: sin columna de SE no se compara nada, y un texto no numérico se ignora.
+- Las columnas de notificación y de confirmación no se importan (`notified_on` queda vacío).
+- Sin valores de identidad, las filas de identidad no cuentan: una fila sin datos en las columnas de caso se descarta
+  como vacía (no entra en `rows_read`).
+- La importación es síncrona; `confirm` reclama el lote con un UPDATE condicional (`validado` → `importando`).
+  Reconfirmar un lote `importado` responde 200 con el mismo resultado y no crea casos.
+- `created_at` de los casos del lote es el mismo instante; `summary.last_load.rows` cuenta los casos de su lote.
+- `is_fictitious` es `false` en toda carga por API (criterio de B). Los datos ficticios de prueba no se marcan
+  como tales al importarse.
+- Las celdas con fórmula se leen con su valor calculado; sin valor quedan vacías.
 
 ## Contenido preventivo editable — módulo 6
 

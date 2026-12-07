@@ -8,13 +8,13 @@ SIGARD usa **dos bases separadas**:
 
 | Base | Uso | Migraciones | Origen de este modelo |
 |---|---|---|---|
-| API pública (PostgreSQL/PostGIS; SQLite en demos y pruebas) | Reportes ciudadanos, cuentas, contenido preventivo, alertas internas, publicación | `backend/migrations` (Alembic, 20260819_01…20261114_06) | SQL de `alembic upgrade head --sql` (sin conexión) |
+| API pública (PostgreSQL/PostGIS; SQLite en demos y pruebas) | Reportes ciudadanos, cuentas, contenido preventivo, alertas internas, publicación, barrios y situación actual | `backend/migrations` (Alembic, 20260819_01…20261201_03) | SQL de `alembic upgrade head --sql` (sin conexión) |
 | Investigación (PostgreSQL 16/PostGIS 3, clúster local 55439) | Ingesta SISA, territorio, analítica, consolidación y registro del motor | `backend/epidemiology_migrations` (epi01…epi15) | SQL que aplican esas migraciones, en orden de revisión |
 
 Las dos bases no comparten tablas ni conexiones. Los modelos y la API de investigación leen paquetes
 offline verificados por hash, no estas tablas en línea. Las vistas no se incluyen en los diagramas.
 
-## 1. Base de la API pública (15 tablas)
+## 1. Base de la API pública (21 tablas)
 
 ```mermaid
 erDiagram
@@ -24,6 +24,33 @@ erDiagram
         integer target_user_id FK
         varchar action
         timestamp created_at
+    }
+    case_import_batches {
+        serial id PK
+        varchar code
+        varchar file_name
+        varchar file_sha256
+        varchar sheet_name
+        varchar reference_date_source
+        integer rows_read
+        integer rows_valid
+        integer rows_error
+        integer rows_duplicate
+        json ignored_columns
+        json mapping_json
+        varchar status
+        integer created_by FK
+        timestamp created_at
+        timestamp finished_at
+    }
+    case_import_rows {
+        serial id PK
+        integer batch_id FK
+        integer source_row
+        varchar status
+        text reason
+        json cells_json
+        integer neighborhood_id FK
     }
     citizen_report_audit {
         serial id PK
@@ -52,6 +79,35 @@ erDiagram
         timestamp created_at
         timestamp updated_at
         timestamp retention_until
+    }
+    confirmed_case_audit {
+        serial id PK
+        integer case_id FK
+        integer actor_id FK
+        varchar action
+        text changes_json
+        timestamp created_at
+    }
+    confirmed_cases {
+        serial id PK
+        float latitude
+        float longitude
+        varchar address
+        integer neighborhood_id FK
+        date confirmed_on
+        date symptoms_on
+        date notified_on
+        integer epi_year
+        integer epi_week
+        varchar classification
+        varchar origin
+        integer batch_id FK
+        integer source_row
+        varchar status
+        boolean is_fictitious
+        integer created_by FK
+        timestamp created_at
+        timestamp updated_at
     }
     experimental_spatial_results {
         varchar batch_id PK, FK
@@ -112,6 +168,18 @@ erDiagram
         integer revision
         integer created_by_user_id FK
         integer updated_by_user_id FK
+        timestamp created_at
+        timestamp updated_at
+    }
+    neighborhoods {
+        serial id PK
+        varchar code
+        varchar name
+        varchar source
+        varchar source_version
+        geometry geom
+        float area_m2
+        varchar review_status
         timestamp created_at
         timestamp updated_at
     }
@@ -200,11 +268,33 @@ erDiagram
         timestamp created_at
         integer token_version
     }
+    weekly_weather {
+        serial id PK
+        integer epi_year
+        integer epi_week
+        float temp_max
+        float temp_min
+        float temp_mean
+        boolean rain
+        integer rain_days
+        float humidity_mean
+        varchar source
+        integer updated_by FK
+        timestamp updated_at
+    }
     usuarios ||--o{ admin_account_audit : "actor_user_id"
     usuarios ||--o{ admin_account_audit : "target_user_id"
+    usuarios ||--o{ case_import_batches : "created_by"
+    case_import_batches ||--o{ case_import_rows : "batch_id"
+    neighborhoods ||--o{ case_import_rows : "neighborhood_id"
     citizen_reports ||--o{ citizen_report_audit : "report_id"
     usuarios ||--o{ citizen_report_audit : "actor_user_id"
     citizen_reports ||--o{ citizen_reports : "possible_duplicate_of"
+    confirmed_cases ||--o{ confirmed_case_audit : "case_id"
+    usuarios ||--o{ confirmed_case_audit : "actor_id"
+    neighborhoods ||--o{ confirmed_cases : "neighborhood_id"
+    usuarios ||--o{ confirmed_cases : "created_by"
+    case_import_batches ||--o{ confirmed_cases : "batch_id"
     publication_weeks ||--o{ experimental_spatial_results : "batch_id, cutoff_date"
     territorial_radios ||--o{ experimental_spatial_results : "batch_id, radio_id"
     usuarios ||--o{ internal_alert_audit : "actor_user_id"
@@ -222,18 +312,24 @@ erDiagram
     publication_batches ||--o{ publication_weeks : "batch_id"
     publication_weeks ||--o{ temporal_predictions : "batch_id, cutoff_date"
     publication_batches ||--o{ territorial_radios : "batch_id"
+    usuarios ||--o{ weekly_weather : "updated_by"
 ```
 
 | Tabla | Columnas | Clave primaria | Referencia a |
 |---|---|---|---|
 | `public.admin_account_audit` | 5 | id | `public.usuarios` |
+| `public.case_import_batches` | 16 | id | `public.usuarios` |
+| `public.case_import_rows` | 7 | id | `public.case_import_batches`, `public.neighborhoods` |
 | `public.citizen_report_audit` | 6 | id | `public.citizen_reports`, `public.usuarios` |
 | `public.citizen_reports` | 18 | id | `public.citizen_reports` |
+| `public.confirmed_case_audit` | 6 | id | `public.confirmed_cases`, `public.usuarios` |
+| `public.confirmed_cases` | 19 | id | `public.case_import_batches`, `public.neighborhoods`, `public.usuarios` |
 | `public.experimental_spatial_results` | 9 | batch_id, cutoff_date, radio_id | `public.publication_weeks`, `public.territorial_radios` |
 | `public.internal_alert_audit` | 8 | id | `public.usuarios` |
 | `public.internal_alert_candidates` | 15 | id | `public.internal_alert_evaluations`, `public.internal_alert_rules`, `public.usuarios` |
 | `public.internal_alert_evaluations` | 7 | id | `public.usuarios` |
 | `public.internal_alert_rules` | 13 | id | `public.usuarios` |
+| `public.neighborhoods` | 10 | id | — |
 | `public.prevention_audit` | 7 | id | `public.prevention_sections`, `public.usuarios` |
 | `public.prevention_sections` | 17 | id | `public.usuarios` |
 | `public.publication_batches` | 9 | id | — |
@@ -241,6 +337,7 @@ erDiagram
 | `public.temporal_predictions` | 10 | batch_id, cutoff_date | `public.publication_weeks` |
 | `public.territorial_radios` | 13 | batch_id, radio_id | `public.publication_batches` |
 | `public.usuarios` | 7 | id | — |
+| `public.weekly_weather` | 12 | id | `public.usuarios` |
 
 ## 2. Base de investigación (91 tablas en 4 esquemas)
 

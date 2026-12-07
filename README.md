@@ -79,14 +79,13 @@ Detalle (configuración, base de investigación, carga de datos, paquetes offlin
 ## Levantar todo
 
 ```powershell
-npm.cmd --prefix frontend run dev        # entorno de trabajo → http://127.0.0.1:5173/
-npm.cmd --prefix frontend run dev:demo   # demostración ficticia descartable → http://127.0.0.1:5173/
+npm.cmd --prefix frontend run dev        # entorno de trabajo unificado → http://127.0.0.1:5173/
 ```
 
 | Comando | Qué levanta | Requiere datos privados |
 |---|---|---|
-| `run dev` | Vite + la API administrativa local: sitio público, Administración completa con SQLite privado persistente y visor predictivo con sesión de administrador | Sí, para el visor (paquetes offline instalados). Sin ellos arranca igual y el visor responde 503 |
-| `run dev:demo` | Vite + API ficticia con SQLite temporal y una cuenta generada por sesión (se muestra una vez en la terminal). **Ctrl+C** borra todo | No |
+| `run dev` | Vite (`:5173`) + API administrativa local (`:8767`): sitio público, Administración completa (Situación actual con 296 barrios DGEyC 2025 y 5 secciones preventivas sembradas de forma idempotente, reportes, contenido, cuentas, alertas, auditoría) con SQLite privado persistente y visor predictivo con sesión de administrador | Sí, para el visor (paquetes offline instalados). Sin ellos arranca igual y el visor responde 503 |
+| `run dev:demo` | **Legado (conservado sin borrar)**: Vite + API ficticia descartable (`:8766`) con SQLite temporal y cuenta por sesión. No se usa para el desarrollo habitual | No |
 | `run dev:alerts` | **Obsoleto**: alias de `dev` | Sí |
 
 `dev` y `dev:demo` comparten el puerto 5173: **no se ejecutan a la vez**. **Ctrl+C** cierra sólo

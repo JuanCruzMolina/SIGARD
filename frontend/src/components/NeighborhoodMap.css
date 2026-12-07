@@ -1,0 +1,74 @@
+/* Mapa por barrio (Situación actual, D1–D3). Tokens de App.css: navy #123a3d, teal #087b75, papel #fffefa. */
+.nb { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; color: #123a3d; }
+.nb-patterns { position: absolute; width: 0; height: 0; overflow: hidden; }
+.nb-status { margin: 0; color: #4a5f61; }
+
+.nb-notice { display: grid; gap: .35rem; padding: .85rem 1rem; border: 1px solid #b8d8e4; border-radius: 8px; background: #e6f2f6; font-size: .92rem; }
+.nb-notice p { margin: 0; }
+.nb-caption { font-weight: 600; }
+.nb-badge { display: inline-block; padding: .15rem .55rem; border-radius: 999px; background: #fdf1cf; color: #5c4306; font-size: .8rem; font-weight: 600; }
+
+.nb-layout { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.nb-map-frame { min-width: 0; }
+.nb-map { height: 380px; width: 100%; border: 1px solid #d6ded9; border-radius: 8px; background: #e9efec; z-index: 0; }
+.nb-side { display: grid; gap: 1rem; align-content: start; min-width: 0; }
+
+.nb-layers, .nb-select, .nb-legend, .nb-ranking { display: grid; gap: .5rem; margin: 0; padding: .85rem 1rem; border: 1px solid #d6ded9; border-radius: 8px; background: #fffefa; }
+.nb-layers { border: 1px solid #d6ded9; }
+.nb-layers legend, .nb-ranking h3, .nb-legend strong { font-weight: 700; font-size: .95rem; }
+.nb-ranking h3 { margin: 0; }
+.nb-switch { display: flex; align-items: center; gap: .6rem; min-height: 44px; cursor: pointer; }
+.nb-switch input { width: 20px; height: 20px; margin: 0; accent-color: #087b75; }
+.nb-select label { font-weight: 600; }
+.nb-select select { min-height: 44px; width: 100%; max-width: 100%; border: 1px solid #8aa3a5; border-radius: 6px; padding: .4rem .6rem; background: #fff; color: #123a3d; font: inherit; }
+.nb-select select:focus-visible, .nb-table-toggle:focus-visible, .nb-switch input:focus-visible { outline: 3px solid #087b75; outline-offset: 2px; }
+.nb-detail { margin: 0; min-height: 1.2em; font-size: .92rem; }
+.nb-neutral { margin: 0; padding: .85rem 1rem; border: 1px dashed #8aa3a5; border-radius: 8px; color: #35484a; }
+
+.nb-legend { font-size: .9rem; }
+.nb-legend > span { display: flex; align-items: center; gap: .5rem; }
+.nb-swatch { display: inline-block; width: 22px; height: 16px; flex: 0 0 auto; border: 1px solid #6f8486; border-radius: 3px; }
+.nb-swatch-hatch { background: repeating-linear-gradient(45deg, #5f6f6b 0 1.5px, #e6ebe9 1.5px 6px); }
+.nb-swatch-dots { background: radial-gradient(circle, #7a6326 1.2px, #fdf0cf 1.6px) 0 0 / 6px 6px; }
+.nb-swatch-line { height: 0; border: 0; border-top: 2px solid #123a3d; }
+
+.nb-ranking ol { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.nb-ranking li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .6rem; align-items: center; }
+.nb-rank-name { font-weight: 600; overflow-wrap: anywhere; }
+.nb-rank-class { font-size: .9rem; text-align: right; font-variant-numeric: tabular-nums; }
+.nb-bar { grid-column: 1 / -1; display: block; height: 8px; border-radius: 4px; background: #e6ecea; overflow: hidden; }
+.nb-bar > span { display: block; height: 100%; background: #087b75; }
+.nb-muted { margin: 0; font-size: .88rem; color: #4a5f61; }
+.nb-note { margin: 0; font-size: .88rem; color: #35484a; border-top: 1px solid #e1e8e6; padding-top: .5rem; }
+.nb-ranking p { margin: 0; }
+
+.nb-table-block { display: grid; gap: .6rem; min-width: 0; max-width: 100%; }
+.nb-table-toggle { justify-self: start; min-height: 44px; padding: .5rem 1rem; border: 1px solid #087b75; border-radius: 6px; background: #fff; color: #066a65; font: inherit; font-weight: 600; cursor: pointer; }
+.nb-table-scroll { max-height: 420px; max-width: 100%; min-width: 0; overflow: auto; border: 1px solid #d6ded9; border-radius: 8px; background: #fffefa; }
+.nb-table-scroll:focus-visible { outline: 3px solid #087b75; outline-offset: 2px; }
+.nb-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .95rem; }
+/* Encabezados y celdas en tamaño legible y sin versalitas del estilo global de tablas (≥ 13 px). */
+.nb-table th, .nb-table td { font-size: .95rem; text-transform: none; letter-spacing: normal; white-space: normal; }
+.nb-table caption { white-space: normal; overflow-wrap: anywhere; }
+.nb-table tbody th { font-weight: 600; }
+.nb-table thead th:first-child { width: 58%; }
+.nb-fictitious { margin: 0; padding: .55rem .75rem; border: 1px solid #d9a92f; border-radius: 6px; background: #fdf1cf; color: #4d3705; font-size: .95rem; }
+.nb-fictitious-note { margin: 0; padding: .45rem .6rem; border-radius: 6px; background: #fdf1cf; color: #4d3705; font-size: .9rem; }
+.nb-table caption { text-align: left; font-weight: 600; padding: .4rem 0; }
+.nb-table th, .nb-table td { padding: .45rem .6rem; border-bottom: 1px solid #d6ded9; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.nb-table thead th { background: #eef4f2; position: sticky; top: 0; }
+.nb-review { display: inline; font-size: .8rem; font-weight: 400; color: #4a5f61; }
+.nb-table th .nb-review { white-space: normal; text-transform: none; letter-spacing: normal; font-size: .85rem; }
+
+/* Vista previa del admin (D3): el mapa ocupa todo el ancho de la tarjeta y el panel lateral baja debajo. */
+.nb.nb-preview .nb-layout { grid-template-columns: minmax(0, 1fr); }
+.nb.nb-preview .nb-map { height: 460px; }
+/* Alto del mapa: la ciudad es más ancha que alta; con 380 px de alto, Leaflet encuadra en zoom 11 y la capa ocupa
+   apenas la mitad. Con 560 px el encuadre llega a zoom 12 (la capa ocupa casi todo el ancho o el alto). */
+@media (min-width: 900px) {
+  .nb-layout { grid-template-columns: minmax(0, 1fr) 300px; }
+  .nb-map { height: 560px; }
+}
+@media (max-width: 389px) {
+  .nb-map { height: 300px; }
+}

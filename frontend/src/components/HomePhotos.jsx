@@ -1,5 +1,5 @@
-import { SectionSource } from './RestrictedMarkdown'
-import { placeItems, protectionItem } from '../services/publicHome.mjs'
+import LineIcon from './LineIcons'
+import { placeCards, protectionItem } from '../services/publicHome.mjs'
 import header from '../assets/portada/encabezado-patio-tanques.webp'
 import balde from '../assets/portada/lugar-balde.webp'
 import tambor from '../assets/portada/lugar-tambor.webp'
@@ -39,19 +39,22 @@ export function ReportPhoto() {
   return <Photo className="home-photo-report" src={report} width={800} height={600} />
 }
 
+// Places that share one published item (e.g. baldes and tambores) share one card, so the item is
+// shown once; the card carries the first place's photo.
 export function PlacesStrip({ section }) {
-  const places = placeItems(section).filter(place => PLACE_PHOTOS[place.id])
-  if (!places.length) return null
+  const cards = placeCards(section).filter(card => PLACE_PHOTOS[card.id])
+  if (!cards.length) return null
+  // No count in the title: places that share a card (baldes y tambores) would not match the cards shown.
   return <div className="home-places" data-testid="places-strip">
-    <h3>Revisá estos {places.length} lugares</h3>
-    <ul>
-      {places.map(place => <li key={place.id} data-place={place.id}>
-        <Photo src={PLACE_PHOTOS[place.id].src} alt={PLACE_PHOTOS[place.id].alt} width={480} height={480} />
-        <span className="home-place-label">{place.label}</span>
-        <p>{place.item}</p>
+    <h3>Revisá estos lugares</h3>
+    {/* One column per card on a wide screen (CSS --places). */}
+    <ul style={{ '--places': cards.length }}>
+      {cards.map(card => <li key={card.id} data-place={card.places.map(place => place.id).join(' ')}>
+        <Photo src={PLACE_PHOTOS[card.id].src} alt={PLACE_PHOTOS[card.id].alt} width={480} height={480} />
+        <span className="home-place-label">{card.label}</span>
+        <p>{card.item}</p>
       </li>)}
     </ul>
-    <SectionSource section={section} />
   </div>
 }
 
@@ -59,12 +62,12 @@ export function ProtectionCard({ section }) {
   const item = protectionItem(section)
   if (!item) return null
   return <article className="home-protection" data-testid="protection-card">
+    <span className="home-tile" aria-hidden="true"><LineIcon name="shield-check" /></span>
     <h3>Protección personal</h3>
     <p>{item}</p>
     <ul>
       <li><Photo src={mosquitero} alt="Cama cubierta con un mosquitero" width={600} height={600} /><span>Mosquitero</span></li>
       <li><Photo src={repelente} alt="Frasco con atomizador para aplicar repelente" width={600} height={600} /><span>Repelente</span></li>
     </ul>
-    <SectionSource section={section} />
   </article>
 }

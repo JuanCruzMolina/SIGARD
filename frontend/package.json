@@ -44,6 +44,11 @@
     "test:admin": "node --test security/admin-shell.test.mjs security/admin-audit.test.mjs security/admin-login.test.mjs",
     "test:admin:browser": "node scripts/admin-shell.browser.mjs",
     "test:admin:home:browser": "node scripts/admin-home.browser.mjs",
+    "test:situation": "node --test security/situation*.test.mjs security/coordinates.test.mjs",
+    "test:situation:browser": "node scripts/situation.browser.mjs",
+    "test:situation:cargar:browser": "node scripts/situation-cargar.browser.mjs",
+    "test:situation:excel:browser": "node scripts/situation-excel.browser.mjs",
+    "test:situation:public:browser": "node scripts/situation-public.browser.mjs",
     "test:guard": "node ../tools/test_guard_destructive.mjs",
     "test:admin-login:browser": "node scripts/admin-login.browser.mjs"
   },

@@ -3,7 +3,7 @@ import { fetchRead } from './readRetry.mjs'
 
 const API_URL = (demoMode ? 'http://127.0.0.1:8766' : import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
 
-async function apiRequest(path, options = {}) {
+export async function apiRequest(path, options = {}) {
   let response
   try {
     // GETs get one retry on a network failure or 5xx; writes are sent exactly once.
@@ -24,6 +24,8 @@ async function apiRequest(path, options = {}) {
       : detail || 'No se pudo completar la operación.'
     const error = new Error(message)
     error.status = response.status
+    // Detalle tal como lo envía la API (p. ej. errores por campo de la carga de casos).
+    error.detail = detail
     throw error
   }
   return body
@@ -180,4 +182,41 @@ export async function downloadAlertsExport(token) {
   anchor.download = 'sigard-alertas-internas.csv'
   anchor.click()
   URL.revokeObjectURL(url)
+}
+
+// Variantes de apiRequest para la carga de archivos (multipart) y las descargas binarias (Situación actual,
+// Iteración C). Mismo transporte y mismos errores que apiRequest, pero sin Content-Type JSON: el navegador
+// pone el suyo (con el límite del multipart).
+async function rawRequest(path, options) {
+  try {
+    return await fetchRead(`${API_URL}${path}`, { ...options, cache: 'no-store', credentials: 'omit' })
+  } catch (error) {
+    if (error.name === 'AbortError') throw error
+    throw new Error('No pudimos conectar con el servicio. Revisá la conexión e intentá nuevamente.', { cause: error })
+  }
+}
+
+async function failureOf(response) {
+  const contentType = response.headers.get('content-type') || ''
+  const body = contentType.includes('application/json') ? await response.json().catch(() => null) : null
+  const detail = body?.detail
+  const message = Array.isArray(detail)
+    ? detail.map((item) => item.msg).join(' · ')
+    : detail || 'No se pudo completar la operación.'
+  const error = new Error(message)
+  error.status = response.status
+  error.detail = detail
+  return error
+}
+
+export async function apiUpload(path, options = {}) {
+  const response = await rawRequest(path, { method: 'POST', ...options })
+  if (!response.ok) throw await failureOf(response)
+  return response.json()
+}
+
+export async function apiDownload(path, options = {}) {
+  const response = await rawRequest(path, { method: 'GET', ...options })
+  if (!response.ok) throw await failureOf(response)
+  return response.blob()
 }

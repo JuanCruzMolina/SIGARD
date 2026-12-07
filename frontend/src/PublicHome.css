@@ -30,8 +30,6 @@
 .home-head { margin: 0 0 40px; display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; }
 .public-home .home-eyebrow { margin: 0 0 12px; color: var(--pc-green); font-size: 1rem; font-weight: 700; letter-spacing: .12em; line-height: 1.2; text-transform: uppercase; }
 .public-home .home-head h2 { margin: 0; display: block; color: var(--pc-dark); font-size: 2.375rem; font-weight: 700; line-height: 1.2; letter-spacing: 0; }
-.public-home .home-band .section-source { margin-top: 16px; color: var(--pc-muted); font-size: 1rem; line-height: 1.45; }
-.public-home .home-band .section-source a { color: var(--pc-muted); }
 .home-card { background: #fff; border: 1px solid var(--pc-line); border-radius: 20px; box-shadow: 0 8px 24px rgba(11, 59, 60, .08); }
 .public-home p, .public-home li { font-size: 1rem; }
 .public-home a { color: var(--teal-deep); text-underline-offset: 3px; }
@@ -62,7 +60,7 @@
 .home-hero .home-photo-header { margin: 0; aspect-ratio: 27 / 20; background: #cfd8d5; border-radius: 28px; }
 .home-hero .home-photo-header img { opacity: 1; filter: none; }
 .home-hero-card { position: absolute; left: -36px; bottom: 8px; padding: 14px 20px 14px 16px; display: flex; align-items: center; gap: 12px; color: var(--pc-ink); background: #fff; border-radius: 18px; box-shadow: 0 16px 40px rgba(0, 0, 0, .2); text-decoration: none; }
-.home-hero-card-icon { width: 40px; height: 40px; display: grid; place-items: center; flex: none; color: #fff; background: var(--pc-red); border-radius: 50%; font: 700 1.25rem/1 var(--pc-title); }
+.home-hero-card-icon { width: 40px; height: 40px; display: grid; place-items: center; flex: none; color: #fff; background: var(--pc-red); border-radius: 50%; }
 .home-hero-card small { display: block; color: var(--pc-muted); font-size: 1rem; font-weight: 600; line-height: 1.25; }
 .home-hero-card strong { display: block; color: var(--pc-red); font: 700 1.25rem/1.4 var(--pc-title); }
 
@@ -77,9 +75,8 @@
 .home-alarm { padding: 20px 24px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px; color: #6b2a2c; background: var(--pc-red-bg); border: 1px solid #f2c6c3; border-radius: 20px; }
 .home-alarm p { margin: 0; display: flex; gap: 16px; align-items: center; line-height: 1.5; }
 .home-alarm strong { display: block; margin-bottom: 4px; color: #8e1a20; font-size: 1.125rem; font-weight: 700; line-height: 1.3; }
-/* The "!" is drawn by CSS so the strip text starts with the published title. */
-.home-alarm-icon::before { content: "!"; }
-.home-alarm-icon { width: 48px; height: 48px; display: grid; place-items: center; flex: none; color: #fff; background: var(--pc-red); border-radius: 50%; font: 700 1.375rem/1 var(--pc-title); }
+/* Line icon (decorative), so the strip text starts with the published title. */
+.home-alarm-icon { width: 48px; height: 48px; display: grid; place-items: center; flex: none; color: #fff; background: var(--pc-red); border-radius: 50%; }
 .public-home .home-alarm .home-call { min-height: 47px; padding: 12px 24px; color: #fff; background: var(--pc-red); border-radius: 12px; font-weight: 600; white-space: nowrap; }
 .public-home .home-alarm .home-call:hover { background: #8e1a20; }
 .public-home .home-alarm .home-call .home-icon { display: none; }
@@ -102,7 +99,6 @@
 .home-cards article.alarm { color: var(--ink); background: #fdeeec; border: 2px solid var(--red-deep); }
 .home-cards article.alarm h3 { display: flex; align-items: center; gap: 8px; color: var(--red-deep); }
 .home-cards article.alarm .home-icon { color: var(--red-deep); }
-.public-home .section-source { display: block; margin-top: 12px; color: var(--ink-soft); font-size: 1rem; }
 
 .home-links { margin: 16px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .public-home .home-call, .public-home .home-button { min-height: 48px; padding: 10px 16px; display: inline-flex; align-items: center; gap: 10px; color: #fff; background: var(--red-deep); border-radius: var(--radius-sm); font-weight: 700; text-decoration: none; }
@@ -116,34 +112,32 @@
 /* Places to check: a photo card per published place, with the published item that names it. */
 .home-places { margin: 0 0 40px; }
 .public-home .home-places h3 { margin: -28px 0 24px; color: var(--pc-muted); font: 400 1.125rem/1.5 'Inter', 'IBM Plex Sans', sans-serif; }
-.home-places ul { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; list-style: none; }
+.home-places ul { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(var(--places, 6), minmax(0, 1fr)); gap: 16px; list-style: none; }
 .home-places li { overflow: hidden; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--pc-line); border-radius: 18px; box-shadow: 0 8px 24px rgba(11, 59, 60, .08); }
 .home-places .home-photo { aspect-ratio: 184 / 150; border-radius: 0; background: #cfd8d5; }
 .home-places .home-photo img { opacity: 1; filter: none; }
 .public-home .home-place-label { padding: 14px 16px 0; color: var(--pc-dark); font: 700 1.0625rem/1.35 var(--pc-title); overflow-wrap: anywhere; }
 .public-home .home-places li p { margin: 4px 0 0; padding: 0 16px 18px; color: var(--pc-muted); font-size: 1rem; line-height: 1.45; }
 
-/* Card rows: numbered prevention cards (with the protection card), the care cards with a symbol and
-   the extra published sections (no number). Cards of one row share its height. */
-.home-cards:is(.numbered, .care, .extra) { gap: 24px; align-items: stretch; counter-reset: tip; }
+/* Card rows: prevention cards (with the protection card), the care cards with a symbol and
+   the extra published sections (no icon). Cards of one row share its height. */
+.home-cards:is(.tips, .care, .extra) { gap: 24px; align-items: stretch; }
 .home-cards.care { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.home-cards:is(.numbered, .extra) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-/* The prevention card takes the whole row, its list in three columns; vector control and personal
-   protection share the row below. */
-.home-cards.numbered > article[data-slug="prevencion"] { grid-column: 1 / -1; }
-.public-home .home-cards.numbered > article[data-slug="prevencion"] > ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 32px; }
-.public-home .home-cards:is(.numbered, .care, .extra) > article { padding: 28px; color: var(--pc-ink); background: #fff; border: 1px solid var(--pc-line); border-radius: 20px; box-shadow: 0 8px 24px rgba(11, 59, 60, .08); counter-increment: tip; }
-.home-cards.numbered > article::before { content: counter(tip); width: 44px; height: 44px; margin-bottom: 14px; display: grid; place-items: center; color: var(--pc-green); background: var(--pc-mint); border-radius: 12px; font: 700 1.125rem/1 var(--pc-title); }
-.public-home .home-cards:is(.numbered, .care, .extra) h3 { margin: 0 0 14px; color: var(--pc-dark); font-size: 1.25rem; font-weight: 700; line-height: 1.3; }
-.public-home .home-cards:is(.numbered, .care, .extra) ul { margin: 0; padding: 0; display: grid; gap: 10px; list-style: none; }
-.public-home .home-cards:is(.numbered, .care, .extra) li { margin: 0; padding-left: 20px; position: relative; line-height: 1.5; }
-.home-cards:is(.numbered, .care, .extra) li::before { content: ""; width: 8px; height: 8px; position: absolute; top: .55em; left: 0; background: var(--pc-green); border-radius: 50%; }
-.public-home .home-cards:is(.numbered, .care, .extra) p { margin: 0; line-height: 1.55; }
-.public-home .home-cards:is(.numbered, .care, .extra) p + p { margin-top: 8px; }
+.home-cards.tips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.home-cards.extra { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Prevention, vector control and personal protection: three equal cards in one row (stacked up to 1080 px). */
+.public-home .home-cards:is(.tips, .care, .extra) > article { padding: 28px; color: var(--pc-ink); background: #fff; border: 1px solid var(--pc-line); border-radius: 20px; box-shadow: 0 8px 24px rgba(11, 59, 60, .08); }
+/* Prevention cards are not steps: a line icon on a mint tile instead of a number. */
+.home-tile { width: 44px; height: 44px; margin-bottom: 14px; display: grid; place-items: center; color: var(--pc-green); background: var(--pc-mint); border-radius: 12px; }
+.public-home .home-cards:is(.tips, .care, .extra) h3 { margin: 0 0 14px; color: var(--pc-dark); font-size: 1.25rem; font-weight: 700; line-height: 1.3; }
+.public-home .home-cards:is(.tips, .care, .extra) ul { margin: 0; padding: 0; display: grid; gap: 10px; list-style: none; }
+.public-home .home-cards:is(.tips, .care, .extra) li { margin: 0; padding-left: 20px; position: relative; line-height: 1.5; }
+.home-cards:is(.tips, .care, .extra) li::before { content: ""; width: 8px; height: 8px; position: absolute; top: .55em; left: 0; background: var(--pc-green); border-radius: 50%; }
+.public-home .home-cards:is(.tips, .care, .extra) p { margin: 0; line-height: 1.55; }
+.public-home .home-cards:is(.tips, .care, .extra) p + p { margin-top: 8px; }
 /* Published intro texts under a section title, and the fixed scope sentence of the symptoms block. */
 .public-home .home-intro { max-width: 760px; }
 .public-home .home-intro p, .public-home .home-diagnosis { max-width: 760px; margin: 12px 0 0; color: var(--pc-muted); font-size: 1.125rem; line-height: 1.5; }
-.public-home .home-head .home-intro .section-source { margin-top: 8px; }
 .public-home .home-diagnosis { color: var(--pc-dark); font-weight: 600; }
 /* Highlighted principle inside the prevention card, between the card title and its list. */
 .public-home .home-principle { margin: 0 0 20px; }
@@ -165,7 +159,7 @@
 .home-privacy { padding: 20px; display: flex; gap: 16px; align-items: flex-start; background: var(--pc-mint); border-radius: 16px; }
 .public-home .home-privacy p { margin: 0; color: #2f4a46; line-height: 1.5; }
 .public-home .home-privacy strong { display: block; margin-bottom: 4px; color: var(--pc-dark); font-weight: 700; }
-.home-privacy-icon { width: 44px; height: 44px; display: grid; place-items: center; flex: none; color: #fff; background: var(--pc-green); border-radius: 12px; font: 700 1.125rem/1 var(--pc-title); }
+.home-privacy-icon { width: 44px; height: 44px; display: grid; place-items: center; flex: none; color: #fff; background: var(--pc-green); border-radius: 12px; }
 .public-home .home-band .home-report .home-links { margin: 0; }
 .public-home .home-band .home-button { min-height: 47px; padding: 12px 24px; background: var(--pc-green); border-radius: 12px; font-weight: 600; }
 .public-home .home-band .home-button:hover { background: var(--pc-dark); }
@@ -182,7 +176,7 @@
 .public-home .home-band.contacts { padding-bottom: 88px; }
 .home-phones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
 .home-phones ul { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); grid-auto-rows: 1fr; gap: 20px; list-style: none; }
-/* Same height for every card; "Llamar" and "ver fuente" sit at the foot of each one. */
+/* Same height for every card; "Llamar" sits at the foot of each one. Sources: «Fuentes oficiales» below. */
 .home-phones li { padding: 28px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; color: var(--pc-muted); background: #fff; border: 1px solid var(--pc-line); border-radius: 20px; box-shadow: 0 8px 24px rgba(11, 59, 60, .08); }
 .public-home .home-phones strong { color: var(--pc-dark); font: 700 1.125rem/1.4 var(--pc-title); }
 .public-home .home-phones li > span { line-height: 1.5; }
@@ -192,25 +186,20 @@
 .public-home .home-numbers a { color: inherit; white-space: nowrap; }
 .home-phone-actions { margin-top: auto; padding-top: 4px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
 .public-home .home-phones .home-call, .public-home .home-dial { min-height: 44px; padding: 10px 20px; display: inline-flex; align-items: center; color: #fff; background: var(--pc-green); border-radius: 12px; font-weight: 600; text-decoration: none; }
-.public-home .home-phones .home-source { color: var(--pc-muted); }
 .public-home .home-urgent li { border: 0; box-shadow: none; }
 .public-home .home-urgent li:nth-child(odd) { color: #fbd5d3; background: var(--pc-red); }
 .public-home .home-urgent li:nth-child(even) { color: #bfe3d8; background: var(--pc-dark); }
 .public-home .home-urgent strong, .public-home .home-urgent .home-phone-number { color: #fff; }
-.public-home .home-urgent .home-source { color: inherit; }
+/* Yellow is only for reporting: on red or dark green, the call button is white with the card color. */
 .public-home .home-urgent li:nth-child(odd) .home-call { color: var(--pc-red); background: #fff; }
-.public-home .home-urgent li:nth-child(even) .home-call { color: #2a1d00; background: var(--pc-yellow); }
+.public-home .home-urgent li:nth-child(even) .home-call { color: var(--pc-dark); background: #fff; }
 .public-home .home-urgent .home-call:hover { filter: brightness(.95); }
 .public-home .home-dial:hover { background: var(--pc-dark); }
-.public-home .home-band.contacts .home-reviewed { margin: 32px 0 0; color: var(--pc-muted); }
-.public-home .home-band.contacts .home-sources { margin-top: 8px; border-top-color: var(--pc-line); }
+.public-home .home-band.contacts .home-sources { margin-top: 32px; border-top-color: var(--pc-line); }
 
-/* Care cards: symbol square instead of a number; the alarm signs card in red. */
-.home-cards.care > article::before { width: 44px; height: 44px; margin-bottom: 14px; display: grid; place-items: center; color: var(--pc-green); background: var(--pc-mint); border-radius: 12px; font: 700 1.25rem/1 var(--pc-title); }
-.home-cards.care > article[data-slug="sintomas"]::before { content: "+"; }
-.home-cards.care > article[data-slug="consejos-medicos"]::before { content: "?"; }
+/* Care cards: line icon on a mint tile (.home-tile); the alarm signs card in red. */
 .public-home .home-cards.care > article.alarm { grid-column: auto; color: #6b2a2c; background: var(--pc-red-bg); border: 1px solid #f2c6c3; box-shadow: none; }
-.home-cards.care > article.alarm::before { content: "!"; color: #fff; background: var(--pc-red); }
+.home-cards.care > article.alarm .home-tile { color: #fff; background: var(--pc-red); }
 .public-home .home-cards.care article.alarm h3 { color: #8e1a20; }
 .home-cards.care article.alarm li::before { background: var(--pc-red); }
 .public-home .home-band.tint { margin-top: 88px; padding-bottom: 88px; background: #eaf4f0; }
@@ -220,16 +209,23 @@
 .public-home .home-band .home-call .home-icon { display: none; }
 .public-home .home-outline { min-height: 47px; padding: 12px 24px; display: inline-flex; align-items: center; color: var(--pc-green); background: #fff; border: 1.5px solid var(--pc-green); border-radius: 12px; font-weight: 600; text-decoration: none; }
 .public-home .home-outline:hover { background: var(--pc-mint); }
-.public-home .home-cards.numbered .home-protection > p { margin: 0 0 14px; }
-.public-home .home-cards.numbered .home-protection ul { margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; list-style: none; }
-.public-home .home-cards.numbered .home-protection li { padding: 4px 14px 4px 4px; display: inline-flex; align-items: center; gap: 8px; color: var(--pc-green); background: var(--pc-mint); border-radius: 999px; font-weight: 600; }
+.public-home .home-cards.tips .home-protection > p { margin: 0 0 14px; }
+.public-home .home-cards.tips .home-protection ul { margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; list-style: none; }
+.public-home .home-cards.tips .home-protection li { padding: 4px 14px 4px 4px; display: inline-flex; align-items: center; gap: 8px; color: var(--pc-green); background: var(--pc-mint); border-radius: 999px; font-weight: 600; }
 .home-protection li::before { display: none; }
 .home-protection .home-photo { width: 32px; height: 32px; aspect-ratio: 1; border-radius: 50%; }
 
-.home-sources { margin: 14px 0 0; padding: 0; border-top: 1px solid var(--line); }
-.home-sources summary { min-height: 44px; padding: 10px 0; display: flex; align-items: center; color: var(--navy-deep); cursor: pointer; font-weight: 700; }
-.home-sources summary::before { content: "▸"; width: 1.2em; color: var(--teal-deep); }
-.home-sources[open] summary::before { content: "▾"; }
+.home-sources { margin: 14px 0 0; padding: 0; border-top: 1px solid var(--line); scroll-margin-top: 100px; }
+/* The only sources mention of the home, after the prevention cards; it links to «Fuentes oficiales». */
+.public-home .home-sources-line { max-width: 760px; margin: 40px 0 0; color: var(--pc-muted); font-size: 1rem; line-height: 1.5; }
+/* Inline link: vertical padding widens the touch area to 44 px without moving the line. */
+.public-home .home-sources-line a { padding-block: 13px; color: var(--pc-green); font-weight: 600; }
+.public-home .home-sources-line a:focus-visible { outline: 3px solid var(--pc-green); outline-offset: 2px; border-radius: 4px; }
+.home-sources summary { min-height: 44px; padding: 10px 0; display: flex; align-items: center; gap: 6px; color: var(--navy-deep); cursor: pointer; font-weight: 700; list-style: none; }
+.home-sources summary::-webkit-details-marker { display: none; }
+/* Chevron (line icon): right when folded, down when open. */
+.home-sources summary svg { flex: none; color: var(--teal-deep); }
+.home-sources[open] .home-chevron-closed, .home-sources:not([open]) .home-chevron-open { display: none; }
 .home-sources summary:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
 .home-sources ul { margin: 0; padding-left: 1.2em; }
 .home-sources li { margin: 6px 0; }
@@ -247,8 +243,7 @@
   .home-report-visual { max-width: 500px; }
   .home-band { padding-top: 64px; }
   .home-places ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .home-cards:is(.numbered, .care) { grid-template-columns: 1fr; }
-  .public-home .home-cards.numbered > article[data-slug="prevencion"] > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-cards:is(.tips, .care) { grid-template-columns: 1fr; }
   .home-hero { padding-top: 56px; padding-bottom: 64px; grid-template-columns: 1fr; gap: 40px; }
   .public-home .home-hero h1 { font-size: 2.75rem; }
   .home-hero-visual { max-width: 540px; margin-left: 36px; }
@@ -269,11 +264,12 @@
   .home-places .home-photo { grid-row: 1 / 3; width: 84px; height: 84px; margin: 10px; align-self: center; aspect-ratio: 1; border-radius: 12px; }
   .public-home .home-place-label { padding: 12px 14px 0 4px; }
   .public-home .home-places li p { padding: 0 14px 12px 4px; }
-  .public-home .home-cards:is(.numbered, .care, .extra) > article { padding: 22px; }
+  .public-home .home-cards:is(.tips, .care, .extra) > article { padding: 22px; }
   .home-cards.extra { grid-template-columns: 1fr; }
-  .public-home .home-cards.numbered > article[data-slug="prevencion"] > ul { grid-template-columns: 1fr; }
   .public-home .home-intro p, .public-home .home-diagnosis { font-size: 1rem; }
   .home-extra { margin-top: 32px; scroll-margin-top: 16px; }
+  .home-sources { scroll-margin-top: 16px; }
+  .public-home .home-sources-line { margin-top: 32px; }
   .public-home .home-band.tint { margin-top: 56px; padding-bottom: 48px; }
   .public-home .home-band .home-links { margin-top: 24px; display: grid; gap: 10px; }
   .public-home .home-band .home-call, .public-home .home-outline, .public-home .home-band .home-button { justify-content: center; }
@@ -289,8 +285,8 @@
   .home-phones li { padding: 22px; }
   .home-code-card { right: 12px; bottom: -16px; padding: 12px 16px; }
   /* Both protection chips on one row from 360 px. */
-  .public-home .home-cards.numbered .home-protection ul { gap: 6px; }
-  .public-home .home-cards.numbered .home-protection li { padding-right: 12px; gap: 6px; }
+  .public-home .home-cards.tips .home-protection ul { gap: 6px; }
+  .public-home .home-cards.tips .home-protection li { padding-right: 12px; gap: 6px; }
   .home-protection .home-photo { width: 28px; height: 28px; }
   .home-hero { padding: 18px 16px 18px; gap: 0; }
   .home-hero-text { gap: 12px; }

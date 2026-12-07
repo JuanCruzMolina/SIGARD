@@ -44,17 +44,16 @@ python -m venv backend/.venv
 ## Levantar el sistema
 
 ```powershell
-npm.cmd --prefix frontend run dev        # entorno de trabajo
-npm.cmd --prefix frontend run dev:demo   # demostración ficticia descartable
+npm.cmd --prefix frontend run dev        # entorno de trabajo unificado
 ```
 
 Abrir siempre **http://127.0.0.1:5173/**. Desde `frontend/` también vale `npm run dev`.
 
 | Puerto (`127.0.0.1`) | Servicio | Comando |
 |---|---|---|
-| 5173 | Vite (este frontend) | `dev`, `dev:demo` |
-| 8767 | API administrativa local (`backend/app/alerts_local.py serve`): sesión, reportes, contenido, cuentas, alertas, auditoría, visor predictivo (`/api/v1/research/predictive/*`) y rutas públicas | `dev` |
-| 8766 | API ficticia de la demo con SQLite temporal | `dev:demo` |
+| 5173 | Vite (este frontend) | `dev` (y `dev:demo` legado) |
+| 8767 | API administrativa local (`backend/app/alerts_local.py serve`): sesión, situación actual (296 barrios DGEyC 2025), reportes, contenido preventivo (5 secciones iniciales idempotentes), cuentas, alertas, auditoría, visor predictivo (`/api/v1/research/predictive/*`) y rutas públicas | `dev` |
+| 8766 | API ficticia descartable (**legado**, conservada sin borrar para compatibilidad) | `dev:demo` |
 | 5174 | Vite propio de algunas pruebas de navegador | pruebas |
 
 - `scripts/dev.mjs` coordina Vite y la API 8767. Si 5173 u 8767 están ocupados, no arranca y lo

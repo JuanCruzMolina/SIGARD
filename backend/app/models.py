@@ -360,3 +360,162 @@ class InternalAlertAudit(Base):
     before_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     after_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+
+
+class Neighborhood(Base):
+    """Barrio del plano DGEyC 2025 (digitalización aproximada). Sólo delimitación: no es dato epidemiológico."""
+
+    __tablename__ = "neighborhoods"
+    __table_args__ = (
+        CheckConstraint("review_status IN ('ok', 'dudoso')", name="neighborhoods_review_status_check"),
+        CheckConstraint("area_m2 > 0", name="neighborhoods_area_check"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    source: Mapped[str] = mapped_column(String(200), nullable=False)
+    source_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    geom: Mapped[object] = mapped_column(PortableGeometry(), nullable=False)
+    area_m2: Mapped[float] = mapped_column(Float, nullable=False)
+    review_status: Mapped[str] = mapped_column(String(10), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class ConfirmedCase(Base):
+    """Caso confirmado georreferenciado (Situación actual, Iteración A). Sin columnas de identidad."""
+
+    __tablename__ = "confirmed_cases"
+    __table_args__ = (
+        CheckConstraint("origin IN ('manual', 'excel_sisa')", name="confirmed_cases_origin_check"),
+        CheckConstraint("status IN ('activo', 'retirado')", name="confirmed_cases_status_check"),
+        CheckConstraint("classification = 'confirmado'", name="confirmed_cases_classification_check"),
+        CheckConstraint("epi_week >= 1 AND epi_week <= 53", name="confirmed_cases_epi_week_check"),
+        CheckConstraint("latitude >= -90 AND latitude <= 90", name="confirmed_cases_latitude_check"),
+        CheckConstraint("longitude >= -180 AND longitude <= 180", name="confirmed_cases_longitude_check"),
+        Index("ix_confirmed_cases_confirmed_on", "confirmed_on"),
+        Index("ix_confirmed_cases_status", "status"),
+        Index("ix_confirmed_cases_neighborhood_id", "neighborhood_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    latitude: Mapped[float] = mapped_column(Float, nullable=False)
+    longitude: Mapped[float] = mapped_column(Float, nullable=False)
+    address: Mapped[str] = mapped_column(String(160), nullable=False)
+    neighborhood_id: Mapped[int | None] = mapped_column(ForeignKey("neighborhoods.id"), nullable=True)
+    confirmed_on: Mapped[date] = mapped_column(Date, nullable=False)
+    symptoms_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    notified_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    epi_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    epi_week: Mapped[int] = mapped_column(Integer, nullable=False)
+    classification: Mapped[str] = mapped_column(String(20), nullable=False, default="confirmado")
+    origin: Mapped[str] = mapped_column(String(20), nullable=False)
+    # Lote de importación SISA (Iteración C). NULL en las cargas manuales y en los datos sembrados.
+    batch_id: Mapped[int | None] = mapped_column(ForeignKey("case_import_batches.id"), nullable=True, index=True)
+    source_row: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="activo")
+    is_fictitious: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_by: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class ConfirmedCaseAudit(Base):
+    """Auditoría de casos y clima. `case_id` es NULL en `weather_upsert` (el clima no es un caso)."""
+
+    __tablename__ = "confirmed_case_audit"
+    __table_args__ = (
+        CheckConstraint(
+            "action IN ('create', 'update', 'withdraw', 'import', 'view_detail', 'weather_upsert')",
+            name="confirmed_case_audit_action_check",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    case_id: Mapped[int | None] = mapped_column(ForeignKey("confirmed_cases.id"), nullable=True, index=True)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
+    action: Mapped[str] = mapped_column(String(20), nullable=False)
+    changes_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+
+
+class WeeklyWeather(Base):
+    """Clima semanal por semana epidemiológica (una fila por año+SE)."""
+
+    __tablename__ = "weekly_weather"
+    __table_args__ = (
+        UniqueConstraint("epi_year", "epi_week", name="uq_weekly_weather_epi_week"),
+        CheckConstraint("epi_week >= 1 AND epi_week <= 53", name="weekly_weather_epi_week_check"),
+        CheckConstraint("temp_min <= temp_mean AND temp_mean <= temp_max", name="weekly_weather_temp_order_check"),
+        CheckConstraint("rain_days IS NULL OR (rain_days >= 0 AND rain_days <= 7)", name="weekly_weather_rain_days_check"),
+        CheckConstraint("humidity_mean >= 0 AND humidity_mean <= 100", name="weekly_weather_humidity_check"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    epi_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    epi_week: Mapped[int] = mapped_column(Integer, nullable=False)
+    temp_max: Mapped[float] = mapped_column(Float, nullable=False)
+    temp_min: Mapped[float] = mapped_column(Float, nullable=False)
+    temp_mean: Mapped[float] = mapped_column(Float, nullable=False)
+    rain: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    rain_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    humidity_mean: Mapped[float] = mapped_column(Float, nullable=False)
+    source: Mapped[str] = mapped_column(String(120), nullable=False)
+    updated_by: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CaseImportBatch(Base):
+    """Lote de importación de un Excel SISA (Iteración C). Guarda contadores y el mapeo, nunca el archivo."""
+
+    __tablename__ = "case_import_batches"
+    __table_args__ = (
+        CheckConstraint("status IN ('validado', 'importando', 'importado', 'fallido')", name="case_import_batches_status_check"),
+        CheckConstraint("reference_date_source IN ('fis')", name="case_import_batches_reference_check"),
+        CheckConstraint(
+            "rows_read >= 0 AND rows_valid >= 0 AND rows_error >= 0 AND rows_duplicate >= 0",
+            name="case_import_batches_counts_check",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
+    file_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    file_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Hoja del libro de la que se leyeron las filas (nombre del libro, no un valor de datos).
+    sheet_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Fecha de referencia de los casos del lote: «fis» (inicio de síntomas) en todas las importaciones Excel.
+    reference_date_source: Mapped[str] = mapped_column(String(10), nullable=False)
+    rows_read: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rows_valid: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rows_error: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rows_duplicate: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Nombres canónicos de las columnas de identidad detectadas (sin valores).
+    ignored_columns: Mapped[list] = mapped_column(JSON, nullable=False)
+    # Lista de {column, source, target, status}: el mapeo corregible. `source` es el encabezado tal como viene (hasta
+    # 60 caracteres), también el de columnas no reconocidas; nunca se guardan sus valores.
+    mapping_json: Mapped[list] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False)
+    created_by: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CaseImportRow(Base):
+    """Fila de staging de una carga SISA. Sólo celdas de columnas de caso, ya normalizadas: sin identidad."""
+
+    __tablename__ = "case_import_rows"
+    __table_args__ = (
+        CheckConstraint("status IN ('valida', 'error', 'duplicada')", name="case_import_rows_status_check"),
+        UniqueConstraint("batch_id", "source_row", name="uq_case_import_rows_batch_row"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("case_import_batches.id", ondelete="CASCADE"), nullable=False)
+    source_row: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # {"<columna>": {"v": valor normalizado o null, "bad": motivo o null}}; la columna es la del archivo.
+    cells_json: Mapped[dict] = mapped_column(JSON, nullable=False)
+    neighborhood_id: Mapped[int | None] = mapped_column(ForeignKey("neighborhoods.id"), nullable=True)

@@ -28,10 +28,10 @@ function appFixture() {
   return root
 }
 
-test('all ten existing public resources and existing dist remain unchanged and approved', () => {
-  assert.equal(Object.keys(approvedPublicAssets).length, 10)
-  assert.equal(assertApprovedPublic(resolve(frontend, 'public')).approvedFiles, 10)
-  assert.equal(assertApprovedDistribution(resolve(frontend, 'dist')).approvedFiles, 10)
+test('all eleven approved public resources and existing dist remain unchanged and approved', () => {
+  assert.equal(Object.keys(approvedPublicAssets).length, 11)
+  assert.equal(assertApprovedPublic(resolve(frontend, 'public')).approvedFiles, 11)
+  assert.equal(assertApprovedDistribution(resolve(frontend, 'dist')).approvedFiles, 11)
 })
 
 test('actual application Vite config installs the security boundary', async () => {

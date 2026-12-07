@@ -199,6 +199,23 @@ def mount_audit(app):
     mount(app)
 
 
+def seed_public_reference_data(app):
+    """Idempotent seed of versioned public reference data (prevention + 296 barrios).
+
+    Existing sections and neighborhoods are preserved so repeated starts of
+    `npm run dev` never overwrite local administrator edits.
+    """
+    from app.neighborhood_import import import_neighborhoods
+    from app.prevention_seed import seed_from_file
+
+    with app.state.SessionLocal() as db:
+        seed_from_file(db)
+        import_neighborhoods(
+            db,
+            ROOT / "frontend" / "public" / "data" / "barrios_la_rioja_2025.geojson",
+        )
+
+
 def main():
     refuse_deployment()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -214,6 +231,7 @@ def main():
     from app.alert_source import FictionalSource, LocalResearchSource
     if args.command == "serve":
         app = build_app(persistent_path())
+        seed_public_reference_data(app)
         from app.models import User
         from sqlalchemy import select
         # Without an account the API still serves (login is simply refused) so `npm run dev`
@@ -227,6 +245,7 @@ def main():
         return serve(app, {"session": nonce, "storage": "persistent-private-sqlite", "admin": admin,
                            "predictive": service is not None})
     app = build_app(session_path(args.directory))
+    seed_public_reference_data(app)
     from app.models import User
     from app.security import hash_password
     email, password = f"alerts-{secrets.token_hex(4)}@example.test", secrets.token_urlsafe(24)

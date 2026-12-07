@@ -1,0 +1,41 @@
+{
+  "descripcion": "Parámetros de segment.py. Coordenadas de exclusión en píxeles de la imagen ORIGINAL (x0, y0, x1, y1). Las áreas y longitudes en *_px_orig están en píxeles originales; *_px son píxeles de la imagen reducida.",
+  "imagen": "data/raw/barrios/dgeyc_barrios_2025.jpg",
+  "escala": 4,
+  "exclusiones_px": [
+    [0, 0, 5400, 17716],
+    [0, 0, 9600, 2100],
+    [21000, 0, 23424, 2300],
+    [19800, 12900, 23424, 17716],
+    [0, 15900, 5000, 17716],
+    [14700, 16900, 23424, 17716]
+  ],
+  "margen_borde_px": 250,
+  "umbrales": {
+    "calle_L_min": 97.0,
+    "calle_croma_max": 4.0,
+    "marca_agua_L_min": 93.0,
+    "marca_agua_b_max": -0.8,
+    "marca_agua_croma_max": 9.0,
+    "tinta_negra_L_max": 35.0,
+    "tinta_negra_croma_max": 20.0,
+    "tinta_color_L_max": 45.0,
+    "tinta_color_croma_min": 25.0,
+    "tinta_rojo_a_min": 50.0,
+    "icono_area_max_px_orig": 8000,
+    "plaza_cian_dE": 18.0,
+    "tinta_dilatacion_px": 2,
+    "suavizado_mediana_px": 5,
+    "borde_dE": 6.0,
+    "nucleo_area_min_px_orig": 2000,
+    "fusion_dE": 8.0,
+    "calle_ancho_max_px_orig": 80,
+    "barrio_area_min_px_orig": 4000,
+    "hueco_area_min_px_orig": 200,
+    "compacidad_min": 0.12,
+    "simplificacion_px_orig": 3.0
+  },
+  "preview_ancho_px": 2400,
+  "crop_lado_max_px": 1600,
+  "crop_margen_px": 40
+}

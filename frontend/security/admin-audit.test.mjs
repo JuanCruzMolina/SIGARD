@@ -45,3 +45,25 @@ test('object and detail come only from known fields; unknown keys and free text 
     'Filtros: categoría Reportes, página 1')
   assert.equal(detailText({ category: 'reportes', action: 'export_csv', summary: { count: 1 } }), '1 reporte')
 })
+
+test('casos y clima: etiquetas legibles, objeto «Caso #id» o «Clima SE N/AAAA», sin direcciones ni valores', () => {
+  assert.equal(CATEGORIES.casos, 'Casos y clima')
+  assert.deepEqual(Object.keys(ACTIONS.casos), ['view_detail', 'create', 'update', 'withdraw', 'import', 'weather_upsert'])
+  const withdraw = { category: 'casos', action: 'withdraw', target: { case_id: 1041 },
+    summary: { changed_fields: ['address', 'status', 'campo_futuro'], status_from: 'activo', status_to: 'retirado' } }
+  assert.equal(actionLabel(withdraw), 'Caso quitado del mapa')
+  assert.equal(objectText(withdraw), 'Caso #1041')
+  assert.equal(detailText(withdraw), 'Estado: Activo → Retirado · Cambios: dirección, estado')
+  const weather = { category: 'casos', action: 'weather_upsert', target: { epi_year: 2026, epi_week: 47 },
+    summary: { created: true, changed_fields: ['temp_max', 'source'] } }
+  assert.equal(actionLabel(weather), 'Clima cargado')
+  assert.equal(objectText(weather), 'Clima SE 47/2026')
+  assert.equal(detailText(weather), 'Cambios: temperatura máxima, fuente del clima · Registro nuevo')
+  const view = { category: 'casos', action: 'view_detail', target: { case_id: 7 }, summary: {} }
+  assert.equal(actionLabel(view), 'Caso consultado (detalle)')
+  assert.equal(objectText(view), 'Caso #7')
+  assert.equal(detailText(view), '')
+  assert.equal(filtersFromSearch(new URLSearchParams('categoria=casos&accion=withdraw')).action, 'withdraw')
+  const shown = JSON.stringify([withdraw, weather, view].map(event => [actionLabel(event), objectText(event), detailText(event)]))
+  assert.doesNotMatch(shown, /Calle Ficticia|campo_futuro/)
+})

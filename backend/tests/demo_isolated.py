@@ -64,6 +64,11 @@ def main():
             with app.state.SessionLocal() as db:
                 assert db.scalar(select(func.count()).select_from(User)) == 1
                 assert db.scalar(select(User.email)) == credentials["email"]
+                # Public neighbourhood layer is seeded so «Situación actual» can assign barrios.
+                from app.geo_utils import locate_neighborhood
+                from app.models import Neighborhood
+                assert db.scalar(select(func.count()).select_from(Neighborhood)) == 296
+                assert locate_neighborhood(db, -29.4126, -66.8488) is not None
         os.chdir(BACKEND)
     assert not directory.exists()
     print("Demo isolation: init-only settings, owned SQLite guards, auth and disabled geocoder passed")

@@ -1,0 +1,22 @@
+/* Administración · Así lo verá el público (D3). Usa los componentes de AdminUI; sólo define la disposición. */
+.admin-situacion-publico { display: grid; gap: 1rem; min-width: 0; }
+.publico-layout { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; min-width: 0; }
+.publico-side { display: grid; gap: 1rem; min-width: 0; }
+.publico-preview { min-width: 0; }
+.publico-muted { margin: .35rem 0 0; font-size: .9rem; color: #4a5f61; }
+.publico-field { display: grid; gap: .35rem; }
+.publico-field label { font-weight: 600; }
+.publico-field select { min-height: 44px; width: 100%; max-width: 100%; border: 1px solid #8aa3a5; border-radius: 6px; padding: .4rem .6rem; background: #fff; color: #123a3d; font: inherit; }
+.publico-field select:focus-visible { outline: 3px solid #087b75; outline-offset: 2px; }
+.publico-switch { display: flex; align-items: center; gap: .6rem; min-height: 44px; cursor: pointer; font-weight: 600; }
+.publico-switch input { width: 20px; height: 20px; margin: 0; accent-color: #087b75; }
+.publico-switch input:focus-visible { outline: 3px solid #087b75; outline-offset: 2px; }
+.publico-publish { min-height: 44px; width: 100%; justify-content: center; }
+.publico-publish:disabled { opacity: .55; cursor: not-allowed; }
+.publico-pending-list { margin: 0; padding-left: 1.2rem; display: grid; gap: .45rem; font-size: .92rem; }
+.publico-unassigned p { margin: 0; font-size: .92rem; }
+.publico-error { margin: 0; }
+
+@media (min-width: 1024px) {
+  .publico-layout { grid-template-columns: minmax(0, 1fr) 320px; }
+}

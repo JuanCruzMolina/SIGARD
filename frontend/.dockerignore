@@ -94,6 +94,7 @@ public/**
 !public/data/
 public/data/**
 !public/data/available_weeks.json
+!public/data/barrios_la_rioja_2025.geojson
 !public/data/experimental_spatial_history.geojson
 !public/data/health_facilities.geojson
 !public/data/model_evaluation.json

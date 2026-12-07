@@ -4,6 +4,7 @@
 # Entorno de origen: CPython 3.12.10, Windows 11 x64, pip 25.0.1, 25/11/2026. colorama, httptools,
 # watchfiles y websockets dependen de la plataforma (Windows / uvicorn[standard]).
 # Uso y regeneración: docs/manuales/manual-instalacion.md §2.2.
+# 01/12/2026: openpyxl, et_xmlfile y python-multipart agregados para la importación SISA (Situación actual, Iteración C), autorizados por el responsable.
 alembic==1.14.0
 annotated-types==0.8.0
 anyio==4.16.0
@@ -14,6 +15,7 @@ click==8.5.1
 colorama==0.4.6
 cryptography==50.0.2
 ecdsa==0.19.2
+et_xmlfile==2.0.0
 fastapi==0.115.0
 GeoAlchemy2==0.15.2
 greenlet==3.5.6
@@ -25,6 +27,7 @@ idna==3.20
 iniconfig==2.3.1
 Mako==1.4.3
 MarkupSafe==3.0.4
+openpyxl==3.1.5
 packaging==26.3
 passlib==1.7.4
 pluggy==1.7.0
@@ -38,6 +41,7 @@ pydantic_core==2.23.4
 pytest==8.3.3
 python-dotenv==1.0.1
 python-jose==3.3.0
+python-multipart==0.0.34
 PyYAML==6.0.4
 rsa==4.9.1
 six==1.17.0

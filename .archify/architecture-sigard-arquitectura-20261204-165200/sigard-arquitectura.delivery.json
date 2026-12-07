@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "8f05e7e0-8291-4431-998c-bf6072be7b47",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\Users\\santi\\OneDrive\\Documentos\\GitHub\\SIGARD\\.archify\\architecture-sigard-arquitectura-20261204-165200\\candidate.json",
+  "output": "C:\\Users\\santi\\OneDrive\\Documentos\\GitHub\\SIGARD\\.archify\\architecture-sigard-arquitectura-20261204-165200\\sigard-arquitectura.html",
+  "specification": {
+    "sha256": "cb6e208ac8797302db71931bdb3ec5df106aa39aebb6a2cbda13742a67de0cba",
+    "bytes": 8839
+  },
+  "artifact": {
+    "sha256": "cf4c0902b56afdfc10bbf0d650424344e0a97ae1c304d4c8f82447d12dabcf89",
+    "bytes": 969793
+  }
+}

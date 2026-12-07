@@ -86,6 +86,10 @@ def create_demo_app(directory):
         # import as an installation, so the admin editor starts from real text.
         from app.prevention_seed import seed_from_file
         seed_from_file(db)
+        # Public, versioned neighbourhood layer (DGEyC 2025, approximate): same idempotent
+        # importer as an installation, so «Situación actual» can suggest and assign barrios.
+        from app.neighborhood_import import import_neighborhoods
+        import_neighborhoods(db, BACKEND.parent / "frontend" / "public" / "data" / "barrios_la_rioja_2025.geojson")
 
     @app.middleware("http")
     async def demo_boundary(request, call_next):

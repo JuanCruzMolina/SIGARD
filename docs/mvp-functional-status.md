@@ -102,6 +102,100 @@ entre la portada y `/prevencion`; las rutas no cambian.
   Las sesiones siguen terminando con 401 (cambio de contraseña, desactivación, cierre). Los
   tokens emitidos antes del cambio conservan su `exp` y se rechazan al vencer.
 
+## Situación actual · Iteración D (mapa público por barrio, D1–D3) — 01/12/2026
+
+Estado: **implementada y probada sólo con datos ficticios; apagada por defecto**. La ciudadanía no ve conteos por barrio
+mientras `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS` valga `off` (el valor por defecto). No hay publicación real: el botón «Publicar»
+de la vista previa del admin está deshabilitado. SPEC `docs/specs/admin-situacion-actual.md`, §9.
+
+- **Backend (sin migración):** `GET /api/v1/public/neighborhood-counts` (404 con el flag apagado; con `fixture`, conteos
+  ficticios) y `GET /api/v1/admin/situation/public-preview` (vista previa del admin, `published: false`, con `fictitious`).
+  Bloques de 4 SE, SE 53 en el bloque 13, clases según `SIGARD_PUBLIC_MIN_COUNT` (5 por defecto).
+- **Frontend:** capa «Barrios» en `/mapa` (delimitación estática con atribución DGEyC 2025, calor por clase con trama o puntos,
+  leyenda, ranking «Barrios con más casos registrados», tabla «Ver como tabla», selector de barrio por teclado). Sin API o con
+  el flag apagado, sólo la delimitación. Pantalla admin `/admin/situacion/publico` («Así lo verá el público»), con enlace desde
+  el encabezado de situación actual.
+- **Decisiones:** `menos_del_umbral` es el código estable de «Menos de U»; el rótulo lo da la API. Períodos abiertos: 422.
+  Límites `dudoso` visibles con la nota «Límite aproximado en revisión». Período por defecto: último bloque cerrado.
+- **Pruebas:** `test:situation` (78), `test:public-map` (12, incluidas 4 SSR de `NeighborhoodMap`),
+  `backend/tests/test_neighborhood_counts.py`, y `test:situation:public:browser` (D1 con `fixture`, D2 con `off`, D3 admin).
+- **Límites:** ver `docs/tecnica/limitaciones.md` ítems 27–31. PostGIS sin verificar (ítem 17).
+
+## Situación actual · Iteración C (importación de Excel SISA, admin) — 01/12/2026
+
+Pantallas C1–C5 del SPEC `docs/specs/admin-situacion-actual.md` (§8), en `/admin/situacion/excel`. Implementada en SQLite
+(backend y frontend); PostGIS sin verificar.
+
+- **Backend:** subida multipart en memoria (sin escribir el archivo), normalización de encabezados, validación por fila,
+  remapeo, confirmación idempotente, reporte de errores neutralizado y plantilla.
+- **Frontend:** stepper de tres pasos, selector de hoja, mapeo con selects, contadores y pestañas, progreso indeterminado,
+  resultado y descargas autenticadas. Validación previa de extensión y tamaño; el navegador no lee el archivo. La ventana y la
+  SE de los casos importados se cuentan desde el inicio de síntomas (FIS).
+- **Pruebas:** `npm run test:situation` (validación, etiquetas, transporte y privacidad), `npm run test:situation:excel:browser`
+  (recorrido C1–C5 con libros ficticios generados en memoria) y `backend/tests/test_situation_imports.py`.
+
+## Situación actual · Iteración B (carga manual y edición, admin) — 01/12/2026
+
+Pantallas B1–B3 del SPEC `docs/specs/admin-situacion-actual.md` (§7), solo para administración, en
+`/admin/situacion/cargar`, y edición de un caso en `/admin/situacion/casos/:id/editar`. **Implementada en SQLite;
+la verificación en PostGIS queda pendiente.** Los datos de prueba son ficticios; la carga real es sólo local.
+
+- **Backend:** `POST /api/v1/admin/situation/cases` y `GET /neighborhoods/locate`, sin migración. Auditoría `create`.
+  Los errores de contenido responden 422 con un mensaje por campo.
+- **Frontend:** formulario en tres secciones (ubicación con mapa, pegar enlace o coordenadas y barrio sugerido;
+  domicilio y barrio; fechas con SE calculada), panel «Antes de guardar», validación al salir del campo con
+  resumen de errores enfocado, y confirmación B3 con «Ver en el mapa» y «Cargar otro caso». La edición reutiliza el
+  formulario: ubicación de sólo lectura y sólo se envían los cambios.
+- **Decisiones:** los enlaces cortos no se resuelven (sin red); «Sin barrio» no se admite al cargar; la fecha de
+  síntomas no se pide (el diseño no la muestra); la vista previa usa la ventana por defecto de 10 días.
+- **Pruebas:** `npm run test:situation` (incluye `coordinates.test.mjs` y `situation-cargar.test.mjs`) y
+  `npm run test:situation:cargar:browser` (`frontend/scripts/situation-cargar.browser.mjs`, con la fixture SQLite
+  descartable). Resultados en el informe de verificación.
+- **Pendiente:** PostGIS (`ST_Contains` en la carga), validación epidemiológica de la ventana y fuente del clima.
+  Límites nuevos en `docs/tecnica/limitaciones.md`, ítems 17 y 19–20.
+
+## Situación actual · Iteración A (mapa de situación, admin) — 01/12/2026
+
+Pantallas A1–A4 del SPEC `docs/specs/admin-situacion-actual.md` (§6), solo para administración, en
+`/admin/situacion`. **Implementada en SQLite; la verificación en PostGIS queda pendiente.** Los casos son
+de uso interno y la ubicación exacta no se publica. Los datos de prueba son ficticios.
+
+- **Backend:** tablas `confirmed_cases`, `confirmed_case_audit` y `weekly_weather` (migración
+  `20261201_02`, nuevo head). Calendario epidemiológico `ar-snvs-2020-2026-v1` portado a
+  `app/epi_calendar.py`. Rutas `GET/PATCH /cases`, `GET /summary` y `GET/POST /weather`, con auditoría.
+- **Frontend:** entrada «Situación actual» en el menú admin (grupo Operación). Mapa con casos y barrios,
+  indicadores, filtros (SE, fechas, ventana 8–12 días, barrio), lista y detalle del caso con «Quitar del
+  mapa», y carga de clima por SE en un diálogo.
+- **Decisiones:**
+  - la SE elegida fija la fecha de referencia como `min(sábado de la SE, hoy)`; con «Hasta», la referencia es `min(Hasta, hoy)` y el selector queda fijo mostrando esa SE;
+  - ventana de 8 a 12 días, por defecto 10, **a validar**;
+  - `include_outside_window` lista los 30 días previos a la referencia;
+  - «Quitar del mapa» cambia el estado a `retirado`; el registro no se borra;
+  - las respuestas incluyen `is_fictitious`;
+  - los cambios de clima se auditan con año y SE;
+  - «Cargar caso» y «Subir Excel SISA» quedan deshabilitados hasta las iteraciones B y C;
+  - «Editar» queda diferido a B: la API ya acepta cambios de dirección, barrio y fechas, pero la pantalla no los ofrece.
+- **Pruebas:** ver informe de verificación.
+- **Pendiente:** PostGIS (migración y `ST_Contains`), validación de la ventana, fuente oficial del clima
+  y las iteraciones B, C y D.
+
+## Situación actual · Iteración 0 (barrios) — 30/11/2026
+
+Base del módulo «Situación actual» del admin (SPEC `docs/specs/admin-situacion-actual.md`, §5).
+**Implementada en SQLite; la verificación en PostGIS queda pendiente.** Sin interfaz todavía: las
+pantallas llegan en las iteraciones A–D.
+
+- **Capa:** 296 barrios del plano DGEyC 2025 (247 `ok` y 49 `dudoso`), límites aproximados y no
+  oficiales. Georreferenciación afín (UTM 19S) con RMSE de 18,99 m sobre 8 puntos; superposición sobre OSM aprobada por el
+  responsable el 30/11/2026. Detalle en [barrios DGEyC 2025](barrios-dgeyc-2025.md).
+- **Backend:** tabla `neighborhoods` (migración `20261201_01`), importador idempotente
+  (`python -m app.neighborhood_import`), `GET /api/v1/public/neighborhoods` (404 sin carga) y
+  `GET /api/v1/admin/situation/neighborhoods` (admin).
+- **Seguridad:** la capa pública está en la allowlist de activos (`frontend/security/public-assets.json`).
+- **Pruebas:** ver informe de verificación.
+- **Pendiente:** PostGIS (migración y búsqueda por punto), revisión de los 49 `dudoso`, dos nombres de
+  la leyenda sin hallar y licencia a confirmar con la DGEyC.
+
 ## Portada pública ciudadana — 27/11/2026
 
 La ruta `/` («Situación actual», desde el 05/12/2026 «Inicio»; ver arriba) pasó a ser una portada para la ciudadanía, en siete bloques:

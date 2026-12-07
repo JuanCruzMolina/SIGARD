@@ -9,7 +9,7 @@ export const LOCAL_ONLY_NOTICE = 'La auditoría se consulta en el entorno local 
 export const PRIVACY_NOTICE = 'Sólo se muestran acciones y metadatos: nunca contraseñas, notas, comentarios, descripciones ni valores del visor.'
 
 export const CATEGORIES = {
-  cuentas: 'Cuentas', reportes: 'Reportes', contenido: 'Contenido', alertas: 'Alertas', visor: 'Visor (modo privado)', auditoria: 'Auditoría',
+  cuentas: 'Cuentas', reportes: 'Reportes', contenido: 'Contenido', alertas: 'Alertas', casos: 'Casos y clima', visor: 'Visor (modo privado)', auditoria: 'Auditoría',
 }
 export const ACTIONS = {
   cuentas: { created: 'Cuenta creada', password_rotated: 'Contraseña rotada', deactivated: 'Cuenta desactivada' },
@@ -20,6 +20,10 @@ export const ACTIONS = {
     candidate_approved: 'Candidata aprobada', candidate_discarded: 'Candidata descartada',
     citizen_publication_blocked: 'Publicación ciudadana bloqueada', candidates_exported: 'Candidatas exportadas (CSV)',
   },
+  casos: {
+    view_detail: 'Caso consultado (detalle)', create: 'Caso cargado', update: 'Caso editado', withdraw: 'Caso quitado del mapa',
+    import: 'Excel SISA importado', weather_upsert: 'Clima cargado',
+  },
   visor: { private_query: 'Consulta con valores exactos' },
   auditoria: { audit_viewed: 'Auditoría consultada' },
 }
@@ -27,7 +31,14 @@ const FIELDS = {
   reportes: { status: 'estado', public_status_message: 'mensaje público', internal_notes: 'nota interna', possible_duplicate_of: 'posible duplicado' },
   contenido: { title: 'título', body: 'contenido', position: 'orden', source_label: 'fuente', source_url: 'enlace de fuente' },
   alertas: { name: 'nombre', capability: 'pregunta', model: 'modelo', radio_ids: 'radios', threshold: 'umbral', consecutive_weeks: 'semanas consecutivas', enabled: 'activa' },
+  casos: {
+    address: 'dirección', neighborhood_id: 'barrio', confirmed_on: 'fecha de confirmación', symptoms_on: 'fecha de síntomas',
+    epi_year: 'año epidemiológico', epi_week: 'semana epidemiológica', status: 'estado', temp_max: 'temperatura máxima',
+    temp_min: 'temperatura mínima', temp_mean: 'temperatura media', rain: 'lluvia', rain_days: 'días con lluvia',
+    humidity_mean: 'humedad media', source: 'fuente del clima',
+  },
 }
+const CASE_STATUS_LABELS = { activo: 'Activo', retirado: 'Retirado' }
 const REPORT_STATUSES = {
   recibido: 'Recibido', en_revision: 'En revisión', pendiente_de_derivacion: 'Pendiente de derivación', derivado: 'Derivado', resuelto: 'Resuelto', descartado: 'Descartado',
 }
@@ -80,6 +91,10 @@ export function objectText(event) {
       if (target.radio_id) return `Radio ${target.radio_id}${target.target_week ? ` · semana del ${formatWeek(target.target_week)}` : ''}`
       if (target.target_week) return `Semana del ${formatWeek(target.target_week)}`
       return target.candidate_id ? `Candidata ${target.candidate_id}` : 'Alertas internas'
+    case 'casos':
+      if (target.case_id) return `Caso #${target.case_id}`
+      if (target.epi_year && target.epi_week) return `Clima SE ${target.epi_week}/${target.epi_year}`
+      return 'Casos'
     case 'visor': return [target.route && `Consulta «${target.route}»`, target.period, target.radio_id && `radio ${target.radio_id}`].filter(Boolean).join(' · ') || 'Visor'
     default: return '—'
   }
@@ -90,12 +105,14 @@ export function detailText(event) {
   const summary = event.summary || {}
   const parts = []
   if (REPORT_STATUSES[summary.status_from] && REPORT_STATUSES[summary.status_to]) parts.push(`Estado: ${REPORT_STATUSES[summary.status_from]} → ${REPORT_STATUSES[summary.status_to]}`)
+  if (event.category === 'casos' && CASE_STATUS_LABELS[summary.status_from] && CASE_STATUS_LABELS[summary.status_to]) parts.push(`Estado: ${CASE_STATUS_LABELS[summary.status_from]} → ${CASE_STATUS_LABELS[summary.status_to]}`)
   const changed = fieldNames(event.category, summary.changed_fields)
   if (changed.length) parts.push(`Cambios: ${changed.join(', ')}`)
   if (Number.isInteger(summary.count)) parts.push(`${summary.count} ${event.category === 'alertas' ? (summary.count === 1 ? 'candidata' : 'candidatas') : (summary.count === 1 ? 'reporte' : 'reportes')}`)
   if (Number.isInteger(summary.version)) parts.push(`Versión ${summary.version}`)
   if (Number.isInteger(summary.created)) parts.push(`${summary.created} ${summary.created === 1 ? 'candidata nueva' : 'candidatas nuevas'}`)
   if (REASON_LABELS[summary.reason]) parts.push(`Motivo: ${REASON_LABELS[summary.reason]}`)
+  if (event.category === 'casos' && typeof summary.created === 'boolean') parts.push(summary.created ? 'Registro nuevo' : 'Registro existente')
   if (typeof summary.has_comment === 'boolean') parts.push(summary.has_comment ? 'Con comentario' : 'Sin comentario')
   if (event.category === 'visor') parts.push('Valores exactos (modo privado)')
   if (summary.filters && typeof summary.filters === 'object') {
