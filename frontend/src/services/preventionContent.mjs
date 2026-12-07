@@ -138,6 +138,19 @@ export function limitBlocks(blocks, limit) {
   return out
 }
 
+// Parsed blocks without the items whose plain text is in `texts` (list items or paragraphs); empty
+// lists are dropped. Used by the home page so that no published item is shown twice.
+export function omitItems(blocks, texts = []) {
+  if (!texts.length) return blocks
+  const hidden = new Set(texts)
+  const text = tokens => tokens.map(token => token.text).join('').trim()
+  return blocks.flatMap(block => {
+    if (block.type !== 'list') return hidden.has(text(block.inline)) ? [] : [block]
+    const items = block.items.filter(item => !hidden.has(text(item)))
+    return items.length ? [{ ...block, items }] : []
+  })
+}
+
 export const blockItemCount = blocks => blocks.reduce((total, block) => total + (block.type === 'list' ? block.items.length : 1), 0)
 
 // Plain text of parsed blocks (bold and links keep only their text), one entry per item.

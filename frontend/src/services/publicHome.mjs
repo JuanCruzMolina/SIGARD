@@ -77,6 +77,63 @@ export function protectionItem(section) {
   return itemsOf(section).find(item => PROTECTION_TERMS.every(term => hasWord(item, term))) || null
 }
 
+// Photo cards of the strip: places that share the same published item become one card (its labels
+// joined, the first place's photo), so every item is shown once.
+export function placeCards(section, places = HOME_PLACES) {
+  const cards = []
+  for (const place of placeItems(section, places)) {
+    const card = cards.find(other => other.item === place.item)
+    if (card) card.places.push(place)
+    else cards.push({ id: place.id, item: place.item, places: [place] })
+  }
+  return cards.map(card => ({ ...card, label: joinLabels(card.places.map(place => place.label)) }))
+}
+
+function joinLabels(labels) {
+  const [first, ...rest] = labels
+  if (!rest.length) return first
+  const lower = rest.map(label => label.toLowerCase())
+  return `${[first, ...lower.slice(0, -1)].join(', ')} y ${lower.at(-1)}`
+}
+
+// Items of the prevention section already shown by the photo strip or the protection card: the
+// prevention card leaves them out of its list.
+export function illustratedItems(section) {
+  const shown = placeItems(section).map(place => place.item)
+  const protection = protectionItem(section)
+  return [...new Set(protection ? [...shown, protection] : shown)]
+}
+
+// One sources line for the whole home: the organisms of the published sections (from the published
+// sources list by URL, else the publisher part of the section label) and the content review date.
+export const NATION_HEALTH = 'Ministerio de Salud de la Nación'
+
+export function sectionPublishers(sections, content) {
+  const byUrl = new Map((content?.sources || []).map(source => [source.url, source.publisher]))
+  const publishers = []
+  for (const section of sections || []) {
+    if (!section?.source_url) continue
+    const publisher = byUrl.get(section.source_url) || String(section.source_label || '').split(' · ').at(-1).trim()
+    if (publisher && !publishers.includes(publisher)) publishers.push(publisher)
+  }
+  return publishers.sort((a, b) => (b === NATION_HEALTH) - (a === NATION_HEALTH))
+}
+
+// "del Ministerio …", "de la Municipalidad …": the article follows the first word of the name.
+function withArticle(name) {
+  const first = name.split(' ')[0].toLowerCase()
+  if (['la', 'el', 'los', 'las'].includes(first)) return `de ${name}`
+  return /(a|dad|ción|sión)$/.test(first) ? `de la ${name}` : `del ${name}`
+}
+
+export function sourcesLine(sections, content) {
+  const publishers = sectionPublishers(sections, content)
+  if (!publishers.length) return null
+  const named = publishers.map(withArticle)
+  const guides = `guías ${named.length > 1 ? `${named.slice(0, -1).join(', ')} y ${named.at(-1)}` : named[0]}`
+  return { guides, reviewed: content?.reviewed_at ? `Revisado el ${longDate(content.reviewed_at)}.` : '' }
+}
+
 // Contacts marked as emergency in the content are highlighted with a call button; the remaining
 // published contacts are grouped by name in a compact list. Same publication rule for both.
 export function contactGroups(content) {
@@ -84,17 +141,24 @@ export function contactGroups(content) {
   const urgent = contact => contact.category === EMERGENCY_CATEGORY
   const groups = new Map()
   for (const contact of contacts.filter(contact => !urgent(contact))) {
-    if (!groups.has(contact.label)) groups.set(contact.label, { label: contact.label, purpose: contact.purpose, contacts: [], sources: [] })
-    const group = groups.get(contact.label)
-    group.contacts.push(contact)
-    if (contact.source_url && !group.sources.includes(contact.source_url)) group.sources.push(contact.source_url)
+    if (!groups.has(contact.label)) groups.set(contact.label, { label: contact.label, purpose: contact.purpose, contacts: [] })
+    groups.get(contact.label).contacts.push(contact)
   }
-  return { urgent: contacts.filter(urgent), groups: [...groups.values()], reviewed: reviewedLabel(contacts) }
+  return { urgent: contacts.filter(urgent), groups: [...groups.values()] }
 }
 
-export function reviewedLabel(contacts) {
-  const dates = [...new Set(contacts.map(contact => contact.reviewed_at).filter(Boolean))].sort()
-  if (!dates.length) return ''
-  if (dates.length === 1) return `Revisado el ${longDate(dates[0])}.`
-  return `Revisado entre el ${longDate(dates[0])} y el ${longDate(dates.at(-1))}.`
+// «Fuentes oficiales»: the published sources plus the source of every published phone that the list
+// lacks (phone cards carry no source link). The added entry takes its publisher from a published
+// source of the same site; without one it shows only its title.
+export const PHONE_SOURCE_TITLE = 'Teléfonos de contacto'
+
+export function officialSources(content) {
+  const sources = [...(content?.sources || [])]
+  const host = url => { try { return new URL(url).host } catch { return null } }
+  for (const contact of publishedContacts(content)) {
+    if (!contact.source_url || sources.some(source => source.url === contact.source_url)) continue
+    const sameSite = (content?.sources || []).find(source => host(source.url) && host(source.url) === host(contact.source_url))
+    sources.push({ title: PHONE_SOURCE_TITLE, publisher: sameSite?.publisher || '', url: contact.source_url })
+  }
+  return sources
 }

@@ -1,37 +1,45 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import RestrictedMarkdown, { SectionSource } from '../components/RestrictedMarkdown'
+import RestrictedMarkdown from '../components/RestrictedMarkdown'
+import LineIcon from '../components/LineIcons'
 import { PhoneIcon } from '../components/InfoIcons'
 import { HeaderPhoto, PlacesStrip, ProtectionCard, ReportPhoto } from '../components/HomePhotos'
 import { loadPreventionData } from '../services/preventionData'
 import { INTRO_SLUGS, PAGE_SLUGS, sectionsBySlug } from '../services/preventionContent.mjs'
 import { hashId } from '../services/preventionPage.mjs'
 import { REPORT_PRIVACY, REPORT_SCOPE, TRACKING_CODE_FORMAT } from '../services/citizenReportValidation.mjs'
-import { ALARM_SLUG, alarmLine, CARE_SLUGS, contactGroups, emergencyContact, EMPTY, pickSections, PREVENTION_SLUG, PREVENTION_SLUGS } from '../services/publicHome.mjs'
+import { ALARM_SLUG, alarmLine, CARE_SLUGS, contactGroups, emergencyContact, EMPTY, illustratedItems, officialSources, pickSections, PREVENTION_SLUG, PREVENTION_SLUGS, sourcesLine } from '../services/publicHome.mjs'
 import '../PublicHome.css'
 
 // Public home page (Inicio): all the health content of the public site (prevention, symptoms, more
 // preventive information and phones, complete), the citizen report access and the official channels.
 // Health text, phone numbers and sources come from published content (Administración → Contenido
 // preventivo). No figures, prediction, simulation, radio ranking or model name is shown here.
+// Sources are named once, in the line after the prevention cards (SourcesLine), never per card.
+
+const SOURCES_ID = 'fuentes-oficiales'
+// Line icon of each prevention card (they are not steps, so no numbers).
+const TIP_ICONS = { prevencion: 'check', 'control-vectorial': 'info' }
+const CARE_ICONS = { sintomas: 'thermometer', 'consejos-medicos': 'circle-help', [ALARM_SLUG]: 'circle-alert' }
 
 function Empty({ children, link }) {
   return <div className="home-empty" role="status"><p>{children}</p>{link}</div>
 }
 
 // Published sections as cards, each with its complete body; `children` (e.g. the protection card)
-// join the same grid. `inserts` adds a published block between a card's title and its body.
-function PublishedSections({ prevention, slugs, className = '', inserts = {}, children }) {
+// join the same grid. `inserts` adds a published block between a card's title and its body, `omit`
+// leaves out items already shown elsewhere on the page and `icons` puts a line icon over a card title.
+function PublishedSections({ prevention, slugs, className = '', inserts = {}, omit = {}, icons = {}, children }) {
   if (prevention.status === 'loading') return <Empty>Cargando contenido…</Empty>
   if (prevention.status !== 'ready') return <Empty>{EMPTY.contentError}</Empty>
   const sections = pickSections(sectionsBySlug(prevention.data.sections), slugs)
   if (!sections.length) return <Empty>{EMPTY.content}</Empty>
   return <div className={`home-cards ${className}`}>
     {sections.map(section => <article key={section.slug} data-slug={section.slug} className={section.slug === ALARM_SLUG ? 'alarm' : undefined}>
+      {icons[section.slug] && <span className="home-tile" aria-hidden="true"><LineIcon name={icons[section.slug]} /></span>}
       <h3>{section.title}</h3>
       {inserts[section.slug]}
-      <RestrictedMarkdown text={section.body} />
-      <SectionSource section={section} />
+      <RestrictedMarkdown text={section.body} omit={omit[section.slug]} />
     </article>)}
     {children}
   </div>
@@ -40,7 +48,7 @@ function PublishedSections({ prevention, slugs, className = '', inserts = {}, ch
 // Published intro text (reserved slug) under a section title; nothing when it is not published.
 function SectionIntro({ section }) {
   if (!section) return null
-  return <div className="home-intro" data-slug={section.slug}><RestrictedMarkdown text={section.body} /><SectionSource section={section} /></div>
+  return <div className="home-intro" data-slug={section.slug}><RestrictedMarkdown text={section.body} /></div>
 }
 
 // Highlighted sentence inside the prevention card: the published title, with its body below.
@@ -49,7 +57,6 @@ function PreventionPrinciple({ section }) {
   return <div className="home-principle" data-slug={section.slug}>
     <p className="home-principle-title">{section.title}</p>
     <RestrictedMarkdown text={section.body} />
-    <SectionSource section={section} />
   </div>
 }
 
@@ -62,10 +69,25 @@ function ExtraSections({ sections }) {
       {sections.map(section => <article key={section.slug} data-slug={section.slug}>
         <h3>{section.title}</h3>
         <RestrictedMarkdown text={section.body} />
-        <SectionSource section={section} />
       </article>)}
     </div>
   </div>
+}
+
+// The only sources mention of the home: the organisms of every published section and the content
+// review date (omitted when there is none). The link opens «Fuentes oficiales» at the end of the page.
+function openSources() {
+  const details = document.getElementById(SOURCES_ID)
+  if (details) details.open = true
+}
+
+function SourcesLine({ prevention }) {
+  if (prevention.status !== 'ready') return null
+  const { content, sections } = prevention.data
+  const line = sourcesLine(sections, content)
+  if (!line) return null
+  const guides = content.sources?.length ? <a href={`#${SOURCES_ID}`} onClick={openSources}>{line.guides}</a> : line.guides
+  return <p className="home-sources-line" data-testid="sources-line">Información basada en las {guides}.{line.reviewed && ` ${line.reviewed}`}</p>
 }
 
 function EmergencyCall({ prevention, testId = 'emergency-call' }) {
@@ -82,7 +104,7 @@ function AlarmStrip({ prevention }) {
   const hasCall = Boolean(emergencyContact(prevention.data.content))
   if (!line && !hasCall) return null
   return <aside className="home-alarm" data-testid="alarm-strip" aria-label="Signos de alarma">
-    {line && <p><span className="home-alarm-icon" aria-hidden="true" /><span><strong>{line.title}:</strong> {line.text}</span></p>}
+    {line && <p><span className="home-alarm-icon" aria-hidden="true"><LineIcon name="circle-alert" /></span><span><strong>{line.title}:</strong> {line.text}</span></p>}
     {hasCall ? <EmergencyCall prevention={prevention} testId="alarm-call" /> : <a className="home-alarm-link" data-testid="alarm-link" href="#sintomas">Ver síntomas y signos de alarma</a>}
   </aside>
 }
@@ -92,7 +114,7 @@ function HeroAlarmCard({ prevention }) {
   const contact = prevention.status === 'ready' ? emergencyContact(prevention.data.content) : null
   if (!contact) return null
   return <a className="home-hero-card" data-testid="hero-call" href={`tel:${contact.number_tel}`}>
-    <span className="home-hero-card-icon" aria-hidden="true">!</span>
+    <span className="home-hero-card-icon" aria-hidden="true"><LineIcon name="circle-alert" size={22} /></span>
     <span><small>¿Signos de alarma?</small><strong>Llamá al {contact.number_display}</strong></span>
   </a>
 }
@@ -109,7 +131,8 @@ function SectionHead({ id, eyebrow, title, intro, children }) {
 function Contacts({ prevention }) {
   if (prevention.status !== 'ready') return <Empty>{prevention.status === 'loading' ? 'Cargando teléfonos…' : EMPTY.contentError}</Empty>
   const { content } = prevention.data
-  const { urgent, groups, reviewed } = contactGroups(content)
+  const { urgent, groups } = contactGroups(content)
+  const sources = officialSources(content)
   return <>
     {urgent.length + groups.length === 0 && <Empty>{EMPTY.contacts}</Empty>}
     {/* One row of cards: emergency contacts first (red, dark green), then the other published groups. */}
@@ -121,7 +144,6 @@ function Contacts({ prevention }) {
           <span className="home-phone-number">{contact.number_display}</span>
           <span className="home-phone-actions">
             <a className="home-call" href={`tel:${contact.number_tel}`} aria-label={`Llamar a ${contact.label}: ${contact.number_display}`}>Llamar</a>
-            <a className="home-source" href={contact.source_url} target="_blank" rel="noreferrer noopener">ver fuente</a>
           </span>
         </li>)}
       </ul>}
@@ -135,16 +157,15 @@ function Contacts({ prevention }) {
             {others.length > 0 && <span className="home-numbers">También: {others.map((contact, index) => <span key={contact.id}>{index > 0 && ' · '}<a href={`tel:${contact.number_tel}`}>{contact.number_display}</a></span>)}</span>}
             <span className="home-phone-actions">
               <a className="home-dial" href={`tel:${first.number_tel}`} aria-label={`Llamar a ${group.label}: ${first.number_display}`}>Llamar</a>
-              {group.sources.map(url => <a key={url} className="home-source" href={url} target="_blank" rel="noreferrer noopener">ver fuente</a>)}
             </span>
           </li>
         })}
       </ul>}
     </div>
-    {reviewed && <p className="home-reviewed" data-testid="contacts-reviewed">{reviewed}</p>}
-    {content.sources?.length > 0 && <details className="home-sources">
-      <summary>Fuentes oficiales ({content.sources.length})</summary>
-      <ul>{content.sources.map(source => <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer noopener">{source.title}</a> · {source.publisher}</li>)}</ul>
+    {/* Phone sources live only here: the published list plus any phone source it lacks. */}
+    {sources.length > 0 && <details className="home-sources" id={SOURCES_ID}>
+      <summary><LineIcon name="chevron-right" size={20} className="home-chevron-closed" /><LineIcon name="chevron-down" size={20} className="home-chevron-open" />Fuentes oficiales ({sources.length})</summary>
+      <ul>{sources.map(source => <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer noopener">{source.title}</a>{source.publisher && ` · ${source.publisher}`}</li>)}</ul>
     </details>}
   </>
 }
@@ -164,7 +185,7 @@ export function HomeView({ prevention }) {
         <nav className="home-actions" aria-label="Accesos principales">
           <Link className="home-cta-primary" to="/prevencion#reportar">Reportar un posible criadero</Link>
           <a className="home-cta-secondary" href="#hoy">Cómo prevenir</a>
-          <Link className="home-cta-link" to="/mapa">Ver el mapa <span aria-hidden="true">→</span></Link>
+          <Link className="home-cta-link" to="/mapa">Ver el mapa <LineIcon name="arrow-right" size={20} /></Link>
         </nav>
       </div>
       <div className="home-hero-visual">
@@ -178,11 +199,13 @@ export function HomeView({ prevention }) {
     <section className="home-band" id="hoy" aria-labelledby="home-today-title">
       <SectionHead id="home-today-title" eyebrow="Prevención" title="Qué podés hacer hoy" intro={<SectionIntro section={bySlug[INTRO_SLUGS.preventionSummary]} />} />
       <PlacesStrip section={preventionSection} />
-      <PublishedSections prevention={prevention} slugs={PREVENTION_SLUGS} className="numbered"
-        inserts={{ [PREVENTION_SLUG]: <PreventionPrinciple section={bySlug[INTRO_SLUGS.preventionPrinciple]} /> }}>
+      <PublishedSections prevention={prevention} slugs={PREVENTION_SLUGS} className="tips" icons={TIP_ICONS}
+        inserts={{ [PREVENTION_SLUG]: <PreventionPrinciple section={bySlug[INTRO_SLUGS.preventionPrinciple]} /> }}
+        omit={{ [PREVENTION_SLUG]: illustratedItems(preventionSection) }}>
         <ProtectionCard section={preventionSection} />
       </PublishedSections>
       <ExtraSections sections={extraSections} />
+      <SourcesLine prevention={prevention} />
     </section>
 
     <section className="home-band tint" id="sintomas" aria-labelledby="home-care-title">
@@ -190,7 +213,7 @@ export function HomeView({ prevention }) {
         <SectionIntro section={bySlug[INTRO_SLUGS.symptomsHeading]} />
         <p className="home-diagnosis" data-testid="diagnosis-note">SIGARD brinda orientación general; no realiza diagnósticos.</p>
       </>} />
-      <PublishedSections prevention={prevention} slugs={CARE_SLUGS} className="care" />
+      <PublishedSections prevention={prevention} slugs={CARE_SLUGS} className="care" icons={CARE_ICONS} />
       <div className="home-links">
         <EmergencyCall prevention={prevention} />
         <Link className="home-outline" to="/prevencion#centros">Buscar un centro de salud</Link>
@@ -207,7 +230,7 @@ export function HomeView({ prevention }) {
             <li><strong>Marcá el lugar.</strong> Indicá en el mapa la ubicación aproximada.</li>
             <li><strong>Guardá tu código.</strong> Con el código de seguimiento podés consultar cómo avanza tu reporte.</li>
           </ol>
-          <div className="home-privacy"><span className="home-privacy-icon" aria-hidden="true">✓</span><p><strong>{REPORT_PRIVACY.lead}</strong> {REPORT_PRIVACY.body}</p></div>
+          <div className="home-privacy"><span className="home-privacy-icon" aria-hidden="true"><LineIcon name="shield-check" /></span><p><strong>{REPORT_PRIVACY.lead}</strong> {REPORT_PRIVACY.body}</p></div>
           <div className="home-links"><Link className="home-button" to="/prevencion#reportar">Hacer un reporte</Link><Link className="home-outline" to="/prevencion#seguimiento">Consultar un reporte</Link></div>
           <p className="home-muted">{REPORT_SCOPE}</p>
         </div>
@@ -244,6 +267,7 @@ export default function Dashboard() {
   const loading = prevention.status === 'loading'
   useEffect(() => {
     const id = !loading && hashId(hash)
+    if (id === SOURCES_ID) openSources()
     if (id) document.getElementById(id)?.scrollIntoView()
   }, [loading, hash])
   return <HomeView prevention={prevention} />

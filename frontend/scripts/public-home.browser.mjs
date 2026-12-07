@@ -13,7 +13,8 @@ import { ADMIN_API_PORTS, proxyRequest } from './browser-proxy.mjs'
 import { newRunDirectory, runLabel } from './private-output.mjs'
 import { auditAccessibility } from './browser-a11y.mjs'
 import { spawnOwned } from './dev.mjs'
-import { blockItemCount, CONTENT_PENDING, INTRO_SLUGS, parseRestrictedMarkdown } from '../src/services/preventionContent.mjs'
+import { blockItemCount, blockItemTexts, CONTENT_PENDING, INTRO_SLUGS, parseRestrictedMarkdown } from '../src/services/preventionContent.mjs'
+import { illustratedItems } from '../src/services/publicHome.mjs'
 
 const require = createRequire(import.meta.url)
 const puppeteer = require(process.env.SIGARD_BROWSER_MODULE || 'puppeteer')
@@ -119,12 +120,31 @@ async function commonChecks(page, width, published, { call }) {
     if (width === 390) assert.ok(await aboveFold(page, '[data-testid="alarm-call"]', PHONE_MARGIN), `botón de emergencia visible sin scroll en 390 px: ${JSON.stringify(report.fold.at(-1))}`)
   }
   if (width === 390) assert.ok(await aboveFold(page, '[data-testid="alarm-strip"]', PHONE_MARGIN), `franja de alarma visible sin scroll en 390 px, con ${PHONE_MARGIN} px libres: ${JSON.stringify(report.fold.at(-1))}`)
-  // Every published item of every card, nothing cut.
+  // Every published item of every card, nothing cut; the prevention card leaves out the items that
+  // the photo strip and the protection card already show.
   for (const slug of ['prevencion', 'control-vectorial', 'sintomas', 'consejos-medicos', 'signos-alarma']) {
     const section = published.find(item => item.slug === slug)
     const total = parseRestrictedMarkdown(section.body).reduce((sum, block) => sum + (block.type === 'list' ? block.items.length : 0), 0)
-    assert.equal(await page.$$eval(`article[data-slug="${slug}"] > ul > li`, n => n.length), total, `${slug} completo`)
+    const shownElsewhere = slug === 'prevencion' ? illustratedItems(section).length : 0
+    assert.equal(await page.$$eval(`article[data-slug="${slug}"] > ul > li`, n => n.length), total - shownElsewhere, `${slug} completo`)
   }
+  // No published item twice (the alarm strip, an urgent summary of the alarm signs, aside).
+  const visible = await page.$eval('.public-home', e => { const copy = e.cloneNode(true); copy.querySelector('.home-alarm')?.remove(); return copy.textContent })
+  for (const section of published) for (const item of blockItemTexts(parseRestrictedMarkdown(section.body))) {
+    assert.equal(visible.split(item).length - 1, 1, `consejo una sola vez: ${item}`)
+  }
+  // Sources: none per card, never a version number, one line after the prevention cards.
+  assert.equal(await page.$$eval('.public-home .section-source', n => n.length), 0)
+  assert.doesNotMatch(await page.evaluate(() => document.body.textContent), /versi[oó]n \d/i)
+  assert.equal(await page.$$eval('[data-testid="sources-line"]', n => n.length), 1)
+  assert.match(await page.$eval('[data-testid="sources-line"]', e => e.textContent), /^Información basada en las guías del Ministerio de Salud de la Nación\. Revisado el \d{1,2} de [a-z]+ de \d{4}\.$/)
+  assert.equal(await page.$eval('[data-testid="sources-line"]', e => e.closest('section').id), 'hoy')
+  assert.deepEqual(await page.$eval('[data-testid="sources-line"]', e => { const c = getComputedStyle(e); return [c.fontSize, c.color, c.fontFamily.split(',')[0].replace(/["']/g, '')] }), ['16px', 'rgb(91, 107, 105)', 'Inter'])
+  // Line icons on a mint tile instead of numbers.
+  const tiles = await page.$$eval('#hoy .home-cards.tips .home-tile', n => n.map(e => { const c = getComputedStyle(e); const r = e.getBoundingClientRect()
+    return [Math.round(r.width), Math.round(r.height), c.borderTopLeftRadius, c.backgroundColor, Boolean(e.querySelector('svg'))] }))
+  assert.deepEqual(tiles, Array(3).fill([44, 44, '12px', 'rgb(221, 241, 234)', true]))
+  assert.deepEqual(await page.$$eval('#hoy .home-cards.tips > article', n => n.map(e => getComputedStyle(e, '::before').content)), ['none', 'none', 'none'], 'sin números')
   assert.ok(blockItemCount(parseRestrictedMarkdown(published.find(section => section.slug === 'prevencion').body)) > 3, 'la prevención tiene más de 3 ítems')
   assert.equal(await page.$$eval('[data-testid="see-all"]', n => n.length), 0)
   assert.doesNotMatch(await page.$eval('.public-home', e => e.textContent), /Ver todo/)
@@ -135,7 +155,7 @@ async function commonChecks(page, width, published, { call }) {
   assert.ok(!(await page.$eval('.public-home', e => e.textContent)).includes(CONTENT_PENDING))
   assert.match(await page.$eval('details.home-sources summary', e => e.textContent), /^Fuentes oficiales \(\d+\)$/)
   assert.equal(await page.$eval('details.home-sources', e => e.open), false)
-  assert.equal(await page.$$eval('[data-testid="contacts-reviewed"]', n => n.length), 1)
+  assert.equal(await page.$$eval('[data-testid="contacts-reviewed"]', n => n.length), 0)
   assert.ok((await page.$$eval('[data-testid="urgent-contacts"] a.home-call', n => n.length)) >= 1)
   const footer = await page.$eval('.site-footer', e => e.textContent)
   assert.doesNotMatch(footer, /Último corte epidemiológico disponible|Fuente técnica|respaldo estático local/)
@@ -147,35 +167,61 @@ async function commonChecks(page, width, published, { call }) {
   assert.deepEqual(backgrounds, ['rgba(0, 0, 0, 0)', 'rgb(234, 244, 240)', 'rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)'])
 }
 
-// Card layout of the design. 1440 px: prevention card on the whole row with its list in three
-// columns, vector control and personal protection side by side below (same height), the three care
-// cards of the same height. 390 px: one column everywhere.
+// Card layout of the design. 1440 px: prevention, vector control and personal protection as three
+// equal cards in one row (same height), the three care cards of the same height. 390 px: one column.
 async function cardLayout(page, width) {
   const boxes = await page.evaluate(() => {
-    const box = selector => { const e = document.querySelector(selector); if (!e) return null; const r = e.getBoundingClientRect(); return { left: Math.round(r.left), top: Math.round(r.top + scrollY), width: Math.round(r.width), height: Math.round(r.height) } }
-    const columns = selector => getComputedStyle(document.querySelector(selector)).gridTemplateColumns.split(' ').length
-    return { grid: box('#hoy .home-cards.numbered'), prevention: box('article[data-slug="prevencion"]'), vector: box('article[data-slug="control-vectorial"]'),
-      protection: box('#hoy .home-protection'), listColumns: columns('article[data-slug="prevencion"] > ul'),
-      care: [...document.querySelectorAll('.home-cards.care > article')].map(e => { const r = e.getBoundingClientRect(); return { left: Math.round(r.left), top: Math.round(r.top + scrollY), height: Math.round(r.height) } }) }
+    const box = e => { const r = e.getBoundingClientRect(); return { left: Math.round(r.left), top: Math.round(r.top + scrollY), width: Math.round(r.width), height: Math.round(r.height) } }
+    return { grid: box(document.querySelector('#hoy .home-cards.tips')), tips: [...document.querySelectorAll('#hoy .home-cards.tips > article')].map(box),
+      care: [...document.querySelectorAll('.home-cards.care > article')].map(box) }
   })
   report.layout.push({ width, ...boxes })
-  const { grid, prevention, vector, protection, care } = boxes
-  assert.ok(protection, 'tarjeta «Protección personal» presente')
-  assert.equal(prevention.width, grid.width, `prevención a todo el ancho (${width})`)
+  const { grid, tips, care } = boxes
+  assert.equal(tips.length, 3, 'prevención, control vectorial y protección personal')
   if (width === 1440) {
-    assert.equal(boxes.listColumns, 3, 'lista de prevención en 3 columnas')
-    assert.ok(vector.top > prevention.top + prevention.height - 1 && protection.top === vector.top, 'control vectorial y protección en la fila de abajo')
-    assert.ok(protection.left > vector.left + vector.width - 1, 'protección a la derecha del control vectorial')
-    assert.equal(vector.height, protection.height, 'misma altura en la fila de dos')
-    assert.ok(Math.abs(vector.width - protection.width) <= 1 && vector.width < grid.width / 2, 'dos columnas iguales')
+    assert.equal(new Set(tips.map(card => card.top)).size, 1, 'tres tarjetas de prevención en una fila')
+    assert.equal(new Set(tips.map(card => card.height)).size, 1, 'misma altura')
+    assert.ok(Math.max(...tips.map(c => c.width)) - Math.min(...tips.map(c => c.width)) <= 1 && tips[0].width < grid.width / 2.5, 'tres columnas iguales')
+    assert.ok(tips[0].left < tips[1].left && tips[1].left < tips[2].left, 'en orden')
     assert.equal(new Set(care.map(card => card.top)).size, 1, 'tarjetas de síntomas en una fila')
     assert.equal(new Set(care.map(card => card.height)).size, 1, 'tarjetas de síntomas de igual altura')
   } else {
-    assert.equal(boxes.listColumns, 1, 'lista de prevención en 1 columna')
-    for (const card of [vector, protection]) assert.deepEqual([card.left, card.width], [grid.left, grid.width], 'una columna en el celular')
-    assert.ok(vector.top > prevention.top && protection.top > vector.top, 'tarjetas apiladas')
+    for (const card of tips) assert.deepEqual([card.left, card.width], [grid.left, grid.width], 'una columna en el celular')
+    assert.ok(tips[0].top < tips[1].top && tips[1].top < tips[2].top, 'tarjetas apiladas')
     assert.equal(new Set(care.map(card => card.left)).size, 1, 'síntomas apilados')
   }
+}
+
+// Icons, phone sources and colors: every decorative mark is a line icon (no text hidden from screen
+// readers and no CSS content characters but the report step numbers), no «ver fuente» per phone card nor
+// review line, every «Llamar» in a non-yellow button style and yellow only on the report accesses.
+async function iconAndPhoneChecks(page) {
+  const marks = await page.evaluate(() => {
+    const hiddenText = [...document.querySelectorAll('.public-home [aria-hidden="true"]')]
+      .filter(e => e.tagName.toLowerCase() !== 'svg' && !e.closest('svg') && e.textContent.trim()).map(e => e.textContent.trim())
+    const pseudo = [...document.querySelectorAll('.public-home *')].flatMap(e => ['::before', '::after'].map(p => getComputedStyle(e, p).content))
+      .filter(c => c && c !== 'none' && c !== 'normal' && c !== '""')
+    return { hiddenText, pseudo }
+  })
+  assert.deepEqual(marks.hiddenText, [], 'ningún carácter usado como ícono')
+  // Only the 1-2-3 step numbers of the report (a CSS counter).
+  assert.deepEqual([...new Set(marks.pseudo)], ['counter(step)'])
+  assert.equal(await page.$$eval('.home-sources summary svg', n => n.length), 2)
+  const phones = await page.$eval('#contactos', e => e.textContent)
+  assert.doesNotMatch(phones, /ver fuente|Revisado /)
+  assert.equal(await page.$$eval('#contactos .home-phones ~ *', n => n.map(e => e.tagName).join()), 'DETAILS', 'debajo de los teléfonos, sólo «Fuentes oficiales»')
+  const calls = await page.$$eval('#contactos a', n => n.filter(e => e.textContent.trim() === 'Llamar').map(e => { const c = getComputedStyle(e)
+    const card = getComputedStyle(e.closest('li')).backgroundColor; return [card, c.backgroundColor, c.color] }))
+  const RED = 'rgb(180, 35, 42)', DARK = 'rgb(11, 59, 60)', WHITE = 'rgb(255, 255, 255)', GREEN = 'rgb(14, 107, 92)'
+  for (const [card, background, color] of calls) {
+    if (card === RED) assert.deepEqual([background, color], [WHITE, RED], 'Llamar blanco sobre rojo')
+    else if (card === DARK) assert.deepEqual([background, color], [WHITE, DARK], 'Llamar blanco sobre verde oscuro')
+    else assert.deepEqual([background, color], [GREEN, WHITE], 'Llamar verde sobre fondo claro')
+  }
+  assert.ok(calls.length >= 4)
+  // Yellow (#f4b740) only as the background of the report accesses.
+  const yellow = await page.$$eval('.public-home *', n => n.filter(e => getComputedStyle(e).backgroundColor === 'rgb(244, 183, 64)').map(e => e.textContent.trim()))
+  assert.ok(yellow.length >= 1 && yellow.every(text => /^Reportar/.test(text)), `amarillo sólo para reportar: ${JSON.stringify(yellow)}`)
 }
 
 // Photos: every image has alt text or is marked decorative (alt="" inside aria-hidden), all load lazily
@@ -185,7 +231,8 @@ async function photoChecks(page, width) {
   const images = await page.$$eval('.public-home img', n => n.map(e => ({ src: e.currentSrc || e.src, alt: e.getAttribute('alt'),
     hidden: Boolean(e.closest('[aria-hidden="true"]')), loading: e.getAttribute('loading'), header: Boolean(e.closest('header')),
     alarm: Boolean(e.closest('.home-alarm, article.alarm')), shown: e.getClientRects().length > 0 })))
-  assert.equal(images.length, 10, 'diez fotos en la portada')
+  // Baldes and tambores share one published item, so they share one card and one photo.
+  assert.equal(images.length, 9, 'nueve fotos en la portada')
   assert.equal(images.find(image => image.header).shown, width > 600, 'foto del encabezado sólo por encima de 600 px')
   for (const image of images) {
     assert.ok(image.alt !== null, `atributo alt en ${image.src}`)
@@ -195,7 +242,10 @@ async function photoChecks(page, width) {
     assert.equal(new URL(image.src).origin, origin, `imagen local: ${image.src}`)
   }
   assert.deepEqual(await page.$$eval('.home-places .home-place-label', n => n.map(e => e.textContent)),
-    ['Baldes', 'Tambores', 'Bebederos de animales', 'Canaletas', 'Tanques', 'Piletas'])
+    ['Baldes y tambores', 'Bebederos de animales', 'Canaletas', 'Tanques', 'Piletas'])
+  // Wide screen: the cards fill the row, without an empty column.
+  if (width === 1440) assert.ok(await page.$eval('.home-places ul', u => { const r = u.getBoundingClientRect(), last = u.lastElementChild.getBoundingClientRect(), first = u.firstElementChild.getBoundingClientRect()
+    return first.top === last.top && Math.abs(last.right - r.right) <= 1 }), 'tira de lugares en una fila completa')
   // Same corner radius everywhere and one aspect ratio per block.
   const shapes = await page.$$eval('.public-home .home-photo', n => n.map(e => { const r = e.getBoundingClientRect()
     return { block: e.closest('header') ? 'header' : e.closest('.home-places') ? 'places' : e.closest('.home-protection') ? 'protection' : 'report',
@@ -214,7 +264,7 @@ async function photoChecks(page, width) {
   const shown = images.filter(image => image.shown)
   const unique = await Promise.all([...new Set(shown.map(image => image.src))]
     .map(async src => ({ name: new URL(src).pathname.split('/').at(-1), bytes: (await (await fetch(src)).arrayBuffer()).byteLength })))
-  assert.equal(unique.length, width > 600 ? 10 : 9)
+  assert.equal(unique.length, width > 600 ? 9 : 8)
   const totalKB = +(unique.reduce((sum, r) => sum + r.bytes, 0) / 1024).toFixed(1)
   report.images.push({ width, files: unique.length, totalKB, largestKB: +(Math.max(...unique.map(r => r.bytes)) / 1024).toFixed(1) })
   assert.ok(unique.every(r => r.bytes > 0 && r.bytes < 150 * 1024), 'cada imagen pesa menos de 150 KB')
@@ -224,10 +274,10 @@ async function photoChecks(page, width) {
 // the versioned guidance does not publish (intro texts and «Más información preventiva»).
 const FICTIONAL_EXTRA = [
   ...Object.values(INTRO_SLUGS).map((slug, i) => ({ slug, title: `Título ficticio de ${slug}`, body: `Texto ficticio de prueba para ${slug}.`, position: 900 + i,
-    source_label: 'Fuente ficticia de prueba', source_url: 'https://example.org/fuente-ficticia', version: 1 })),
+    source_label: 'Guía ficticia · Organismo ficticio de prueba', source_url: 'https://example.org/fuente-ficticia', version: 1 })),
   ...['a', 'b', 'c'].map((letter, i) => ({ slug: `extra-ficticia-${letter}`, title: `Sección extra ficticia ${letter.toUpperCase()}`,
     body: `Párrafo ficticio de la sección ${letter}.\n\n- Primer ítem ficticio.\n- Segundo ítem ficticio.`, position: 950 + i,
-    source_label: 'Fuente ficticia de prueba', source_url: 'https://example.org/fuente-ficticia', version: 1 })),
+    source_label: 'Guía ficticia · Organismo ficticio de prueba', source_url: 'https://example.org/fuente-ficticia', version: 1 })),
 ]
 let addExtra = false
 // Same answer as the fixture API (headers included, as proxyRequest does) with the fictional sections added.
@@ -270,12 +320,21 @@ try {
       await page.waitForSelector('.home-cards article')
       await commonChecks(page, width, published, { call: true })
       await cardLayout(page, width)
+      await iconAndPhoneChecks(page)
       assert.doesNotMatch(await page.$eval('.public-home', e => e.textContent), /predic|simulaci|percentil|ranking|modelo|<5/i)
       assert.equal(await page.$$eval('[data-slug]', n => n.length), 5)
       assert.match(await page.$eval('[data-testid="emergency-call"]', e => e.getAttribute('href')), /^tel:/)
       await photoChecks(page, width)
       await layout(page, `portada-${width}`)
       await page.screenshot({ path: resolve(output, `portada-${width}.png`), fullPage: true })
+      // The link of the sources line opens «Fuentes oficiales» at the end of the page and scrolls to it.
+      await page.click('[data-testid="sources-line"] a')
+      await page.waitForFunction(() => { const d = document.querySelector('#fuentes-oficiales'); const r = d.getBoundingClientRect(); return d.open && r.top < innerHeight && r.bottom > 0 })
+      assert.equal(await page.evaluate(() => location.hash), '#fuentes-oficiales')
+      // Inline link: green text, 44 px touch area (vertical padding) without moving the line.
+      const link = await page.$eval('[data-testid="sources-line"] a', e => { const r = e.getBoundingClientRect(); return [getComputedStyle(e).color, Math.round(r.height)] })
+      assert.equal(link[0], 'rgb(14, 107, 92)')
+      assert.ok(link[1] >= 44, `área táctil del enlace a las fuentes: ${link[1]} px`)
     })
   }
 
@@ -291,10 +350,13 @@ try {
       await page.waitForSelector('#mas-informacion')
       const text = await page.$eval('.public-home', e => e.textContent)
       assert.ok(!text.includes(CONTENT_PENDING))
-      assert.match(await page.$eval('#hoy .home-head .home-intro[data-slug="prevencion-resumen"]', e => e.textContent), /^Texto ficticio de prueba para prevencion-resumen\.Fuente: Fuente ficticia de prueba · versión 1$/)
-      // Principle between the card title and the list, with its source.
+      assert.match(await page.$eval('#hoy .home-head .home-intro[data-slug="prevencion-resumen"]', e => e.textContent), /^Texto ficticio de prueba para prevencion-resumen\.$/)
+      // Principle between the card title and the list, without a source of its own.
       const principle = await page.$eval('article[data-slug="prevencion"]', a => [...a.children].map(e => e.className || e.tagName))
-      assert.deepEqual(principle.slice(0, 3), ['H3', 'home-principle', 'UL'])
+      assert.deepEqual(principle.slice(0, 4), ['home-tile', 'H3', 'home-principle', 'UL'])
+      // Fictional sources of another publisher: the one line names the ministry and that publisher too.
+      assert.match(await page.$eval('[data-testid="sources-line"]', e => e.textContent), /^Información basada en las guías del Ministerio de Salud de la Nación y del .+\. Revisado el /)
+      assert.doesNotMatch(text, /versi[oó]n \d|Fuente:/i)
       assert.equal(await page.$eval('.home-principle-title', e => e.textContent), 'Título ficticio de prevencion-principio')
       assert.deepEqual(await page.$$eval('#sintomas .home-head > div > *', n => n.map(e => e.className || e.tagName)), ['home-eyebrow', 'H2', 'home-intro', 'home-diagnosis'])
       assert.equal(await page.$eval('#home-care-title', e => e.textContent), 'Síntomas y cuándo consultar')
@@ -303,7 +365,7 @@ try {
       assert.equal(await page.$eval('#mas-informacion > h3', e => e.textContent), 'Más información preventiva')
       assert.deepEqual(await page.$$eval('#mas-informacion article', n => n.map(e => e.dataset.slug)), ['extra-ficticia-a', 'extra-ficticia-b', 'extra-ficticia-c'])
       assert.deepEqual(await page.$$eval('#mas-informacion article', n => n.map(e => e.querySelectorAll('li').length)), [2, 2, 2])
-      assert.equal(await page.$$eval('#mas-informacion .section-source', n => n.length), 3)
+      assert.equal(await page.$$eval('#mas-informacion .section-source', n => n.length), 0)
       const columns = await page.$eval('#mas-informacion .home-cards', e => getComputedStyle(e).gridTemplateColumns.split(' ').length)
       assert.equal(columns, width === 1440 ? 2 : 1)
       assert.equal(await page.$eval('#mas-informacion article', e => getComputedStyle(e, '::before').content), 'none', 'sin número')

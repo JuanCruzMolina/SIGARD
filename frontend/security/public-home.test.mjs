@@ -9,10 +9,10 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import {
-  alarmLine, contactGroups, emergencyContact, EMPTY, HOME_PLACES, longDate, protectionItem, publishedContacts, publishedPlaces, reviewedLabel,
+  alarmLine, contactGroups, emergencyContact, EMPTY, HOME_PLACES, illustratedItems, longDate, placeCards, protectionItem, officialSources, PHONE_SOURCE_TITLE, publishedContacts, publishedPlaces, sourcesLine,
 } from '../src/services/publicHome.mjs'
 import { TRACKING_CODE_FORMAT } from '../src/services/citizenReportValidation.mjs'
-import { CONTENT_PENDING, INTRO_SLUGS, legacySections } from '../src/services/preventionContent.mjs'
+import { blockItemTexts, CONTENT_PENDING, INTRO_SLUGS, legacySections, omitItems, parseRestrictedMarkdown } from '../src/services/preventionContent.mjs'
 
 const fictionalContent = (emergencyStatus = 'publicado') => ({
   emergency_number: '0000',
@@ -28,7 +28,7 @@ const fictionalContent = (emergencyStatus = 'publicado') => ({
 // Five fictional items per section: the home shows every one of them (no preview cut).
 const ITEMS = 5
 const body = slug => Array.from({ length: ITEMS }, (_, i) => `- Ítem ficticio ${i + 1} de ${slug}.`).join('\n')
-const section = (slug, position) => ({ slug, title: `Título ficticio ${slug}`, body: body(slug), position, source_label: 'Fuente ficticia', source_url: 'https://example.org/s', version: 1 })
+const section = (slug, position) => ({ slug, title: `Título ficticio ${slug}`, body: body(slug), position, source_label: 'Fuente ficticia', source_url: 'https://example.org/fuente', version: 1 })
 const ALL_SLUGS = ['prevencion', 'control-vectorial', 'sintomas', 'consejos-medicos', 'signos-alarma']
 const prevention = ({ slugs = ALL_SLUGS, emergencyStatus, extra = [] } = {}) => ({ status: 'ready',
   data: { content: fictionalContent(emergencyStatus), sections: [...slugs.map((slug, i) => section(slug, i)), ...extra] } })
@@ -50,19 +50,33 @@ test('contacts and the emergency number are shown only when published or confirm
   assert.equal(emergencyContact({}), null)
 })
 
-test('contacts: only those marked as emergency are highlighted; the rest grouped by name, one review line', () => {
-  const { urgent, groups, reviewed } = contactGroups(fictionalContent())
+test('contacts: only those marked as emergency are highlighted; the rest grouped by name', () => {
+  const { urgent, groups } = contactGroups(fictionalContent())
   assert.deepEqual(urgent.map(c => c.id), ['fict-emergency'])
   // A short number that is not marked as emergency stays in the compact list.
-  assert.deepEqual(groups.map(g => [g.label, g.contacts.map(c => c.id), g.sources]),
-    [['Oficina ficticia', ['fict-office', 'fict-office-2'], ['https://example.org/b']], ['Línea corta ficticia', ['fict-short'], ['https://example.org/d']]])
+  assert.deepEqual(groups.map(g => [g.label, g.contacts.map(c => c.id)]),
+    [['Oficina ficticia', ['fict-office', 'fict-office-2']], ['Línea corta ficticia', ['fict-short']]])
   // Without the mark nothing is highlighted, even the emergency number or a short code.
   const unmarked = { ...fictionalContent(), contacts: fictionalContent().contacts.map(({ category, ...contact }) => contact) }
   assert.deepEqual(contactGroups(unmarked).urgent, [])
-  assert.equal(reviewed, 'Revisado entre el 1 de enero de 2030 y el 2 de enero de 2030.')
-  assert.equal(reviewedLabel([{ reviewed_at: '2030-01-02' }, { reviewed_at: '2030-01-02' }]), 'Revisado el 2 de enero de 2030.')
-  assert.equal(reviewedLabel([]), '')
   assert.ok(!JSON.stringify(contactGroups(fictionalContent())).includes('fict-pending'))
+})
+
+test('«Fuentes oficiales» adds the source of every published phone that the list lacks, once', () => {
+  const sources = officialSources(fictionalContent())
+  assert.deepEqual(sources.map(s => [s.title, s.publisher, s.url]), [
+    ['Fuente ficticia', 'Editor ficticio', 'https://example.org/fuente'],
+    // Same site as a published source: its publisher. The pending phone's source is not added.
+    [PHONE_SOURCE_TITLE, 'Editor ficticio', 'https://example.org/a'],
+    [PHONE_SOURCE_TITLE, 'Editor ficticio', 'https://example.org/b'],
+    [PHONE_SOURCE_TITLE, 'Editor ficticio', 'https://example.org/d'],
+  ])
+  // Another site: only the title; a phone source already listed is not repeated.
+  const other = { ...fictionalContent(), sources: [{ title: 'B ficticia', publisher: 'Editor B', url: 'https://example.org/b' }], contacts: [
+    { id: 'x', label: 'X', number_display: '1', number_tel: '1', source_url: 'https://otro.example.net/', status: 'publicado' },
+    { id: 'y', label: 'Y', number_display: '2', number_tel: '2', source_url: 'https://example.org/b', status: 'publicado' }] }
+  assert.deepEqual(officialSources(other).map(s => [s.title, s.publisher]), [['B ficticia', 'Editor B'], [PHONE_SOURCE_TITLE, '']])
+  assert.deepEqual(officialSources({}), [])
 })
 
 test('alarm strip line: published title and every item, verbatim', () => {
@@ -128,33 +142,42 @@ test('home: accesses, alarm strip and blocks in the new order, without figures, 
   assert.equal(count(html, 'class="home-eyebrow"'), 4)
   assert.match(html, /<a class="home-cta-secondary" href="#hoy">Cómo prevenir<\/a>/)
   assert.match(html, /<a [^>]*href="\/prevencion#reportar"[^>]*>Reportar un posible criadero<\/a>/)
-  assert.match(html, /<a [^>]*href="\/mapa"[^>]*>Ver el mapa <span aria-hidden="true">→<\/span><\/a>/)
+  assert.match(html, /<a [^>]*href="\/mapa"[^>]*>Ver el mapa <svg[^>]*aria-hidden="true"[^>]*><path d="M5 12h14"><\/path><path d="m12 5 7 7-7 7"><\/path><\/svg><\/a>/)
   assert.match(html, /<a [^>]*href="\/prevencion#centros"[^>]*>Buscar un centro de salud<\/a>/)
   // The tracking card shows only the shape of a code, never a real or invented one.
   assert.match(html, new RegExp(`data-testid="code-format">.*?<strong>${TRACKING_CODE_FORMAT}</strong>`))
   assert.ok([...html.matchAll(/SGD[^<"]*/g)].every(m => m[0] === TRACKING_CODE_FORMAT))
   assert.doesNotMatch(html, /predic|simulaci|percentil|ranking|rf_|modelo|Random|radio censal/i)
   for (const slug of ALL_SLUGS) assert.match(html, new RegExp(`data-slug="${slug}"`))
-  assert.equal(count(html, 'Fuente: <a href="https://example.org/s"'), ALL_SLUGS.length)
+  // No source per card: one line after the prevention cards names the publisher and links to the folded list.
+  assert.equal(count(html, 'Fuente:'), 0)
+  assert.match(html.match(/<section class="home-band" id="hoy".*?<\/section>/)[0], /<p class="home-sources-line" data-testid="sources-line">Información basada en las <a href="#fuentes-oficiales">guías del Editor ficticio<\/a>\.<\/p><\/section>$/)
+  assert.match(html, /<details class="home-sources" id="fuentes-oficiales"><summary><svg[^>]*class="home-chevron-closed"[^]*?<\/svg><svg[^>]*class="home-chevron-open"[^]*?<\/svg>Fuentes oficiales \(4\)<\/summary>/)
   assert.doesNotMatch(html, /prototipo|demostraci|Información del Ministerio|Información clara y oficial/i)
 })
 
-test('home layout: prevention card first (whole row), then vector control and personal protection; care cards complete', () => {
+test('home layout: prevention, vector control and personal protection in one row; care cards complete', () => {
   const sections = [{ ...section('prevencion', 0), body: `${body('prevencion')}\n- Usá repelente ficticio y mosquiteros ficticios.` }, ...ALL_SLUGS.slice(1).map((slug, i) => section(slug, i + 1))]
   const html = render({ prevention: { status: 'ready', data: { content: fictionalContent(), sections } } })
-  const cards = html.match(/<div class="home-cards numbered">.*?<\/section>/)[0]
+  const cards = html.match(/<div class="home-cards tips">.*?<\/section>/)[0]
   assert.deepEqual([...cards.matchAll(/<article (?:data-slug="([a-z-]+)"|class="home-protection")/g)].map(m => m[1] || 'proteccion'), ['prevencion', 'control-vectorial', 'proteccion'])
-  assert.equal(items(html, 'prevencion'), ITEMS + 1, 'prevention list complete')
+  // The protection item lives in its own card, not again in the prevention list.
+  assert.equal(items(html, 'prevencion'), ITEMS, 'prevention list without the protection item')
+  // Line icons on a mint tile instead of numbers 1, 2, 3.
+  assert.equal(count(cards, '<span class="home-tile" aria-hidden="true"><svg'), 3)
   assert.match(html, /<div class="home-cards care">/)
   assert.equal(items(html, 'signos-alarma'), ITEMS)
-  // The CSS: prevention card on the whole row with a three-column list, two equal-height cards below,
-  // care cards stretched to the same height; one column (and a one-column list) on a phone.
+  // Care cards: thermometer, help and alert line icons on the tile, no characters.
+  const care = html.match(/<div class="home-cards care">.*?<\/section>/)[0]
+  assert.deepEqual([...care.matchAll(/<article data-slug="([a-z-]+)"[^>]*><span class="home-tile" aria-hidden="true"><svg[^>]*>(.*?)<\/svg>/g)].map(m => [m[1], ['M14 4v10.54', 'M9.09 9', 'M12 8v4'].find(d => m[2].includes(d))]),
+    [['sintomas', 'M14 4v10.54'], ['consejos-medicos', 'M9.09 9'], ['signos-alarma', 'M12 8v4']])
+  // The CSS: three equal cards in one row, stretched to the same height; one column up to 1080 px.
   return readFile(new URL('../src/PublicHome.css', import.meta.url), 'utf8').then(css => {
-    assert.match(css, /\.home-cards:is\(\.numbered, \.care, \.extra\) \{ gap: 24px; align-items: stretch;/)
-    assert.match(css, /\.home-cards:is\(\.numbered, \.extra\) \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/)
-    assert.match(css, /\.home-cards\.numbered > article\[data-slug="prevencion"\] \{ grid-column: 1 \/ -1; \}/)
-    assert.match(css, /article\[data-slug="prevencion"\] > ul \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/)
-    assert.match(css, /@media \(max-width: 600px\) \{[^]*article\[data-slug="prevencion"\] > ul \{ grid-template-columns: 1fr; \}/)
+    assert.match(css, /\.home-cards:is\(\.tips, \.care, \.extra\) \{ gap: 24px; align-items: stretch;/)
+    assert.match(css, /\.home-cards\.tips \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/)
+    assert.match(css, /\.home-cards\.extra \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/)
+    assert.doesNotMatch(css, /article\[data-slug="prevencion"\]/, 'no card on the whole row')
+    assert.match(css, /@media \(max-width: 1080px\) \{[^]*\.home-cards:is\(\.tips, \.care\) \{ grid-template-columns: 1fr; \}/)
   })
 })
 
@@ -168,12 +191,12 @@ test('home symptoms: fixed scope sentence always; intro texts only when publishe
 
   const html = render({ prevention: prevention({ extra: INTROS }) })
   assert.ok(!html.includes(CONTENT_PENDING))
-  // Summary under «Qué podés hacer hoy», with its source.
-  assert.match(html, /<h2 id="home-today-title">Qué podés hacer hoy<\/h2><div class="home-intro" data-slug="prevencion-resumen"><p><span>Texto ficticio de prevencion-resumen\.<\/span><\/p><small class="section-source">Fuente: /)
+  // Summary under «Qué podés hacer hoy», without a source line of its own.
+  assert.match(html, /<h2 id="home-today-title">Qué podés hacer hoy<\/h2><div class="home-intro" data-slug="prevencion-resumen"><p><span>Texto ficticio de prevencion-resumen\.<\/span><\/p><\/div>/)
   // Principle inside the prevention card, between the card title and the list.
-  assert.match(html, /<article data-slug="prevencion"><h3>Título ficticio prevencion<\/h3><div class="home-principle" data-slug="prevencion-principio"><p class="home-principle-title">Título ficticio prevencion-principio<\/p><p><span>Texto ficticio de prevencion-principio\.<\/span><\/p><small class="section-source">Fuente: [^]*?<\/small><\/div><ul>/)
+  assert.match(html, /<article data-slug="prevencion"><span class="home-tile"[^]*?<\/span><h3>Título ficticio prevencion<\/h3><div class="home-principle" data-slug="prevencion-principio"><p class="home-principle-title">Título ficticio prevencion-principio<\/p><p><span>Texto ficticio de prevencion-principio\.<\/span><\/p><\/div><ul>/)
   // Symptoms heading body first, then the fixed sentence; the section title does not change.
-  assert.match(html, /<h2 id="home-care-title">Síntomas y cuándo consultar<\/h2><div class="home-intro" data-slug="sintomas-encabezado"><p><span>Texto ficticio de sintomas-encabezado\.<\/span><\/p><small class="section-source">Fuente: [^]*?<\/small><\/div><p class="home-diagnosis"/)
+  assert.match(html, /<h2 id="home-care-title">Síntomas y cuándo consultar<\/h2><div class="home-intro" data-slug="sintomas-encabezado"><p><span>Texto ficticio de sintomas-encabezado\.<\/span><\/p><\/div><p class="home-diagnosis"/)
   assert.doesNotMatch(html, /Título ficticio sintomas-encabezado|Título ficticio prevencion-resumen/)
   // Reserved intro slugs never reappear under «Más información preventiva».
   assert.doesNotMatch(html, /id="mas-informacion"/)
@@ -183,13 +206,13 @@ test('home «Más información preventiva»: published sections outside the page
   const html = render({ prevention: prevention({ extra: [...INTROS, ...EXTRAS] }) })
   const today = html.match(/<section class="home-band" id="hoy".*?<\/section>/)[0]
   assert.equal(count(html, 'id="mas-informacion"'), 1)
-  assert.ok(today.indexOf('<div class="home-cards numbered">') < today.indexOf('id="mas-informacion"'), 'after the prevention cards, inside «hoy»')
+  assert.ok(today.indexOf('<div class="home-cards tips">') < today.indexOf('id="mas-informacion"'), 'after the prevention cards, inside «hoy»')
   const block = today.match(/<div id="mas-informacion".*$/)[0]
   assert.match(block, /^<div id="mas-informacion" class="home-extra" aria-labelledby="home-extra-title"><h3 id="home-extra-title">Más información preventiva<\/h3><div class="home-cards extra">/)
   assert.deepEqual([...block.matchAll(/<article data-slug="([a-z-]+)"><h3>([^<]+)<\/h3>/g)].map(m => [m[1], m[2]]), [['extra-ficticia-a', 'Extra ficticia A'], ['extra-ficticia-b', 'Extra ficticia B']])
   for (const slug of ['extra-ficticia-a', 'extra-ficticia-b']) assert.equal(items(html, slug), ITEMS, `${slug} complete`)
-  assert.equal(count(block, 'Fuente: <a href="https://example.org/s"'), 2)
-  assert.doesNotMatch(block, /numbered|data-slug="(prevencion-resumen|prevencion-principio|sintomas-encabezado)"/)
+  assert.equal(count(block, 'Fuente:'), 0)
+  assert.doesNotMatch(block, /tips|data-slug="(prevencion-resumen|prevencion-principio|sintomas-encabezado)"/)
   // Without extra sections the block is not rendered.
   assert.doesNotMatch(render({ prevention: prevention({ extra: INTROS }) }), /mas-informacion|Más información preventiva/)
 })
@@ -213,7 +236,7 @@ test('home emergency number follows the contacts rule', () => {
   assert.match(published, /<a class="home-call" data-testid="emergency-call" href="tel:0000">/)
   assert.match(published, /Oficina ficticia/)
   assert.doesNotMatch(published, /Línea ficticia por confirmar|0800-000-0000/)
-  // Highlighted calls, a compact grouped list (one row, two numbers), one review line, folded sources.
+  // Highlighted calls, a compact grouped list (one row, two numbers), no source per card or review line, folded sources.
   const urgent = published.match(/<ul class="home-urgent".*?<\/ul>/)[0]
   assert.equal(count(urgent, '<li>'), 1)
   assert.match(urgent, /<span class="home-phone-number">0000<\/span>/)
@@ -225,9 +248,10 @@ test('home emergency number follows the contacts rule', () => {
   assert.deepEqual([...new Set([...list.matchAll(/href="tel:([^"]+)"/g)].map(m => m[1]))].sort(), ['+00000000001', '+00000000002', '00'])
   assert.match(list, /Línea corta ficticia.*href="tel:00"/)
   assert.doesNotMatch(list, /class="home-call"/)
-  assert.equal(count(published, 'data-testid="contacts-reviewed"'), 1)
-  assert.equal(count(published, 'Revisado '), 1)
-  assert.match(published, /<details class="home-sources"><summary>Fuentes oficiales \(1\)<\/summary>/)
+  const phones = published.match(/<div class="home-phones">.*?<\/details>/)[0]
+  assert.doesNotMatch(phones, /ver fuente|home-source"|contacts-reviewed|Revisado /)
+  // Under the phones, only the folded «Fuentes oficiales» (published sources plus the phone sources).
+  assert.match(phones, /<\/ul><\/div><details class="home-sources" id="fuentes-oficiales"><summary><svg[^>]*class="home-chevron-closed"[^]*?<\/svg><svg[^>]*class="home-chevron-open"[^]*?<\/svg>Fuentes oficiales \(4\)<\/summary>/)
   const pending = render({ prevention: prevention({ emergencyStatus: 'vigencia_por_confirmar' }) })
   assert.doesNotMatch(pending, /data-testid="(emergency-call|alarm-call)"|tel:0000"|Emergencia ficticia/)
   // Without a confirmed number the strip keeps the text and links to the symptoms block.
@@ -282,11 +306,14 @@ test('home render: strip with alt text, protection card, decorative header/repor
   const sections = [placesSection(), ...ALL_SLUGS.slice(1).map((slug, i) => section(slug, i + 1))]
   const html = render({ prevention: { status: 'ready', data: { content: fictionalContent(), sections } } })
   const strip = html.match(/<div class="home-places".*?<\/div>/)[0]
-  assert.match(strip, /<h3>Revisá estos 3 lugares<\/h3>/)
-  assert.deepEqual([...strip.matchAll(/data-place="([a-z]+)"/g)].map(m => m[1]), ['balde', 'tambor', 'canaleta'])
-  assert.equal(count(strip, 'loading="lazy"'), 3)
+  // Baldes and tambores share one published item, so they share one card: the item is shown once.
+  assert.match(strip, /<h3>Revisá estos lugares<\/h3>/)
+  assert.deepEqual([...strip.matchAll(/data-place="([a-z ]+)"/g)].map(m => m[1]), ['balde tambor', 'canaleta'])
+  assert.match(strip, /<span class="home-place-label">Baldes y tambores<\/span><p>Da vuelta los baldes y tambores ficticios\.<\/p>/)
+  assert.equal(count(strip, 'Da vuelta los baldes'), 1)
+  assert.equal(count(strip, 'loading="lazy"'), 2)
   for (const alt of [...strip.matchAll(/alt="([^"]*)"/g)].map(m => m[1])) assert.ok(alt.length > 10, 'texto alternativo')
-  assert.match(strip, /Fuente: <a href="https:\/\/example\.org\/s"/)
+  assert.doesNotMatch(strip, /Fuente:/)
   assert.match(strip, /data-place="canaleta">.*?<span class="home-place-label">Canaletas<\/span><p>Limpiá canaletas ficticias\.<\/p>/)
   const card = html.match(/<article class="home-protection".*?<\/article>/)[0]
   assert.match(card, /<p>Usá repelente ficticio y mosquiteros ficticios\.<\/p>/)
@@ -302,6 +329,63 @@ test('home render: strip with alt text, protection card, decorative header/repor
   // Without those words in the published text, neither the strip nor the card is rendered.
   const plain = render({ prevention: prevention() })
   assert.doesNotMatch(plain, /home-places|home-protection/)
+})
+
+test('home strip groups places that share an item; the prevention card omits items shown elsewhere', () => {
+  assert.deepEqual(placeCards(placesSection()).map(c => [c.label, c.places.map(p => p.id)]), [['Baldes y tambores', ['balde', 'tambor']], ['Canaletas', ['canaleta']]])
+  assert.deepEqual(illustratedItems(placesSection()), ['Da vuelta los baldes y tambores ficticios.', 'Limpiá canaletas ficticias.', 'Usá repelente ficticio y mosquiteros ficticios.'])
+  assert.deepEqual(illustratedItems(null), [])
+  const blocks = parseRestrictedMarkdown('Párrafo ficticio.\n\n- Uno ficticio.\n- **Dos** ficticio.')
+  assert.deepEqual(blockItemTexts(omitItems(blocks, ['Dos ficticio.'])), ['Párrafo ficticio.', 'Uno ficticio.'])
+  assert.deepEqual(omitItems(blocks, ['Uno ficticio.', 'Dos ficticio.', 'Párrafo ficticio.']), [])
+  assert.equal(omitItems(blocks), blocks)
+})
+
+test('sources line: publishers of the published sections, national ministry first, review date only when present', () => {
+  const content = { reviewed_at: '2030-03-04', sources: [{ url: 'https://example.org/n', publisher: 'Ministerio de Salud de la Nación' }, { url: 'https://example.org/m', publisher: 'Municipalidad ficticia' }] }
+  const nation = { source_url: 'https://example.org/n' }
+  assert.deepEqual(sourcesLine([nation, nation], content), { guides: 'guías del Ministerio de Salud de la Nación', reviewed: 'Revisado el 4 de marzo de 2030.' })
+  // Another organism is named too: by URL, else the publisher part of the published label.
+  assert.equal(sourcesLine([{ source_url: 'https://example.org/m' }, nation, { source_url: 'https://example.org/x', source_label: 'Guía ficticia · Secretaría ficticia' }], content).guides,
+    'guías del Ministerio de Salud de la Nación, de la Municipalidad ficticia y de la Secretaría ficticia')
+  // Without a review date the sentence is left out; without sources, no line.
+  assert.equal(sourcesLine([nation], { ...content, reviewed_at: null }).reviewed, '')
+  assert.equal(sourcesLine([{ source_url: null }], content), null)
+  assert.equal(sourcesLine([], content), null)
+})
+
+test('home with the published guidance: no «versión», one sources line, no advice shown twice', async () => {
+  const content = JSON.parse(await readFile(new URL('../public/data/prevention_content.json', import.meta.url), 'utf8'))
+  // Sections as the API serves them (with a version number), built from the published guidance.
+  const sections = legacySections(content).map(s => ({ ...s, version: 3 }))
+  const html = render({ prevention: { status: 'ready', data: { content, sections } } })
+  assert.doesNotMatch(html, /versi[oó]n/i)
+  assert.equal(count(html, 'data-testid="sources-line"'), 1)
+  assert.equal(count(html, 'Información basada en las'), 1)
+  assert.equal(count(html, 'Fuente:'), 0)
+  assert.match(html, /<p class="home-sources-line" data-testid="sources-line">Información basada en las <a href="#fuentes-oficiales">guías del Ministerio de Salud de la Nación<\/a>\. Revisado el 19 de agosto de 2026\.<\/p>/)
+  // Every published item once. The alarm strip (an urgent summary of the alarm signs) is left out of the count.
+  const page = html.replace(/<aside class="home-alarm".*?<\/aside>/, '')
+  for (const s of sections) for (const item of blockItemTexts(parseRestrictedMarkdown(s.body))) assert.equal(count(page, item), 1, item)
+  for (const item of content.prevention) assert.equal(count(page, item), 1, item)
+})
+
+test('home: no character used as an icon, no source link per card, yellow only on the report buttons', async () => {
+  const content = JSON.parse(await readFile(new URL('../public/data/prevention_content.json', import.meta.url), 'utf8'))
+  const html = render({ prevention: { status: 'ready', data: { content, sections: [...legacySections(content), ...INTROS] } } })
+  // Every decorative mark is an SVG line icon: no element hidden from screen readers holds text.
+  for (const m of html.matchAll(/<(span|div|small)[^>]*aria-hidden="true"[^>]*>([^<]+)</g)) assert.fail(`carácter usado como ícono: «${m[2]}»`)
+  assert.doesNotMatch(html, /[!✓✔▸▾►▼→←•★✚]/)
+  assert.equal(count(html, 'ver fuente'), 0)
+  assert.equal(count(html, 'class="home-source"'), 0)
+  // CSS: no character drawn with content:, except the 1-2-3 counter of the report steps (real steps).
+  const css = await readFile(new URL('../src/PublicHome.css', import.meta.url), 'utf8')
+  const contents = [...css.matchAll(/(?<![-\w])content:\s*([^;}]+)/g)].map(m => m[1].trim())
+  assert.deepEqual([...new Set(contents)].sort(), ['""', 'counter(step)'])
+  // Yellow (--pc-yellow) only as the background of the «Reportar» access (and as a focus outline).
+  const yellow = [...css.matchAll(/([^{}\n]+)\{[^}]*background: var\(--pc-yellow\)/g)].map(m => m[1].trim())
+  assert.deepEqual(yellow, ['.public-home .home-actions .home-cta-primary'])
+  assert.equal(count(css, '#f4b740'), 1, 'sólo la definición de --pc-yellow')
 })
 
 test('home photos are local WebP under 150 KB with credits for each file', async () => {
