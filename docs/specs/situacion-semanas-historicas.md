@@ -6,7 +6,7 @@ Protocolo: skill `orquestador`. Complementa `docs/specs/admin-situacion-actual.m
 | Tarea | Modelo | Estado |
 |---|---|---|
 | 1. Backend: semanas con casos y casos del año | Haiku alto | validada |
-| 2. Mapa: selectores y vista de año completo | Sonnet medio | pendiente |
+| 2. Mapa: selectores y vista de año completo | Sonnet medio | en curso |
 | 3. Excel: abrir el año importado, y documentación | Haiku alto | pendiente |
 
 ## Contexto
@@ -58,7 +58,8 @@ Las demás semanas no se pueden elegir. Además, la API no informa qué semanas 
 Con «Hasta» en la vista de una semana, la fecha manda y los dos selectores quedan fijos, como hoy. Ese camino sigue
 permitiendo cargar el clima de semanas sin casos.
 
-**URL.** `?anio=2024` abre el año completo. Se mantiene `?caso=ID&se=AAAA-SE`; si vienen ambos, manda `se`. Lo inválido se ignora.
+**URL.** `?anio=2024` abre el año completo. Se mantiene `?caso=ID&se=AAAA-SE`; si vienen ambos, manda `se`. Lo inválido se ignora,
+incluidos los años fuera del calendario validado (2020–2026).
 
 ## Contrato de la API
 
@@ -91,16 +92,16 @@ Va a Sonnet porque cruza varios estados: semana, año, «Hasta», caso elegido y
 - **Archivos:**
   - `frontend/src/pages/AdminSituacion.jsx` y `.css`, `frontend/src/components/SituationMap.jsx`, `frontend/src/services/situation.mjs`;
   - `frontend/security/situation.test.mjs`, `frontend/security/situation-cargar.test.mjs`;
-  - `frontend/scripts/situation.browser.mjs` y `situation-excel.browser.mjs` (sólo la forma de ubicar el selector de semana), `frontend/scripts/situation-year.browser.mjs` (nuevo), `frontend/package.json` (script `test:situation:year:browser`);
+  - `frontend/scripts/situation.browser.mjs`, `situation-cargar.browser.mjs` y `situation-excel.browser.mjs` (sólo la forma de ubicar el selector de semana y sus textos), `frontend/scripts/situation-year.browser.mjs` (nuevo), `frontend/package.json` (script `test:situation:year:browser`);
   - `backend/tests/situation_browser_fixture.py`: opción `--history`, con 1.200 casos ficticios de 2024 entre las SE 5 y 20, con semilla fija.
-- **Reutilizar:** `useLoad`, `epiLabel`, `formatRange`, `pinStyle`, `Card`, `Badge`, `Notice`, `UiButton` y los estilos de la lista de casos. Retirar `recentEpiWeeks`, que queda sin uso.
+- **Reutilizar:** `useLoad`, `epiLabel`, `formatRange`, `pinStyle`, `Card`, `Badge`, `Notice`, `UiButton` y los estilos de la lista de casos. `recentEpiWeeks` deja de usarse en esta pantalla, pero se conserva: la usa `AdminSituacionCargar.jsx`.
 - **Aceptación:**
   - [ ] Con `--history`, 2024 ofrece las 16 semanas con sus cantidades y «Todas las semanas» muestra 1.200 casos.
   - [ ] Elegir una semana en el selector o en el resumen abre la misma vista, con ventana y clima.
   - [ ] Barrio, quitar un caso, «Limpiar filtros» y «Hasta» funcionan según la tabla.
   - [ ] `?anio=2024` funciona al abrir y al recargar; un valor inválido cae en la SE actual.
   - [ ] Controles de 44 px con etiqueta y foco visible, uso con teclado y sin desborde a 375 px.
-- **Verificación:** `npm.cmd --prefix frontend run` con `test:situation`, `lint`, `build`, `test:situation:browser` y `test:situation:year:browser`.
+- **Verificación:** `npm.cmd --prefix frontend run` con `test:situation`, `lint`, `build`, `test:situation:browser`, `test:situation:cargar:browser`, `test:situation:excel:browser` y `test:situation:year:browser`.
 
 ### 3. Excel: abrir el año importado, y documentación · Haiku alto
 - **Archivos:**
