@@ -262,7 +262,7 @@ try {
   assert.equal(new URL(page.url()).pathname, '/admin/situacion')
   assert.equal(new URL(page.url()).searchParams.get('caso'), String(secondId))
   assert.equal(new URL(page.url()).searchParams.get('se'), '2026-45', 'la SE del caso (SE 45 · 2026)')
-  assert.equal(await page.$eval('.situation-field select', s => s.value), '2026-45', 'selector de SE del caso')
+  assert.equal(await page.$eval('#situation-week', s => s.value), '2026-45', 'selector de SE del caso')
   assert.equal((await page.$$('.situation-error[role="status"]')).length, 0, 'sin aviso de edición al venir de la carga')
   checkpoint(`«Ver en el mapa» abre el mapa con el caso #${secondId} seleccionado y la SE 45 · 2026`)
 

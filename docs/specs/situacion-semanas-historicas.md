@@ -6,8 +6,8 @@ Protocolo: skill `orquestador`. Complementa `docs/specs/admin-situacion-actual.m
 | Tarea | Modelo | Estado |
 |---|---|---|
 | 1. Backend: semanas con casos y casos del año | Haiku alto | validada |
-| 2. Mapa: selectores y vista de año completo | Sonnet medio | en curso |
-| 3. Excel: abrir el año importado, y documentación | Haiku alto | pendiente |
+| 2. Mapa: selectores y vista de año completo | Sonnet medio | validada |
+| 3. Excel: abrir el año importado, y documentación | Haiku alto | en curso |
 
 ## Contexto
 
@@ -53,7 +53,7 @@ Las demás semanas no se pueden elegir. Además, la API no informa qué semanas 
 | Clima | «Elegí una semana para ver su clima», sin botón de carga. |
 | Panel | Una fila (botón) por semana: SE, rango de fechas y cantidad. Al tocar un punto se ve el detalle, sin insignia de ventana. |
 | Capas y leyenda | Sin «Fuera de ventana». La leyenda dice «Caso confirmado del año». |
-| Sin casos | «No hay casos confirmados en AAAA.» |
+| Sin casos | «No hay casos confirmados en AAAA.» Con un barrio elegido: «No hay casos confirmados en AAAA en este barrio.» |
 
 Con «Hasta» en la vista de una semana, la fecha manda y los dos selectores quedan fijos, como hoy. Ese camino sigue
 permitiendo cargar el clima de semanas sin casos.
@@ -96,11 +96,11 @@ Va a Sonnet porque cruza varios estados: semana, año, «Hasta», caso elegido y
   - `backend/tests/situation_browser_fixture.py`: opción `--history`, con 1.200 casos ficticios de 2024 entre las SE 5 y 20, con semilla fija.
 - **Reutilizar:** `useLoad`, `epiLabel`, `formatRange`, `pinStyle`, `Card`, `Badge`, `Notice`, `UiButton` y los estilos de la lista de casos. `recentEpiWeeks` deja de usarse en esta pantalla, pero se conserva: la usa `AdminSituacionCargar.jsx`.
 - **Aceptación:**
-  - [ ] Con `--history`, 2024 ofrece las 16 semanas con sus cantidades y «Todas las semanas» muestra 1.200 casos.
-  - [ ] Elegir una semana en el selector o en el resumen abre la misma vista, con ventana y clima.
-  - [ ] Barrio, quitar un caso, «Limpiar filtros» y «Hasta» funcionan según la tabla.
-  - [ ] `?anio=2024` funciona al abrir y al recargar; un valor inválido cae en la SE actual.
-  - [ ] Controles de 44 px con etiqueta y foco visible, uso con teclado y sin desborde a 375 px.
+  - [x] Con `--history`, 2024 ofrece las 16 semanas con sus cantidades y «Todas las semanas» muestra 1.200 casos.
+  - [x] Elegir una semana en el selector o en el resumen abre la misma vista, con ventana y clima.
+  - [x] Barrio, quitar un caso, «Limpiar filtros» y «Hasta» funcionan según la tabla.
+  - [x] `?anio=2024` funciona al abrir y al recargar; un valor inválido cae en la SE actual.
+  - [x] Controles de 44 px con etiqueta y foco visible, uso con teclado y sin desborde a 375 px.
 - **Verificación:** `npm.cmd --prefix frontend run` con `test:situation`, `lint`, `build`, `test:situation:browser`, `test:situation:cargar:browser`, `test:situation:excel:browser` y `test:situation:year:browser`.
 
 ### 3. Excel: abrir el año importado, y documentación · Haiku alto

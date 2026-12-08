@@ -8,6 +8,8 @@ import { REPORT_BOUNDS } from './citizenReportValidation.mjs'
 
 export const SITUATION_BASE = '/api/v1/admin/situation'
 export const WINDOW_DAYS = { min: 8, max: 12, default: 10 }
+// Años epidemiológicos del calendario validado (backend/app/epi_calendar.py).
+export const CALENDAR_YEARS = { min: 2020, max: 2026 }
 export const PERIOD_FILTERS = ['epi_year', 'epi_week', 'confirmed_from', 'confirmed_to', 'window_days']
 export const CASE_FILTERS = [...PERIOD_FILTERS, 'neighborhood_id', 'status', 'include_outside_window']
 const WEATHER_FIELDS = ['epi_year', 'epi_week', 'temp_max', 'temp_min', 'temp_mean', 'rain', 'rain_days', 'humidity_mean', 'source']
@@ -49,6 +51,10 @@ export function situationQuery(filters = {}, allowed = CASE_FILTERS) {
   const hasYear = query.has('epi_year'), hasWeek = query.has('epi_week')
   if (hasYear !== hasWeek) throw new Error('Año y semana epidemiológica deben indicarse juntos')
   return query.toString()
+}
+
+function calendarYear(year) {
+  return Number.isInteger(year) && year >= CALENDAR_YEARS.min && year <= CALENDAR_YEARS.max
 }
 
 function caseId(id) {
@@ -105,6 +111,12 @@ export function createSituationApi(request, { upload, download } = {}) {
     }),
     summary: async (token, filters = {}, options) => call(token, `/summary${withQuery(situationQuery(filters, PERIOD_FILTERS))}`, options),
     cases: async (token, filters = {}, options) => call(token, `/cases${withQuery(situationQuery(filters))}`, options),
+    // Semanas con casos activos y casos de un año completo (sin dirección ni campos de ventana).
+    weeks: async (token, options) => call(token, '/weeks', options),
+    yearCases: async (token, year, options) => {
+      if (!calendarYear(year)) throw new Error('Año epidemiológico inválido')
+      return call(token, `/years/${year}/cases`, options)
+    },
     caseDetail: async (token, id, options) => call(token, `/cases/${caseId(id)}`, options),
     // «Quitar del mapa»: cambio de estado por PATCH (CORS no admite DELETE).
     withdrawCase: async (token, id, options) => call(token, `/cases/${caseId(id)}`, {
@@ -207,6 +219,72 @@ export function recentEpiWeeks(currentStartIso, count = 8) {
   })
 }
 
+// Inicio (domingo) y fin (sábado) de una SE: la SE1 es la que contiene el 4 de enero, como en epiWeekOf.
+export function epiWeekBounds(year, week) {
+  const jan4 = new Date(Date.UTC(year, 0, 4))
+  const start = addDays(`${year}-01-04`, (week - 1) * 7 - jan4.getUTCDay())
+  return { start, end: addDays(start, 6) }
+}
+
+// ---------------------------------------------------------------- años y semanas con casos
+
+// «1 caso», «34 casos», «1.200 casos» (punto de miles fijo, sin depender del locale del navegador).
+export function countText(value) {
+  return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+}
+export function casesText(count) {
+  return `${countText(count)} ${count === 1 ? 'caso' : 'casos'}`
+}
+
+// Años del selector: los que tienen casos, el actual y el elegido, del más reciente al más antiguo.
+export function yearOptions(weeks, currentYear, selectedYear) {
+  const years = [...(weeks ?? []).map(week => week.epi_year), currentYear, selectedYear].filter(Boolean)
+  return [...new Set(years)].sort((a, b) => b - a)
+}
+
+// Semanas del selector para un año: las que tienen casos, más la actual (en su año) y la elegida.
+// Sin la lista de la API (`weeks` null: cargando o con error) quedan la actual y la elegida, sin cantidades.
+export function yearWeekOptions(weeks, year, current, selectedWeek) {
+  const counts = new Map((weeks ?? []).filter(week => week.epi_year === year).map(week => [week.epi_week, week.cases]))
+  const numbers = new Set(counts.keys())
+  if (current && current.epi_year === year) numbers.add(current.epi_week)
+  if (selectedWeek) numbers.add(selectedWeek)
+  return [...numbers].sort((a, b) => b - a).map(number => {
+    const cases = weeks ? counts.get(number) ?? 0 : null
+    return { key: `${year}-${number}`, epi_week: number, cases, label: cases === null ? `SE ${number}` : `SE ${number} · ${casesText(cases)}` }
+  })
+}
+
+export function wholeYearLabel(weeks, year) {
+  if (!weeks) return 'Todas las semanas'
+  const total = weeks.filter(week => week.epi_year === year).reduce((sum, week) => sum + week.cases, 0)
+  return `Todas las semanas · ${casesText(total)}`
+}
+
+export function casesInNeighborhood(cases, neighborhoodId) {
+  return neighborhoodId ? cases.filter(item => item.neighborhood?.id === Number(neighborhoodId)) : cases
+}
+
+// Resumen de la vista anual: una fila por SE con casos, de la más reciente a la más antigua.
+export function weekSummary(cases) {
+  const rows = new Map()
+  for (const { epi_year: year, epi_week: week } of cases) {
+    const key = `${year}-${week}`
+    const row = rows.get(key) ?? { key, epi_year: year, epi_week: week, ...epiWeekBounds(year, week), cases: 0 }
+    row.cases += 1
+    rows.set(key, row)
+  }
+  return [...rows.values()].sort((a, b) => b.epi_year - a.epi_year || b.epi_week - a.epi_week)
+}
+
+export function yearIndicators(cases) {
+  return {
+    cases: cases.length,
+    weeks: weekSummary(cases).length,
+    neighborhoods: new Set(cases.map(item => item.neighborhood?.id).filter(Boolean)).size,
+  }
+}
+
 // Fecha y hora de la última carga en la zona de Córdoba (UTC−3 fijo, como en el backend).
 export function formatArgentinaDateTime(iso) {
   const time = Date.parse(iso)
@@ -256,12 +334,18 @@ export function originText(item) {
 
 // ---------------------------------------------------------------- pines
 
+// Vista de año completo: todos los casos con el mismo punto, chico y semitransparente.
+export const YEAR_CASE_LABEL = 'Caso confirmado del año'
+export const YEAR_POINT_STYLE = { radius: 3, color: TEAL, weight: 0.5, opacity: 0.6, fillColor: TEAL, fillOpacity: 0.35 }
+
 // Activo: relleno sólido. Fuera de ventana: hueco con trazo punteado. Seleccionado: más grande con halo.
-export function pinStyle({ inWindow, selected = false }) {
+// En la vista anual (`year`) no hay ventana: pin sólido y texto sin ella.
+export function pinStyle({ inWindow, selected = false, year = false }) {
+  if (year) inWindow = true
   const base = inWindow
     ? { kind: 'activo', radius: 7, fillColor: TEAL, fillOpacity: 1, color: PAPER, weight: 2, dashArray: null }
     : { kind: 'fuera_de_ventana', radius: 6, fillColor: PAPER, fillOpacity: 1, color: NAVY, weight: 2, dashArray: '3 3' }
-  const label = inWindow ? 'Caso en ventana de transmisión' : 'Fuera de ventana (oculto por defecto)'
+  const label = year ? YEAR_CASE_LABEL : inWindow ? 'Caso en ventana de transmisión' : 'Fuera de ventana (oculto por defecto)'
   if (!selected) return { ...base, selected: false, halo: null, label }
   return {
     ...base, radius: base.radius + 3, weight: 3, selected: true, label: `${label}, seleccionado`,
@@ -380,11 +464,14 @@ export function caseMapPath(id, epiKey) {
   return `/admin/situacion?${query}`
 }
 
-// Selección que pide la URL del mapa (?caso=ID&se=AAAA-SE). Lo inválido se ignora.
+// Selección que pide la URL del mapa (?caso=ID&se=AAAA-SE, o ?anio=AAAA). Lo inválido se ignora; con `se`, el año no cuenta.
 export function mapSelectionFrom(params) {
   const id = Number(params.get('caso'))
   const se = params.get('se') || ''
-  return { caseId: Number.isInteger(id) && id > 0 ? id : null, epiKey: /^\d{4}-\d{1,2}$/.test(se) ? se : '' }
+  const epiKey = /^\d{4}-\d{1,2}$/.test(se) ? se : ''
+  const anio = params.get('anio') || ''
+  const year = !epiKey && /^\d{4}$/.test(anio) && calendarYear(Number(anio)) ? Number(anio) : null
+  return { caseId: Number.isInteger(id) && id > 0 ? id : null, epiKey, year }
 }
 
 // Errores por campo del formulario de carga («create») o edición («edit»). Vacío = válido.

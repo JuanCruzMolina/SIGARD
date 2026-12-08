@@ -9,8 +9,9 @@ import { useLoad } from '../components/useLoad'
 import { endSession, readSession, sessionExpired } from '../services/adminSession.mjs'
 import { apiRequest } from '../services/citizenReports'
 import {
-  addDays, argentinaToday, calendarNoticeText, createSituationApi, decimalText, epiLabel, formatArgentinaDateTime, formatDate, formatRange,
-  formatShortDate, inWindowOn, isSessionError, mapSelectionFrom, originText, recentEpiWeeks, WEEK_OUTSIDE_CALENDAR, WINDOW_DAYS,
+  addDays, argentinaToday, calendarNoticeText, casesInNeighborhood, casesText, countText, createSituationApi, decimalText, epiLabel,
+  formatArgentinaDateTime, formatDate, formatRange, formatShortDate, inWindowOn, isSessionError, mapSelectionFrom, originText,
+  WEEK_OUTSIDE_CALENDAR, weekSummary, wholeYearLabel, WINDOW_DAYS, yearIndicators, yearOptions, yearWeekOptions,
 } from '../services/situation.mjs'
 import './AdminSituacion.css'
 
@@ -18,9 +19,13 @@ import './AdminSituacion.css'
 const api = createSituationApi(apiRequest)
 const EXPIRED = 'La sesión venció. Ingresá nuevamente.'
 const REVOKED = 'La sesión venció, fue revocada o ya no tiene permisos. Ingresá nuevamente.'
-const DEFAULT_FILTERS = { epiKey: '', confirmedFrom: '', confirmedTo: '', windowDays: WINDOW_DAYS.default, neighborhoodId: '' }
+// `wholeYear`: año cuya vista completa está abierta (null = vista de una semana).
+const DEFAULT_FILTERS = { wholeYear: null, epiKey: '', confirmedFrom: '', confirmedTo: '', windowDays: WINDOW_DAYS.default, neighborhoodId: '' }
 const DEFAULT_LAYERS = { cases: true, neighborhoods: true, outside: false }
 const WINDOW_OPTIONS = [8, 9, 10, 11, 12]
+const NO_ITEMS = []
+const WEEK_ONLY = 'Se aplica al elegir una semana'
+const ALL_WEEKS = 'todas'
 
 export default function AdminSituacion() {
   const [token, setToken] = useState(() => { const stored = readSession(); return stored && !sessionExpired(stored) ? stored : '' })
@@ -35,10 +40,11 @@ export default function AdminSituacion() {
 
 function SituationScreen({ token, onSessionError }) {
   // Llegada desde la carga (B3 «Ver en el mapa», edición guardada): ?caso=ID&se=AAAA-SE, y aviso por estado de navegación.
+  // ?anio=AAAA abre el año completo.
   const [searchParams] = useSearchParams()
   const { state: navigationState } = useLocation()
   const [arrival] = useState(() => ({ ...mapSelectionFrom(searchParams), saved: navigationState?.saved || '' }))
-  const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, epiKey: arrival.epiKey }))
+  const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, epiKey: arrival.epiKey, wholeYear: arrival.year }))
   const [layers, setLayers] = useState(DEFAULT_LAYERS)
   const [selectedId, setSelectedId] = useState(arrival.caseId)
   const [savedNotice, setSavedNotice] = useState(arrival.saved)
@@ -50,8 +56,10 @@ function SituationScreen({ token, onSessionError }) {
   // Semana actual (sin filtros): punto de partida del selector de SE.
   const bootLoad = useCallback(signal => api.summary(token, {}, { signal }), [token])
   const boot = useLoad(bootLoad)
+  const booted = Boolean(boot.data)
   const current = boot.data?.current_epi_week
-  const selectedKey = filters.epiKey || (current ? `${current.epi_year}-${current.epi_week}` : '')
+  const { wholeYear } = filters
+  const selectedKey = wholeYear ? '' : filters.epiKey || (current ? `${current.epi_year}-${current.epi_week}` : '')
   const [selectedYear, selectedNumber] = selectedKey ? selectedKey.split('-').map(Number) : [null, null]
   const invalidDates = Boolean(filters.confirmedFrom && filters.confirmedTo && filters.confirmedFrom > filters.confirmedTo)
   // Con «Hasta» (y fechas válidas), la fecha manda: el backend toma la SE de esa fecha (acotada a hoy) y el selector queda fijo.
@@ -59,10 +67,12 @@ function SituationScreen({ token, onSessionError }) {
   const today = argentinaToday()
 
   // Sin SE (la fecha de hoy quedó fuera del calendario validado) los casos se piden por fecha.
-  const periodFilters = useMemo(() => (!boot.data || invalidDates ? null : {
+  // En la vista anual no se pide el período. Depende de `booted` y no de los datos del resumen inicial, para que
+  // recargarlo (al quitar un caso) no vacíe el mapa.
+  const periodFilters = useMemo(() => (!booted || wholeYear || invalidDates ? null : {
     ...(selectedYear && !byDate ? { epi_year: selectedYear, epi_week: selectedNumber } : {}),
     window_days: filters.windowDays, confirmed_from: filters.confirmedFrom, confirmed_to: filters.confirmedTo,
-  }), [boot.data, selectedYear, selectedNumber, byDate, invalidDates, filters.windowDays, filters.confirmedFrom, filters.confirmedTo])
+  }), [booted, wholeYear, selectedYear, selectedNumber, byDate, invalidDates, filters.windowDays, filters.confirmedFrom, filters.confirmedTo])
   const caseFilters = useMemo(() => (periodFilters ? {
     ...periodFilters,
     neighborhood_id: filters.neighborhoodId ? Number(filters.neighborhoodId) : '',
@@ -74,6 +84,10 @@ function SituationScreen({ token, onSessionError }) {
   const casesLoad = useCallback(signal => api.cases(token, caseFilters, { signal }), [token, caseFilters])
   const neighborhoodsLoad = useCallback(signal => api.neighborhoods(token, { signal }), [token])
   const detailLoad = useCallback(signal => api.caseDetail(token, selectedId, { signal }), [token, selectedId])
+  const weeksLoad = useCallback(signal => api.weeks(token, { signal }), [token])
+  const yearLoad = useCallback(signal => api.yearCases(token, wholeYear, { signal }), [token, wholeYear])
+  const weeks = useLoad(weeksLoad)
+  const year = useLoad(wholeYear ? yearLoad : null)
   const summary = useLoad(periodFilters ? summaryLoad : null)
   const cases = useLoad(caseFilters ? casesLoad : null)
   const neighborhoods = useLoad(neighborhoodsLoad)
@@ -88,13 +102,22 @@ function SituationScreen({ token, onSessionError }) {
   const weatherLoad = useCallback(signal => api.weather(token, shownYear, shownNumber, { signal }), [token, shownYear, shownNumber])
   const weather = useLoad(shownYear ? weatherLoad : null)
 
-  const sessionFailed = [boot.error, summary.error, cases.error, neighborhoods.error, weather.error, detail.error].some(isSessionError)
+  const sessionFailed = [boot.error, weeks.error, year.error, summary.error, cases.error, neighborhoods.error, weather.error, detail.error].some(isSessionError)
   useEffect(() => { if (sessionFailed) onSessionError(REVOKED) }, [sessionFailed, onSessionError])
 
   // El caso elegido se conserva al cambiar filtros: su detalle sigue disponible aunque salga de la lista.
   function changeFilters(patch) {
     setFilters(value => ({ ...value, ...patch }))
     setConfirming(false); setWithdrawError('')
+  }
+  function showYear(value) {
+    changeFilters({ wholeYear: value, epiKey: '', confirmedFrom: '', confirmedTo: '' })
+  }
+  function showWeek(key) {
+    changeFilters({ wholeYear: null, epiKey: key })
+  }
+  function selectCase(id) {
+    setSelectedId(id); setConfirming(false); setWithdrawError('')
   }
   function changeLayers(name, value) {
     setLayers(state => ({ ...state, [name]: value }))
@@ -112,7 +135,7 @@ function SituationScreen({ token, onSessionError }) {
     try {
       await api.withdrawCase(token, selectedId)
       setSelectedId(null); setConfirming(false)
-      cases.reload(); summary.reload()
+      cases.reload(); summary.reload(); boot.reload(); weeks.reload(); year.reload()
     } catch (error) {
       if (isSessionError(error)) onSessionError(REVOKED)
       else setWithdrawError(error.message)
@@ -132,18 +155,33 @@ function SituationScreen({ token, onSessionError }) {
     weather.reload()
   }
 
+  // Año completo: el barrio filtra en el cliente el mapa y el resumen; los indicadores son de toda la ciudad.
+  const yearItems = year.data?.items ?? NO_ITEMS
+  const yearShown = useMemo(() => casesInNeighborhood(yearItems, filters.neighborhoodId), [yearItems, filters.neighborhoodId])
+  const indicators = year.data ? yearIndicators(yearItems) : null
+
   const items = cases.data?.items ?? []
   const inWindow = items.filter(item => item.in_window)
   const outsideItems = items.filter(item => !item.in_window)
   const reference = cases.data?.reference_date ?? summary.data?.reference_date
   const windowDays = filters.windowDays
-  const weekOptions = useMemo(() => recentEpiWeeks(current?.start, 8), [current?.start])
+  // Selectores: con «Hasta» quedan fijos en la SE de esa fecha.
+  const yearValue = byDate ? shownYear : wholeYear ?? selectedYear
+  const weekList = weeks.data?.items ?? null
+  const years = yearOptions(weekList, current?.epi_year, yearValue)
+  const weekChoices = yearValue ? yearWeekOptions(weekList, yearValue, current, selectedNumber) : []
   const weekRange = summaryData?.current_epi_week ? formatRange(summaryData.current_epi_week.start, summaryData.current_epi_week.end) : ''
   const neighborhoodItems = neighborhoods.data?.items ?? []
-  const fictitious = items.some(item => item.is_fictitious)
+  const fictitious = (wholeYear ? yearItems : items).some(item => item.is_fictitious)
   const detailItem = selectedId ? detail.data : null
   const detailInWindow = detailItem && reference ? inWindowOn(detailItem.confirmed_on, reference, windowDays) : null
-  const lastLoad = summaryData?.last_load
+  const lastSummary = wholeYear ? boot.data : summaryData
+  const lastLoad = lastSummary?.last_load
+  const mapLoading = wholeYear ? year.loading : cases.loading
+  const weekHelp = byDate
+    ? (weekRange ? `Según «Hasta»: ${weekRange}` : summary.loading ? 'Cargando…' : 'Según «Hasta»: fuera del calendario validado')
+    : wholeYear ? `Año epidemiológico ${wholeYear} completo`
+    : weekRange || (boot.data && !current ? WEEK_OUTSIDE_CALENDAR : 'Cargando semanas…')
 
   return <main className="admin-page admin-situacion">
     <ScreenHeader className="situation-header" breadcrumb={[{ label: 'Operación' }, { label: 'Situación actual' }]} title="Mapa de situación actual"
@@ -165,52 +203,69 @@ function SituationScreen({ token, onSessionError }) {
       <p>{calendarNoticeText(boot.data.calendar_limit)}</p>
     </Notice>}
 
+    {weeks.error && !isSessionError(weeks.error) && <Notice tone="danger" icon={null} role="alert" className="situation-error">
+      <p>No pudimos cargar las semanas con casos: {weeks.error.message}</p><UiButton onClick={weeks.reload}>Reintentar</UiButton>
+    </Notice>}
+
     <section className="situation-kpis" aria-label="Indicadores">
+      {wholeYear ? <>
+        <Kpi label="Casos del año" value={indicators ? countText(indicators.cases) : null} loading={year.loading} note={`Año epidemiológico ${wholeYear}`}/>
+        <Kpi label="Semanas con casos" value={indicators ? indicators.weeks : null} loading={year.loading} note={`Semanas epidemiológicas de ${wholeYear}`} wide/>
+        <Kpi label="Barrios con casos" value={indicators ? indicators.neighborhoods : null} loading={year.loading}
+          note={boot.data ? `de ${boot.data.neighborhoods_total} barrios de la capa` : ' '}/>
+      </> : <>
       <Kpi label="Casos activos en ventana" value={summaryData ? summaryData.active_in_window : null} loading={summary.loading}
         note={summaryData ? `Confirmados en los últimos ${summaryData.window_days} días` : 'Confirmados en la ventana elegida'}/>
       <Kpi label="Semana epidemiológica" value={summaryData ? (summaryData.current_epi_week ? `SE ${summaryData.current_epi_week.epi_week}` : 'Sin SE') : null}
         loading={summary.loading} note={weekRange || 'Fuera del calendario validado'} wide/>
       <Kpi label="Barrios con casos" value={summaryData ? summaryData.neighborhoods_with_cases : null} loading={summary.loading}
         note={summaryData ? `de ${summaryData.neighborhoods_total} barrios de la capa` : ' '}/>
-      <Kpi label="Última carga" value={lastLoad ? formatArgentinaDateTime(lastLoad.at) : summaryData ? 'Sin cargas' : null} loading={summary.loading}
+      </>}
+      <Kpi label="Última carga" value={lastLoad ? formatArgentinaDateTime(lastLoad.at) : lastSummary ? 'Sin cargas' : null} loading={wholeYear ? boot.loading : summary.loading}
         note={lastLoad ? (lastLoad.origin === 'excel_sisa' ? `Excel SISA${lastLoad.rows != null ? ` · ${lastLoad.rows} filas válidas` : ''}` : 'Carga manual') : ' '}/>
     </section>
 
-    <Card as="section" className="situation-filters" aria-label="Filtros del mapa"
-      actions={<UiButton onClick={clearFilters}>Limpiar filtros</UiButton>}>
+    <Card as="section" className="situation-filters" aria-label="Filtros del mapa">
       <div className="situation-filter-grid">
-          <div className="situation-field">
+        <div className="situation-field">
           <label>
-            <span>Semana epidemiológica</span>
-            <select value={byDate ? shownKey : selectedKey} disabled={!current || byDate} onChange={event => changeFilters({ epiKey: event.target.value })}>
-              {byDate
-                ? <option value={shownKey}>{shownWeek ? epiLabel(shownWeek.epi_year, shownWeek.epi_week) : summary.loading ? 'Cargando…' : 'Sin SE'}</option>
-                : <>
-                  {weekOptions.map(week => <option key={week.key} value={week.key}>{week.label}</option>)}
-                  {selectedKey && !weekOptions.some(week => week.key === selectedKey) && <option value={selectedKey}>{epiLabel(selectedYear, selectedNumber)}</option>}
-                </>}
+            <span>Año</span>
+            <select id="situation-year" value={yearValue ?? ''} disabled={!boot.data || byDate} onChange={event => { if (event.target.value) showYear(Number(event.target.value)) }}>
+              {!yearValue && (byDate ? <option value="">{summary.loading ? 'Cargando…' : 'Sin SE'}</option> : <option value="">Elegí un año</option>)}
+              {(byDate ? (shownYear ? [shownYear] : []) : years).map(value => <option key={value} value={value}>{value}</option>)}
             </select>
           </label>
-          <small>{byDate
-            ? (weekRange ? `Según «Hasta»: ${weekRange}` : summary.loading ? 'Cargando…' : 'Según «Hasta»: fuera del calendario validado')
-            : (weekRange || (boot.data && !current ? WEEK_OUTSIDE_CALENDAR : 'Cargando semanas…'))}</small>
+          <label>
+            <span>Semana epidemiológica</span>
+            <select id="situation-week" value={byDate ? shownKey : wholeYear ? ALL_WEEKS : selectedKey} disabled={!boot.data || byDate || !yearValue} aria-describedby="situation-week-help"
+              onChange={event => { if (event.target.value === ALL_WEEKS) showYear(yearValue); else showWeek(event.target.value) }}>
+              {byDate
+                ? <option value={shownKey}>{shownWeek ? epiLabel(shownWeek.epi_year, shownWeek.epi_week) : summary.loading ? 'Cargando…' : 'Sin SE'}</option>
+                : yearValue ? <>
+                  <option value={ALL_WEEKS}>{wholeYearLabel(weekList, yearValue)}</option>
+                  {weekChoices.map(week => <option key={week.key} value={week.key}>{week.label}</option>)}
+                </> : boot.data && <option value="">Sin SE</option>}
+            </select>
+          </label>
+          <small>{weekHelp}</small>
         </div>
+        <p id="situation-week-help" className="situation-quantities">Cantidades: casos propios de cada semana en toda la ciudad. El mapa semanal usa la ventana.</p>
 
         <fieldset className="situation-field situation-dates">
           <legend>Confirmados entre</legend>
           <div className="situation-date-pair">
-            <label>Desde<input type="date" value={filters.confirmedFrom} max={today} onChange={event => changeFilters({ confirmedFrom: event.target.value })}/></label>
-            <label>Hasta<input type="date" value={filters.confirmedTo} min={filters.confirmedFrom || undefined} max={today} onChange={event => changeFilters({ confirmedTo: event.target.value })}/></label>
+            <label>Desde<input type="date" value={filters.confirmedFrom} max={today} disabled={Boolean(wholeYear)} onChange={event => changeFilters({ confirmedFrom: event.target.value })}/></label>
+            <label>Hasta<input type="date" value={filters.confirmedTo} min={filters.confirmedFrom || undefined} max={today} disabled={Boolean(wholeYear)} onChange={event => changeFilters({ confirmedTo: event.target.value })}/></label>
           </div>
-          <small aria-live="polite">{invalidDates ? 'La fecha Desde no puede ser posterior a Hasta.' : filters.confirmedTo ? `Hasta ${formatDate(filters.confirmedTo)}` : 'Vacío: se usa la SE elegida.'}</small>
+          <small aria-live="polite">{wholeYear ? WEEK_ONLY : invalidDates ? 'La fecha Desde no puede ser posterior a Hasta.' : filters.confirmedTo ? `Hasta ${formatDate(filters.confirmedTo)}` : 'Vacío: se usa la SE elegida.'}</small>
         </fieldset>
 
         <fieldset className="situation-field situation-window">
           <legend>Ventana de transmisión (días) <Badge tone="warn" className="situation-validate">A validar</Badge></legend>
           <div className="situation-segmented" role="group" aria-label="Ventana de transmisión en días">
-            {WINDOW_OPTIONS.map(days => <button key={days} type="button" aria-pressed={windowDays === days} onClick={() => changeFilters({ windowDays: days })}>{days}</button>)}
+            {WINDOW_OPTIONS.map(days => <button key={days} type="button" aria-pressed={windowDays === days} disabled={Boolean(wholeYear)} onClick={() => changeFilters({ windowDays: days })}>{days}</button>)}
           </div>
-          <small>Por defecto {WINDOW_DAYS.default} · rango a chequear {WINDOW_DAYS.min}–{WINDOW_DAYS.max}</small>
+          <small>{wholeYear ? WEEK_ONLY : `Por defecto ${WINDOW_DAYS.default} · rango a chequear ${WINDOW_DAYS.min}–${WINDOW_DAYS.max}`}</small>
         </fieldset>
 
         <div className="situation-field">
@@ -222,6 +277,7 @@ function SituationScreen({ token, onSessionError }) {
             </select>
           </label>
           <small>{neighborhoods.error ? 'No pudimos cargar los barrios.' : `${neighborhoodItems.length} barrios en la capa`}</small>
+          <UiButton className="situation-clear" onClick={clearFilters}>Limpiar filtros</UiButton>
         </div>
       </div>
     </Card>
@@ -229,17 +285,24 @@ function SituationScreen({ token, onSessionError }) {
     {cases.error && !isSessionError(cases.error) && <Notice tone="danger" icon={null} role="alert" className="situation-error">
       <p>No pudimos cargar los casos: {cases.error.message}</p><UiButton onClick={retryAll}>Reintentar</UiButton>
     </Notice>}
+    {wholeYear && year.error && !isSessionError(year.error) && <Notice tone="danger" icon={null} role="alert" className="situation-error">
+      <p>No pudimos cargar los casos de {wholeYear}: {year.error.message}</p><UiButton onClick={year.reload}>Reintentar</UiButton>
+    </Notice>}
     {invalidDates && <Notice tone="warn" icon={null} role="alert" className="situation-error"><p>Revisá las fechas: «Desde» no puede ser posterior a «Hasta».</p></Notice>}
 
     <div className="situation-layout">
-      <section className="situation-map-card" aria-busy={cases.loading} aria-label="Mapa">
-        {cases.loading && <p role="status" className="situation-status">Cargando casos…</p>}
-        <SituationMap cases={items} neighborhoods={neighborhoods.data?.geojson} selectedId={selectedId} onSelect={id => { setSelectedId(id); setConfirming(false); setWithdrawError('') }}
-          layers={layers} onLayerChange={changeLayers} fictitious={fictitious}/>
+      <section className="situation-map-card" aria-busy={mapLoading} aria-label="Mapa">
+        {mapLoading && <p role="status" className="situation-status">Cargando casos…</p>}
+        <SituationMap cases={wholeYear ? yearShown : items} neighborhoods={neighborhoods.data?.geojson} selectedId={selectedId} onSelect={selectCase}
+          layers={layers} onLayerChange={changeLayers} fictitious={fictitious} yearKey={wholeYear ? `${wholeYear}|${filters.neighborhoodId}` : null}/>
+        {wholeYear && year.data && <p className="situation-map-count" role="status">{casesText(layers.cases ? yearShown.length : 0)} en el mapa</p>}
       </section>
 
       <aside className="situation-side" aria-label="Clima y casos">
-        <Card as="section" className="situation-weather" title={shownNumber ? `Clima · SE ${shownNumber}` : 'Clima'} titleId="situation-weather-title" level={2}
+        {wholeYear ? <Card as="section" className="situation-weather" title="Clima" titleId="situation-weather-title" level={2}>
+          <p className="situation-muted">Ciudad de La Rioja · por semana, no por caso</p>
+          <p className="situation-empty-line">Elegí una semana para ver su clima</p>
+        </Card> : <Card as="section" className="situation-weather" title={shownNumber ? `Clima · SE ${shownNumber}` : 'Clima'} titleId="situation-weather-title" level={2}
           actions={shownYear ? <UiButton onClick={() => setDialogOpen(true)}>Cargar clima</UiButton> : null}>
           <p className="situation-muted">Ciudad de La Rioja · por semana, no por caso</p>
           {weather.error && !isSessionError(weather.error) && <Notice tone="danger" icon={null} role="alert"><p>No pudimos cargar el clima: {weather.error.message}</p></Notice>}
@@ -253,14 +316,16 @@ function SituationScreen({ token, onSessionError }) {
               <div className="situation-weather-source"><dt>Fuente</dt><dd>{weather.data.source}</dd></div>
             </dl>
             : !weather.error && <p className="situation-empty-line">Sin datos de clima para esta SE.</p>}
-        </Card>
+        </Card>}
 
         {detailItem || selectedId ? <CaseDetailCard
           item={detailItem} loading={detail.loading} error={detail.error && !isSessionError(detail.error) ? detail.error.message : ''}
-          windowDays={windowDays} inWindow={detailInWindow}
+          windowDays={windowDays} inWindow={detailInWindow} yearView={Boolean(wholeYear)}
           confirming={confirming} withdrawing={withdrawing} withdrawError={withdrawError}
           onClose={() => { setSelectedId(null); setConfirming(false); setWithdrawError('') }}
           onAsk={() => setConfirming(true)} onCancel={() => setConfirming(false)} onConfirm={withdraw}/>
+          : wholeYear ? <WeekSummaryCard year={wholeYear} rows={weekSummary(yearShown)} inNeighborhood={Boolean(filters.neighborhoodId)} loaded={Boolean(year.data)} loading={year.loading}
+            onSelect={key => { showWeek(key); document.getElementById('situation-week')?.focus() }}/>
           : <CaseListCard items={inWindow} outside={layers.outside ? outsideItems : []} loading={cases.loading} windowDays={windowDays}
             onSelect={id => { setSelectedId(id); setConfirming(false) }}/>}
       </aside>
@@ -332,8 +397,28 @@ function CaseListCard({ items, outside, loading, windowDays, onSelect }) {
   </Card>
 }
 
+// Vista anual: una fila (botón) por semana; al elegirla se abre la vista de esa semana.
+function WeekSummaryCard({ year, rows, inNeighborhood, loaded, loading, onSelect }) {
+  const title = useId()
+  return <Card as="section" className="situation-cases situation-weeks" title="Casos por semana" titleId={title} level={2}>
+    <p className="situation-muted">De la más reciente a la más antigua</p>
+    {loading && <p role="status">Cargando casos…</p>}
+    {loaded && (rows.length === 0 ? <div className="situation-empty" role="status"><h3>No hay casos confirmados en {year}{inNeighborhood ? ' en este barrio' : ''}.</h3></div>
+      : <ul className="situation-case-list" aria-label="Casos por semana">
+        {rows.map(row => <li key={row.key}>
+          <button type="button" className="situation-case-item" onClick={() => onSelect(row.key)}>
+            <span className="situation-case-title">SE {row.epi_week}</span>
+            <span className="situation-case-meta mono">{formatRange(row.start, row.end)}</span>
+            <span className="situation-case-badges"><Badge tone="neutral">{casesText(row.cases)}</Badge></span>
+          </button>
+        </li>)}
+      </ul>)}
+  </Card>
+}
+
 // A2: detalle del caso seleccionado, con «Quitar del mapa» y confirmación antes del PATCH.
-function CaseDetailCard({ item, loading, error, windowDays, inWindow, confirming, withdrawing, withdrawError, onClose, onAsk, onCancel, onConfirm }) {
+// En la vista anual (`yearView`) no hay insignia ni textos sobre la ventana.
+function CaseDetailCard({ item, loading, error, windowDays, inWindow, yearView, confirming, withdrawing, withdrawError, onClose, onAsk, onCancel, onConfirm }) {
   const title = useId()
   if (loading && !item) return <Card as="section" className="situation-detail" title="Caso" titleId={title} level={2}><p role="status">Cargando detalle del caso…</p></Card>
   if (error) return <Card as="section" className="situation-detail" title="Caso" titleId={title} level={2}>
@@ -347,7 +432,7 @@ function CaseDetailCard({ item, loading, error, windowDays, inWindow, confirming
     actions={<button type="button" className="situation-dialog-close" aria-label="Cerrar detalle" onClick={onClose}>×</button>}>
     <p className="situation-muted">Seleccionado en el mapa</p>
     <div className="situation-badges">
-      {inWindow !== null && <Badge tone={inWindow ? 'ok' : 'neutral'}>{inWindow ? 'En ventana' : 'Fuera de ventana'}</Badge>}
+      {!yearView && inWindow !== null && <Badge tone={inWindow ? 'ok' : 'neutral'}>{inWindow ? 'En ventana' : 'Fuera de ventana'}</Badge>}
       <Badge tone={item.origin === 'excel_sisa' ? 'info' : 'neutral'}>{item.origin === 'excel_sisa' ? 'Excel SISA' : 'Manual'}</Badge>
     </div>
     <dl className="situation-facts">
@@ -355,13 +440,13 @@ function CaseDetailCard({ item, loading, error, windowDays, inWindow, confirming
       <div><dt>Barrio</dt><dd>{item.neighborhood ? item.neighborhood.name : 'Sin barrio'}</dd></div>
       <div><dt>Coordenadas</dt><dd className="mono">{item.latitude.toFixed(4)}, {item.longitude.toFixed(4)}</dd></div>
       <div><dt>Confirmación</dt><dd className="mono">{formatDate(item.confirmed_on)} · SE {item.epi_week}</dd></div>
-      <div><dt>Fin de ventana</dt><dd className="mono">{formatDate(windowEnd)} ({windowDays} días)</dd></div>
+      {!yearView && <div><dt>Fin de ventana</dt><dd className="mono">{formatDate(windowEnd)} ({windowDays} días)</dd></div>}
       <div><dt>Clasificación</dt><dd>{item.classification === 'confirmado' ? 'Confirmado' : item.classification}</dd></div>
       <div><dt>Origen</dt><dd>{originText(item)}</dd></div>
     </dl>
-    {inWindow === false && <p className="situation-muted">Está fuera de la ventana elegida: no cuenta en los indicadores.</p>}
+    {!yearView && inWindow === false && <p className="situation-muted">Está fuera de la ventana elegida: no cuenta en los indicadores.</p>}
     {confirming ? <div className="situation-confirm" role="group" aria-label="Confirmar quitar del mapa">
-      <p>¿Quitar el caso #{item.id} del mapa? Deja de contarse en la ventana. El registro queda guardado y auditado.</p>
+      <p>¿Quitar el caso #{item.id} del mapa?{yearView ? '' : ' Deja de contarse en la ventana.'} El registro queda guardado y auditado.</p>
       <div className="situation-empty-actions">
         <UiButton className="situation-danger" onClick={onConfirm} disabled={withdrawing}>{withdrawing ? 'Quitando…' : 'Sí, quitar del mapa'}</UiButton>
         <UiButton onClick={onCancel} disabled={withdrawing}>Cancelar</UiButton>

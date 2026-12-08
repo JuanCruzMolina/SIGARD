@@ -7,6 +7,7 @@ import {
   addDays, argentinaToday, calendarNoticeText, clampWindowDays, createSituationApi, decimalText, epiLabel, formatArgentinaDateTime, formatDate, formatRange,
   formatShortDate, inWindowOn, isSessionError, meanOf, originText, parseDecimal, pinStyle, recentEpiWeeks, situationQuery,
   validateWeather, WEEK_OUTSIDE_CALENDAR, weatherFormFrom, weatherFormPayload,
+  casesInNeighborhood, casesText, epiWeekBounds, weekSummary, wholeYearLabel, YEAR_CASE_LABEL, yearIndicators, yearOptions, yearWeekOptions,
 } from '../src/services/situation.mjs'
 
 const source = path => readFile(new URL(path, import.meta.url), 'utf8')
@@ -187,6 +188,65 @@ test('pines: activo sólido, fuera de ventana punteado y hueco, seleccionado má
   assert.equal(pinStyle({ inWindow: false, selected: true }).halo.radius > outside.radius, true)
 })
 
+test('servicio: semanas con casos y casos de un año; el año se valida antes de pedir', async () => {
+  const { request, calls } = fakeRequest()
+  const api = createSituationApi(request)
+  for (const year of [2019, 2027, 2024.5, '2024', undefined, null]) await assert.rejects(api.yearCases(TOKEN, year), /Año epidemiológico inválido/)
+  assert.equal(calls.length, 0)
+  await api.weeks(TOKEN)
+  await api.yearCases(TOKEN, 2024)
+  assert.deepEqual(calls.map(c => c.path), ['/api/v1/admin/situation/weeks', '/api/v1/admin/situation/years/2024/cases'])
+  for (const call of calls) assert.equal(call.options.headers.Authorization, `Bearer ${TOKEN}`)
+})
+
+const WEEKS = [
+  { epi_year: 2026, epi_week: 47, cases: 1 },
+  { epi_year: 2024, epi_week: 20, cases: 1200 },
+  { epi_year: 2024, epi_week: 5, cases: 34 },
+]
+
+test('selectores: años con casos más el actual y el elegido, del más reciente al más antiguo', () => {
+  assert.deepEqual(yearOptions(WEEKS, 2026, 2022), [2026, 2024, 2022])
+  assert.deepEqual(yearOptions(null, 2026, 2024), [2026, 2024], 'sin la lista de la API quedan el actual y el elegido')
+  assert.deepEqual(yearOptions([], null, null), [])
+})
+
+test('selectores: semanas con su cantidad, más la actual (en su año) y la elegida', () => {
+  assert.equal(casesText(1), '1 caso')
+  assert.equal(casesText(0), '0 casos')
+  assert.equal(casesText(1200), '1.200 casos')
+  const current = { epi_year: 2026, epi_week: 49 }
+  assert.deepEqual(yearWeekOptions(WEEKS, 2024, current, null).map(o => o.label), ['SE 20 · 1.200 casos', 'SE 5 · 34 casos'], 'la SE actual no entra en otro año')
+  assert.deepEqual(yearWeekOptions(WEEKS, 2026, current, 10).map(o => o.label), ['SE 49 · 0 casos', 'SE 47 · 1 caso', 'SE 10 · 0 casos'])
+  assert.deepEqual(yearWeekOptions(null, 2026, current, 10).map(o => [o.key, o.label]), [['2026-49', 'SE 49'], ['2026-10', 'SE 10']])
+  assert.equal(wholeYearLabel(WEEKS, 2024), 'Todas las semanas · 1.234 casos')
+  assert.equal(wholeYearLabel(WEEKS, 2026), 'Todas las semanas · 1 caso')
+  assert.equal(wholeYearLabel(null, 2026), 'Todas las semanas')
+})
+
+test('vista anual: rango de cada SE, resumen por semana, barrio e indicadores', () => {
+  assert.deepEqual(epiWeekBounds(2024, 1), { start: '2023-12-31', end: '2024-01-06' })
+  assert.deepEqual(epiWeekBounds(2025, 53), { start: '2025-12-28', end: '2026-01-03' })
+  assert.deepEqual(epiWeekBounds(2020, 1), { start: '2019-12-29', end: '2020-01-04' })
+  const items = [
+    { epi_year: 2024, epi_week: 5, neighborhood: { id: 1 } },
+    { epi_year: 2024, epi_week: 20, neighborhood: { id: 2 } },
+    { epi_year: 2024, epi_week: 5, neighborhood: null },
+  ]
+  assert.deepEqual(weekSummary(items).map(row => [row.key, row.cases, row.start]), [['2024-20', 1, '2024-05-12'], ['2024-5', 2, '2024-01-28']])
+  assert.deepEqual(casesInNeighborhood(items, '1'), [items[0]])
+  assert.equal(casesInNeighborhood(items, ''), items, 'sin barrio elegido se conserva la misma lista (el mapa no se rearma)')
+  assert.deepEqual(yearIndicators(items), { cases: 3, weeks: 2, neighborhoods: 2 })
+})
+
+test('pin elegido en la vista anual: sólido, con halo y sin mencionar la ventana', () => {
+  const style = pinStyle({ selected: true, year: true })
+  assert.equal(style.kind, 'activo')
+  assert.ok(style.halo)
+  assert.equal(style.label, `${YEAR_CASE_LABEL}, seleccionado`)
+  assert.doesNotMatch(style.label, /ventana/)
+})
+
 test('clima: parseo con coma o punto y media calculada', () => {
   assert.equal(parseDecimal('34,2'), 34.2)
   assert.equal(parseDecimal(' -3.5 '), -3.5)
@@ -271,7 +331,11 @@ test('calendario: el aviso indica el límite verificado y no inventa semanas pos
 test('pantalla sin SE en curso: casos por fecha, selector deshabilitado con explicación, KPI sin SE', async () => {
   const page = await source('../src/pages/AdminSituacion.jsx')
   assert.match(page, /calendarNoticeText\(boot\.data\.calendar_limit\)/)
-  assert.match(page, /disabled=\{!current \|\| byDate\}/)
+  // Los selectores no dependen de la SE de hoy: sin ella se puede elegir un año con casos.
+  assert.match(page, /id="situation-year"[^\n]*disabled=\{!boot\.data \|\| byDate\}/)
+  assert.match(page, /id="situation-week"[^\n]*disabled=\{!boot\.data \|\| byDate \|\| !yearValue\}/)
+  assert.doesNotMatch(page, /disabled=\{!current/)
+  assert.match(page, /<option value="">Elegí un año<\/option>/)
   assert.match(page, /WEEK_OUTSIDE_CALENDAR/)
   assert.match(page, /'Sin SE'/)
   assert.match(page, /\.\.\.\(selectedYear && !byDate \? \{ epi_year: selectedYear, epi_week: selectedNumber \} : \{\}\)/)
@@ -299,7 +363,14 @@ test('mapa: encuadre por casos, barrios o centro fijo; capas y leyenda colapsabl
   assert.match(map, /'\(max-width: 767px\)'/)
   assert.match(map, /query\.addEventListener\('change', onChange\)/)
   assert.match(map, /setPanelOpen\(!query\.matches\)/)
-  assert.match(map, /fitKey = `\$\{visiblePins[^`]*\|\$\{narrow \? 'angosta' : 'ancha'\}`/)
+  // El encuadre cambia con los casos visibles (semana) o con el año y el barrio (vista anual), nunca al elegir un caso.
+  assert.match(map, /const casesKey = yearKey \? `anio:\$\{yearKey\}:\$\{visiblePins\.length > 0\}` : visiblePins\.map\(item => item\.id\)\.join\(','\)/)
+  assert.match(map, /fitKey = `\$\{casesKey\}[^`]*\|\$\{narrow \? 'angosta' : 'ancha'\}`/)
+  assert.doesNotMatch(map.match(/const casesKey = .*\r?\n.*fitKey = .*/)[0], /selected/)
+  // Vista anual: un solo grupo en canvas, que no se rearma al elegir y se quita al desmontar.
+  assert.match(map, /L\.canvas\(/)
+  assert.match(map, /\}, \[map, items\]\)/)
+  assert.match(map, /group\.remove\(\)\s+renderer\.remove\(\)/)
   assert.match(map, /Capas y leyenda/)
   assert.match(map, /aria-expanded=\{panelOpen\}/)
   assert.match(map, /hidden=\{!panelOpen\}/)

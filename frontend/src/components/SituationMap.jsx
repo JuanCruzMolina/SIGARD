@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import L from 'leaflet'
-import { CircleMarker, GeoJSON, MapContainer, TileLayer, Tooltip, useMap } from 'react-leaflet'
+import { CircleMarker, GeoJSON, MapContainer, Pane, TileLayer, Tooltip, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
-import { pinStyle } from '../services/situation.mjs'
+import { pinStyle, YEAR_CASE_LABEL, YEAR_POINT_STYLE } from '../services/situation.mjs'
 
 // Street base map: the same OpenStreetMap source and attribution as the other maps of the site.
 // VITE_SIGARD_BASEMAP=off leaves only the plain background (offline checks and the browser test).
@@ -19,18 +19,26 @@ const NARROW_QUERY = '(max-width: 767px)'
 // Límite de barrio: trazo discontinuo y nombre al pasar el cursor (la forma, no sólo el color).
 const BOUNDARY_STYLE = { color: '#123a3d', weight: 1.5, dashArray: '6 4', fillColor: '#123a3d', fillOpacity: 0.03 }
 
+// Panes de la vista anual, por encima de los barrios (overlayPane, 400): si compartieran pane, los polígonos SVG
+// taparían los clics del canvas. El caso elegido va en otro, encima de los puntos.
+const YEAR_PANE = 'situation-year-points'
+const SELECTED_PANE = 'situation-year-selected'
+const NO_CASES = []
+
 function caseLabel(item) {
   return `Caso #${item.id}${item.neighborhood ? ` · ${item.neighborhood.name}` : ''}`
 }
 
 // Pines de casos (CircleMarker): forma y trazo distinguen el estado; el halo marca el seleccionado.
-function CasePin({ item, selected, onSelect }) {
-  const style = pinStyle({ inWindow: item.in_window, selected })
+// `year` y `renderer` son del caso elegido en la vista anual (sin ventana, con su propio SVG).
+function CasePin({ item, selected, onSelect, year = false, renderer }) {
+  const style = pinStyle({ inWindow: item.in_window, selected, year })
+  const own = renderer ? { renderer } : {}
   const center = [item.latitude, item.longitude]
   return <>
-    {style.halo && <CircleMarker center={center} radius={style.halo.radius} interactive={false}
+    {style.halo && <CircleMarker {...own} center={center} radius={style.halo.radius} interactive={false}
       pathOptions={{ color: style.halo.color, weight: style.halo.weight, fill: false, className: 'situation-halo' }}/>}
-    <CircleMarker center={center} radius={style.radius} className="situation-pin-marker"
+    <CircleMarker {...own} center={center} radius={style.radius} className="situation-pin-marker"
       pathOptions={{
         className: `situation-pin situation-pin-${style.kind}`, color: style.color, weight: style.weight,
         fillColor: style.fillColor, fillOpacity: style.fillOpacity, dashArray: style.dashArray,
@@ -39,6 +47,33 @@ function CasePin({ item, selected, onSelect }) {
       <Tooltip>{caseLabel(item)} · {style.label}</Tooltip>
     </CircleMarker>
   </>
+}
+
+// Vista anual: miles de puntos en un canvas, sin un componente de React por punto. El grupo sólo se rearma cuando
+// cambia la lista de casos (`items`); elegir uno no lo toca.
+function YearPoints({ items, onSelect }) {
+  const map = useMap()
+  const select = useRef(onSelect)
+  useEffect(() => { select.current = onSelect })
+  useEffect(() => {
+    const renderer = L.canvas({ pane: YEAR_PANE, tolerance: 6 })
+    const group = L.layerGroup(items.map(item => L.circleMarker([item.latitude, item.longitude], { ...YEAR_POINT_STYLE, pane: YEAR_PANE, renderer })
+      .bindTooltip(`${caseLabel(item)} · ${YEAR_CASE_LABEL}`)
+      .on('click', () => select.current(item.id))))
+    group.addTo(map)
+    return () => {
+      group.remove()
+      renderer.remove()
+    }
+  }, [map, items])
+  return null
+}
+
+// El pin elegido usa un SVG propio de su pane, que se quita con él.
+function YearSelected({ item, onSelect }) {
+  const [renderer] = useState(() => L.svg({ pane: SELECTED_PANE }))
+  useEffect(() => () => { renderer.remove() }, [renderer])
+  return item ? <CasePin key={item.id} item={item} selected year renderer={renderer} onSelect={onSelect}/> : null
 }
 
 // Encuadre. Con casos visibles, la vista se ajusta a sus límites (zoom máximo 15); sin casos, a los barrios;
@@ -96,9 +131,10 @@ function isNarrow() {
   return typeof window !== 'undefined' && Boolean(window.matchMedia?.(NARROW_QUERY).matches)
 }
 
-export default function SituationMap({ cases, neighborhoods, selectedId, onSelect, layers, onLayerChange, fictitious }) {
-  const pins = cases.filter(item => item.in_window || layers.outside)
-  const visiblePins = layers.cases ? pins : []
+// `yearKey` (año y barrio) indica la vista de año completo: sus casos no traen ventana y no se filtran por ella.
+export default function SituationMap({ cases, neighborhoods, selectedId, onSelect, layers, onLayerChange, fictitious, yearKey = null }) {
+  const pins = yearKey ? cases : cases.filter(item => item.in_window || layers.outside)
+  const visiblePins = layers.cases ? pins : NO_CASES
   const geometry = layers.neighborhoods && neighborhoods ? neighborhoods : null
   const selectedPin = visiblePins.find(item => item.id === selectedId)
   const [narrow, setNarrow] = useState(isNarrow)
@@ -113,14 +149,18 @@ export default function SituationMap({ cases, neighborhoods, selectedId, onSelec
     query.addEventListener('change', onChange)
     return () => query.removeEventListener('change', onChange)
   }, [])
-  const fitKey = `${visiblePins.map(item => item.id).join(',')}|${geometry ? 'barrios' : '-'}|${narrow ? 'angosta' : 'ancha'}`
+  const casesKey = yearKey ? `anio:${yearKey}:${visiblePins.length > 0}` : visiblePins.map(item => item.id).join(',')
+  const fitKey = `${casesKey}|${geometry ? 'barrios' : '-'}|${narrow ? 'angosta' : 'ancha'}`
   return <div className="situation-map-wrap">
     <MapContainer center={SITUATION_CENTER} zoom={SITUATION_ZOOM} scrollWheelZoom={false} className="situation-map"
       attributionControl={BASEMAP_ENABLED} aria-label="Mapa de situación actual">
       {BASEMAP_ENABLED && <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION}/>}
       {geometry && <GeoJSON data={geometry} style={() => BOUNDARY_STYLE}
         onEachFeature={(feature, layer) => layer.bindTooltip(feature.properties.name, { sticky: true })}/>}
-      {visiblePins.map(item => <CasePin key={item.id} item={item} selected={item.id === selectedId} onSelect={onSelect}/>)}
+      {yearKey ? <>
+        <Pane name={YEAR_PANE} style={{ zIndex: 450 }}><YearPoints items={visiblePins} onSelect={onSelect}/></Pane>
+        <Pane name={SELECTED_PANE} style={{ zIndex: 460 }}><YearSelected item={selectedPin} onSelect={onSelect}/></Pane>
+      </> : visiblePins.map(item => <CasePin key={item.id} item={item} selected={item.id === selectedId} onSelect={onSelect}/>)}
       <MapFraming points={visiblePins.map(item => [item.latitude, item.longitude])} geometry={geometry}
         selected={selectedPin ? [selectedPin.latitude, selectedPin.longitude] : null} selectedId={selectedId} fitKey={fitKey} panelRef={panelRef}/>
     </MapContainer>
@@ -133,12 +173,16 @@ export default function SituationMap({ cases, neighborhoods, selectedId, onSelec
           <legend>Capas</legend>
           <label className="situation-switch"><input type="checkbox" role="switch" checked={layers.cases} onChange={event => onLayerChange('cases', event.target.checked)}/><span>Casos (puntos)</span></label>
           <label className="situation-switch"><input type="checkbox" role="switch" checked={layers.neighborhoods} onChange={event => onLayerChange('neighborhoods', event.target.checked)}/><span>Delimitación de barrios</span></label>
-          <label className="situation-switch"><input type="checkbox" role="switch" checked={layers.outside} onChange={event => onLayerChange('outside', event.target.checked)}/><span>Fuera de ventana</span></label>
+          {!yearKey && <label className="situation-switch"><input type="checkbox" role="switch" checked={layers.outside} onChange={event => onLayerChange('outside', event.target.checked)}/><span>Fuera de ventana</span></label>}
         </fieldset>
         <div className="situation-legend" aria-label="Leyenda">
           <strong>Leyenda</strong>
-          <span><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="6" fill="#087b75" stroke="#fffefa" strokeWidth="2"/></svg>Caso en ventana de transmisión</span>
-          <span><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="5" fill="#fffefa" stroke="#123a3d" strokeWidth="2" strokeDasharray="3 3"/></svg>Fuera de ventana (oculto por defecto)</span>
+          {yearKey
+            ? <span><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r={YEAR_POINT_STYLE.radius} fill={YEAR_POINT_STYLE.fillColor} fillOpacity={YEAR_POINT_STYLE.fillOpacity} stroke={YEAR_POINT_STYLE.color} strokeWidth={YEAR_POINT_STYLE.weight}/></svg>{YEAR_CASE_LABEL}</span>
+            : <>
+              <span><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="6" fill="#087b75" stroke="#fffefa" strokeWidth="2"/></svg>Caso en ventana de transmisión</span>
+              <span><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="5" fill="#fffefa" stroke="#123a3d" strokeWidth="2" strokeDasharray="3 3"/></svg>Fuera de ventana (oculto por defecto)</span>
+            </>}
           <span><svg width="18" height="18" aria-hidden="true"><line x1="1" y1="9" x2="17" y2="9" stroke="#123a3d" strokeWidth="1.5" strokeDasharray="6 4"/></svg>Límite de barrio</span>
           {fictitious && <span className="situation-legend-note">Ubicaciones ficticias de prueba</span>}
         </div>

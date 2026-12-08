@@ -87,8 +87,8 @@ try {
   const expectedCases = (query = '') => call(`/cases?${query}`).then(r => r.body)
   const period = (week, window = 10) => `epi_year=2026&epi_week=${week}&window_days=${window}`
 
-  // The week select is enabled once the current week is known; then the period loads start in the same render.
-  const settled = () => page.waitForFunction(() => document.querySelector('.situation-field select')?.options.length > 0
+  // The week select (#situation-week) has options once the current week is known; then the period loads start in the same render.
+  const settled = () => page.waitForFunction(() => document.querySelector('#situation-week')?.options.length > 0
     && !document.querySelector('.situation-map-card[aria-busy="true"]')
     && ![...document.querySelectorAll('[role="status"]')].some(e => /^Cargando/.test(e.textContent))
     && ![...document.querySelectorAll('.situation-kpi-value')].some(e => e.textContent === '…'))
@@ -126,7 +126,7 @@ try {
     button.focus()
     button.click()
   }, text, scope)
-  // Neighbourhood select: the last select of the filter bar (the week select is the first).
+  // Neighbourhood select: the last select of the filter bar (year and week selects come first).
   const selectNeighborhood = id => page.evaluate(value => {
     const selects = document.querySelectorAll('.situation-filters select')
     const select = selects[selects.length - 1]
@@ -143,7 +143,14 @@ try {
     if (!label) throw new Error(`Campo no encontrado: ${text}`)
     return `#${CSS.escape(label.htmlFor)}`
   }, labelText)
-  const selectWeek = key => page.select('.situation-filters select', key)
+  const selectWeek = key => page.select('#situation-week', key)
+  // La SE 47 no tiene casos ficticios propios (sí en su ventana): el selector sólo la ofrece si es la actual o la
+  // elegida, así que se abre por URL; `caso` conserva el seleccionado.
+  const openWeek47 = async caso => {
+    await page.goto(`${origin}/admin/situacion?${caso ? `caso=${caso}&` : ''}se=2026-47`, { waitUntil: 'domcontentloaded' })
+    await page.waitForSelector('.situation-kpis')
+    await settled()
+  }
   const selectedCase = () => page.$eval('.situation-detail h2', e => Number(e.textContent.replace('Caso #', '')))
   const listedCases = () => page.$$eval('.situation-case-title', nodes => nodes.map(n => Number(n.textContent.match(/#(\d+)/)[1])))
   const noHorizontalScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)
@@ -177,7 +184,6 @@ try {
   assert.deepEqual(await page.$$eval('.ui-breadcrumb > span', s => s.map(x => x.textContent.replace(/\s*\/\s*/g, '').trim())), ['Operación', 'Situación actual'])
   assert.equal(await page.$eval('.admin-header h1', e => e.textContent), 'Mapa de situación actual')
   assert.equal(await page.$eval('.admin-header > div > p', e => e.textContent), 'Casos confirmados cargados por el equipo, visibles durante su ventana de transmisión. Uso interno: la ubicación de casos nunca se publica.')
-  assert.ok(await page.$('.ui-breadcrumb-line .ui-badge'), 'badge «Datos ficticios» en la línea de migas')
   const headerBox = await page.evaluate(() => ({
     aside: document.querySelector('.situation-header > .ui-screen-aside').getBoundingClientRect().top,
     subtitleBottom: document.querySelector('.admin-header > div > p').getBoundingClientRect().bottom,
@@ -212,7 +218,7 @@ try {
   const defaultSummary = await expectedSummary('')
   // «Hoy» de la API (zona de Córdoba) es el tope de «Desde» y «Hasta».
   assert.deepEqual(await page.$$eval('.situation-dates input[type="date"]', nodes => nodes.map(n => n.max)), [defaultSummary.reference_date, defaultSummary.reference_date], 'Desde y Hasta no admiten fechas futuras')
-  assert.equal(await page.$eval('.situation-field select', s => s.value), `${defaultSummary.current_epi_week.epi_year}-${defaultSummary.current_epi_week.epi_week}`, 'semana por defecto = SE actual')
+  assert.equal(await page.$eval('#situation-week', s => s.value), `${defaultSummary.current_epi_week.epi_year}-${defaultSummary.current_epi_week.epi_week}`, 'semana por defecto = SE actual')
   const defaultCases = await expectedCases(period(defaultSummary.current_epi_week.epi_week))
   const inDefault = defaultCases.items.filter(item => item.in_window).length
   assert.equal(await page.$eval('.situation-cases h2', e => e.textContent), `Casos en la ventana (${inDefault})`)
@@ -241,13 +247,12 @@ try {
   assert.equal(await page.$eval('.situation-kpi-value', e => e.textContent), '0', 'KPI en cero sin casos')
   await clickButton('Limpiar filtros')
   await settled()
-  assert.equal(await page.$eval('.situation-field select', s => s.value), `${defaultSummary.current_epi_week.epi_year}-${defaultSummary.current_epi_week.epi_week}`)
+  assert.equal(await page.$eval('#situation-week', s => s.value), `${defaultSummary.current_epi_week.epi_year}-${defaultSummary.current_epi_week.epi_week}`)
   assert.equal(await page.$eval('.situation-dates small', e => e.textContent), 'Vacío: se usa la SE elegida.')
   checkpoint('fechas: aviso con «Desde» posterior a «Hasta», rango vacío y «Limpiar filtros» devuelve la SE actual')
 
   // 3. Week 47 (the fixture week): KPIs and pins equal the API; detail of the first case (A2).
-  await selectWeek('2026-47')
-  await settled()
+  await openWeek47()
   const s47 = await expectedSummary(period(47))
   await waitForKpi(s47.active_in_window)
   const [kpiActive, kpiWeek, kpiNeighborhoods] = await kpiValues()
@@ -260,7 +265,8 @@ try {
   assert.equal(await page.$eval('.situation-overlay-panel', e => e.hidden), false, 'panel de capas abierto en escritorio')
   assert.equal(await page.evaluate(pinsUnderPanel), 0, 'ningún pin visible queda debajo del panel de capas (1440 px)')
   assert.equal(await pinCountOf('fuera_de_ventana'), 0, 'fuera de ventana oculto por defecto')
-  assert.ok(await page.$$eval('.ui-badge', b => b.some(x => x.textContent === 'Datos ficticios')), 'badge «Datos ficticios» con casos ficticios')
+  // La SE 47 tiene casos ficticios (la SE actual puede no tenerlos, según la fecha): la insignia va en la línea de migas.
+  assert.ok(await page.$$eval('.ui-breadcrumb-line .ui-badge', b => b.some(x => x.textContent === 'Datos ficticios')), 'badge «Datos ficticios» en la línea de migas, con casos ficticios')
   assert.equal(await page.$eval('.situation-weather h2', e => e.textContent), 'Clima · SE 47')
   assert.ok(active47.length >= 5, `el fixture deja casos en la ventana (${active47.length})`)
   assert.deepEqual(await listedCases(), active47.map(item => item.id), 'lista A1 en el orden de la API')
@@ -335,20 +341,19 @@ try {
   }, untilDate)
   const byUntil = (await expectedSummary(`confirmed_to=${untilDate}`)).current_epi_week
   assert.ok(byUntil, 'la fecha de «Hasta» cae en el calendario del fixture')
-  await page.waitForFunction(key => document.querySelector('.situation-field select')?.value === key, {}, `${byUntil.epi_year}-${byUntil.epi_week}`)
-  assert.equal(await page.$eval('.situation-field select', s => s.disabled), true, 'con «Hasta» el selector queda fijo')
-  assert.equal(await page.$eval('.situation-field select', s => s.selectedOptions[0].textContent), `SE ${byUntil.epi_week} · ${byUntil.epi_year}`)
+  await page.waitForFunction(key => document.querySelector('#situation-week')?.value === key, {}, `${byUntil.epi_year}-${byUntil.epi_week}`)
+  assert.equal(await page.$eval('#situation-week', s => s.disabled), true, 'con «Hasta» el selector queda fijo')
+  assert.equal(await page.$eval('#situation-week', s => s.selectedOptions[0].textContent), `SE ${byUntil.epi_week} · ${byUntil.epi_year}`)
   assert.equal(await page.$eval('.situation-kpi:nth-child(2) .situation-kpi-value', e => e.textContent), `SE ${byUntil.epi_week}`, 'KPI con la SE de «Hasta»')
   await page.waitForFunction(week => document.querySelector('.situation-weather h2')?.textContent === `Clima · SE ${week}`, {}, byUntil.epi_week)
   assert.ok((await page.$eval('.situation-field small', e => e.textContent)).startsWith('Según «Hasta»'), 'la ayuda del selector explica la SE de «Hasta»')
   await clickButton('Limpiar filtros')
   await settled()
-  assert.equal(await page.$eval('.situation-field select', s => s.disabled), false, 'sin «Hasta» el selector vuelve a estar disponible')
+  assert.equal(await page.$eval('#situation-week', s => s.disabled), false, 'sin «Hasta» el selector vuelve a estar disponible')
   checkpoint(`«Hasta» ${untilDate}: SE ${byUntil.epi_week} en selector, KPI y clima; sin «Hasta» vuelve el selector`)
 
   // 6. Weather dialog A4 on week 47 (weather from the fixture): validation, Tab trap, Escape, save.
-  await selectWeek('2026-47')
-  await settled()
+  await openWeek47()
   const weather47 = (await call('/weather/2026/47')).body
   await clickButton('Cargar clima', '.situation-weather')
   await page.waitForSelector('[role="dialog"]')
@@ -413,7 +418,7 @@ try {
   checkpoint('clima SE 45: estado vacío, alta con coma decimal y resultado igual a la API')
 
   // 8. Withdrawal: «Quitar del mapa» with confirmation (PATCH status retirado).
-  await selectWeek('2026-47')
+  await openWeek47(first.id)
   await clickButton('12', '.situation-window')
   await settled()
   await waitForPins(cases47w12.filter(item => item.in_window).length)

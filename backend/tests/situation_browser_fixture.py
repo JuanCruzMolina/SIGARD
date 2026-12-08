@@ -12,6 +12,8 @@ Opciones:
   base64. Los libros nunca se escriben en disco: el navegador los crea en memoria.
 - `--public-counts off|fixture`: flag del mapa público por barrio (Iteración D), fijado sólo en este proceso
   (no en el entorno). `off` (por defecto) responde 404; `fixture` sirve conteos ficticios sobre los barrios cargados.
+- `--history`: además, 1.200 casos ficticios activos de 2024 repartidos en las SE 5 a 20, con semilla fija; la
+  primera línea de salida informa sus totales por semana.
 """
 
 import argparse
@@ -81,11 +83,43 @@ def seed_sisa(db, admin_id):
     }
 
 
+def seed_history(db, admin_id, seed=20240101, total=1200, year=2024, weeks=range(5, 21)):
+    """Casos ficticios activos de un año anterior: cada SE del rango recibe al menos uno; coordenadas generadas."""
+    import random
+    from datetime import datetime, time, timedelta, timezone
+
+    from app.epi_calendar import epi_week_bounds
+    from app.geo_utils import locate_neighborhood
+    from app.models import ConfirmedCase
+    from app.reports import CITY_BOUNDS
+
+    rng = random.Random(seed)
+    numbers = list(weeks)
+    numbers += [rng.choice(numbers) for _ in range(total - len(numbers))]
+    for index, number in enumerate(numbers):
+        # Margen interior: los puntos quedan dentro de la ciudad y en los barrios de la fixture.
+        latitude = rng.uniform(CITY_BOUNDS["south"] + 0.02, CITY_BOUNDS["north"] - 0.02)
+        longitude = rng.uniform(CITY_BOUNDS["west"] + 0.02, CITY_BOUNDS["east"] - 0.02)
+        confirmed_on = epi_week_bounds(year, number)[0] + timedelta(days=rng.randint(0, 6))
+        created = datetime.combine(confirmed_on, time(12, 0), tzinfo=timezone.utc)
+        neighborhood = locate_neighborhood(db, latitude, longitude)
+        db.add(ConfirmedCase(
+            latitude=latitude, longitude=longitude, address=f"Calle Ficticia {index + 1}",
+            neighborhood_id=neighborhood.id if neighborhood else None, confirmed_on=confirmed_on, symptoms_on=None,
+            notified_on=None, epi_year=year, epi_week=number, classification="confirmado", origin="manual",
+            batch_id=None, source_row=None, status="activo", is_fictitious=True, created_by=admin_id,
+            created_at=created, updated_at=created,
+        ))
+    db.flush()
+    return {"epi_year": year, "total": total, "weeks": {number: numbers.count(number) for number in weeks}}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Fixture descartable de Situación actual para pruebas de navegador.")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--sisa", action="store_true", help="Datos y libros de la importación SISA (Iteración C).")
     parser.add_argument("--public-counts", choices=("off", "fixture"), default="off", help="Flag de conteos públicos por barrio (Iteración D).")
+    parser.add_argument("--history", action="store_true", help="1.200 casos ficticios de 2024 (SE 5 a 20).")
     args = parser.parse_args(argv)
     temporary_root = Path(__file__).resolve().parents[1] / ".tmp"
     temporary_root.mkdir(exist_ok=True)
@@ -119,6 +153,7 @@ def main(argv=None):
                 import_neighborhoods(db, PUBLIC_NEIGHBORHOODS)
             seeded = seed_situation(db, reference=date(2026, 11, 22))
             sisa = seed_sisa(db, admin.id) if args.sisa else None
+            history = seed_history(db, admin.id) if args.history else None
             db.commit()
         listener = socket.socket()
         listener.bind(("127.0.0.1", args.port))
@@ -133,6 +168,8 @@ def main(argv=None):
             ready = {"port": listener.getsockname()[1], "fixture": "sigard-situacion-actual", "postgis": False, "seeded": seeded, "public_counts": args.public_counts}
             if sisa is not None:
                 ready["sisa"] = sisa
+            if history is not None:
+                ready["history"] = history
             print(json.dumps(ready, default=str), flush=True)
             await asyncio.gather(server.serve(sockets=[listener]), stop_on_input())
         try:

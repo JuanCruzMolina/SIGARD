@@ -186,6 +186,8 @@ try {
   assert.equal(await page.$eval('.excel-step[aria-current="step"] small', e => e.textContent), 'Paso actual', 'el paso actual se dice con texto')
   assert.equal(await page.$$eval('.excel-step', nodes => nodes.length), 3)
   assert.equal(await page.$eval('input[type="file"]', i => i.getAttribute('accept')), '.xlsx')
+  // La insignia aparece cuando termina su propia carga, después de la pantalla de subida.
+  await page.waitForSelector('.ui-breadcrumb-line .ui-badge')
   assert.ok(await page.$eval('.ui-breadcrumb-line .ui-badge', b => b.textContent.trim() === 'Datos ficticios'), 'insignia «Datos ficticios» (hay un caso ficticio reciente)')
   assert.ok(await tabReaches(page, '.excel-drop .ui-button-primary'), 'Elegir archivo alcanzable con Tab')
   assert.deepEqual(await page.$$eval('.excel-chips li', nodes => nodes.map(n => n.textContent.trim())), ['Apellido', 'Nombre', 'DNI / documento', 'Teléfono', 'Fecha de nacimiento'])
@@ -382,7 +384,7 @@ try {
   // 5. «Ver en el mapa»: la SE del lote, y el caso importado aparece en la ventana.
   await clickText('Ver en el mapa')
   await page.waitForFunction(() => location.pathname === '/admin/situacion' && new URL(location.href).searchParams.get('se') === '2026-45')
-  await page.waitForFunction(() => document.querySelector('.situation-filter-grid select')?.value === '2026-45')
+  await page.waitForFunction(() => document.querySelector('#situation-week')?.value === '2026-45')
   await page.waitForFunction(() => [...document.querySelectorAll('.situation-case-badges')].some(e => e.textContent.includes('Excel SISA')))
   checkpoint('«Ver en el mapa» abre SE 45 · 2026 y muestra casos con origen Excel SISA')
 
