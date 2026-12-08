@@ -5,7 +5,7 @@ Protocolo: skill `orquestador`. Complementa `docs/specs/admin-situacion-actual.m
 
 | Tarea | Modelo | Estado |
 |---|---|---|
-| 1. Backend: semanas con casos y casos del año | Haiku alto | pendiente |
+| 1. Backend: semanas con casos y casos del año | Haiku alto | validada |
 | 2. Mapa: selectores y vista de año completo | Sonnet medio | pendiente |
 | 3. Excel: abrir el año importado, y documentación | Haiku alto | pendiente |
 
@@ -79,11 +79,11 @@ No hay migraciones, tablas ni dependencias nuevas.
 - **Archivos:** `backend/app/situation.py`, `backend/app/situation_schemas.py`, `backend/tests/test_situation_weeks.py` (nuevo), `backend/README.md`.
 - **Reutilizar:** `_epi_week_bounds_or_422`, `_neighborhood_ref`, y `add_case`, `auth` y `add_user` de las pruebas actuales.
 - **Aceptación:**
-  - [ ] 401 sin token o con token falso, 403 sin rol admin y `Cache-Control: no-store`.
-  - [ ] Los casos retirados no cuentan ni se listan.
-  - [ ] 31/12/2023 figura en 2024 y 28/12/2025 en la SE 53 de 2025.
-  - [ ] La suma de `/weeks` de un año coincide con el `total` de ese año.
-  - [ ] Los años 2019 y 2027 responden 422; la respuesta anual no incluye `address`.
+  - [x] 401 sin token o con token falso, 403 sin rol admin y `Cache-Control: no-store`.
+  - [x] Los casos retirados no cuentan ni se listan.
+  - [x] 31/12/2023 figura en 2024 y 28/12/2025 en la SE 53 de 2025.
+  - [x] La suma de `/weeks` de un año coincide con el `total` de ese año.
+  - [x] Los años 2019 y 2027 responden 422; la respuesta anual no incluye `address`.
 - **Verificación:** `.\backend\.venv\Scripts\python.exe -B -m pytest backend/tests/test_situation_weeks.py backend/tests/test_situation_cases.py backend/tests/test_route_authorization.py -q -p no:cacheprovider`
 
 ### 2. Mapa: selectores y vista de año completo · Sonnet medio

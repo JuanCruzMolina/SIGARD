@@ -98,6 +98,8 @@ GET   /api/v1/admin/situation/cases
 POST  /api/v1/admin/situation/cases
 GET   /api/v1/admin/situation/cases/{case_id}
 PATCH /api/v1/admin/situation/cases/{case_id}
+GET   /api/v1/admin/situation/weeks                    # semanas epidemiológicas con casos activos y su cantidad
+GET   /api/v1/admin/situation/years/{epi_year}/cases   # casos activos de un año epidemiológico, sin dirección
 GET   /api/v1/admin/situation/summary
 GET   /api/v1/admin/situation/weather/{epi_year}/{epi_week}
 POST  /api/v1/admin/situation/weather
