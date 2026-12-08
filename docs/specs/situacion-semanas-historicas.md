@@ -72,6 +72,9 @@ Dos rutas nuevas de sólo lectura en `backend/app/situation.py`, con `get_curren
   Sólo casos `activo`, con orden descendente por fecha e id. Sin dirección ni campos de ventana. Un año válido sin casos
   responde 200 vacío; uno fuera del calendario, 422 con el mensaje de `epi_calendar`.
 
+- `POST /api/v1/admin/situation/imports/{id}/confirm` suma `latest_epi_year`: el año epidemiológico más reciente entre los
+  casos activos del lote, o `null` si no tiene. La revisión sólo devuelve las primeras 200 filas y no alcanza para saberlo.
+
 No hay migraciones, tablas ni dependencias nuevas.
 
 ## Tareas (de a una, con un commit local cada una)
@@ -105,14 +108,15 @@ Va a Sonnet porque cruza varios estados: semana, año, «Hasta», caso elegido y
 
 ### 3. Excel: abrir el año importado, y documentación · Haiku alto
 - **Archivos:**
-  - `frontend/src/pages/AdminSituacionExcel.jsx`, `frontend/src/services/situation.mjs` (`importMapPath` pasa a recibir el año y se agrega `reviewEpiYear`, basado en `reviewEpiKey`);
+  - `backend/app/situation_imports.py` y `backend/tests/test_situation_imports.py` (`latest_epi_year` en la confirmación);
+  - `frontend/src/pages/AdminSituacionExcel.jsx`, `frontend/src/services/situation.mjs` (`importMapPath` pasa a recibir el año; `reviewEpiKey` queda sin uso y se retira);
   - `frontend/security/situation-excel.test.mjs`, `frontend/scripts/situation-excel.browser.mjs`;
   - `docs/manuales/manual-administrador.md` §8, `docs/tecnica/arquitectura.md`, `docs/mvp-functional-status.md`, y una nota en `docs/specs/admin-situacion-actual.md` §6 que remita al SPEC nuevo.
 - **Aceptación:**
-  - [ ] «Ver en el mapa» abre `?anio=AAAA` con el año epidemiológico más reciente entre las filas válidas.
-  - [ ] Sin filas válidas abre `/admin/situacion`.
+  - [ ] «Ver en el mapa» abre `?anio=AAAA` con el año epidemiológico más reciente entre los casos importados, también si está después de la fila 200.
+  - [ ] Sin casos activos en el lote abre `/admin/situacion`.
   - [ ] El caso recién importado figura en el mapa del año y en su semana.
-- **Verificación:** `npm.cmd --prefix frontend run` con `test:situation`, `lint`, `build` y `test:situation:excel:browser`.
+- **Verificación:** `pytest backend/tests/test_situation_imports.py`, y `npm.cmd --prefix frontend run` con `test:situation`, `lint`, `build` y `test:situation:excel:browser`.
 
 ## Fuera de alcance
 
