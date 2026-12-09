@@ -4,8 +4,10 @@ Cada celda de una columna de caso se guarda ya normalizada y sin identidad: {"v"
 Así un remapeo revalida sin volver al archivo. Una celda con un dato que no sirve queda con v=null y un motivo fijo
 que no repite el valor. El mismo código valida la carga, el remapeo y la confirmación.
 
-Fecha de referencia: la FIS (fecha de inicio de síntomas) para todo caso importado, por decisión del responsable del
-01/12/2026. `confirmed_on` y `symptoms_on` del caso son ambos la FIS.
+Fecha de referencia: la FIS (fecha de inicio de síntomas), por decisión del responsable del 01/12/2026; `confirmed_on`
+y `symptoms_on` del caso son ambos la FIS. Si la FIS de una fila está vacía o es un relleno conocido (como «Sin dato»,
+«S/D» o «-»), se usa la fecha de toma de muestra (decisión del 09/12/2026): `confirmed_on` es la muestra y
+`symptoms_on` queda vacío, sin inventar una FIS.
 """
 
 import math
@@ -30,6 +32,9 @@ NUMBER_PATTERN = re.compile(r"[^\W_][\w ./-]*")  # «123», «123 B», «S/N»
 DATE_FORMATS = ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y")
 CONFIRMED = "confirmado"
 CONFIRMED_LABELS = ("caso confirmado", "confirmado")  # normalize_header de los valores aceptados
+# normalize_header de los rellenos de fecha que equivalen a «sin dato» (cubre «-», «*Sin dato*» y «S/D»).
+DATE_FILLERS = ("", "sin dato", "sin datos", "s d", "sd", "no informado")
+SOURCE_FIS, SOURCE_SAMPLE = "fis", "muestra"
 
 COORDINATES_INVALID = "Coordenadas inválidas"
 COORDINATES_NOT_NUMERIC = "Coordenadas no numéricas"
@@ -38,8 +43,10 @@ NO_LOCATION = "Sin coordenadas ni domicilio"
 NO_ADDRESS = "Sin domicilio"
 NUMBER_INVALID = f"Número de domicilio no válido: hasta {NUMBER_MAX_LENGTH} caracteres, como «123», «123 B» o «S/N»"
 FIS_INVALID = "Fecha de inicio de síntomas inválida"
-FIS_MISSING = "Sin fecha de inicio de síntomas"
+SAMPLE_INVALID = "Fecha de toma de muestra inválida"
+DATE_MISSING = "Sin fecha de inicio de síntomas ni de toma de muestra"
 EPI_WEEK_MISMATCH = "La SE FIS no coincide con la fecha"
+SAMPLE_WEEK_MISMATCH = "La SE de muestra no coincide con la fecha"
 NOT_CONFIRMED = "No es un caso confirmado"
 CLASSIFICATION_MISSING = "Sin clasificación"
 
@@ -149,6 +156,16 @@ def _street_number_cell(value) -> dict:
     return {"v": cleaned, "bad": None}
 
 
+def _date_cell(value, invalid: str) -> dict:
+    """Fecha ISO; un relleno conocido es «sin dato» (v=null, sin motivo); otro texto que no es fecha da `invalid`."""
+    day = _as_date(value)
+    if day is not None:
+        return {"v": day.isoformat(), "bad": None}
+    if isinstance(value, str) and normalize_header(value) in DATE_FILLERS:
+        return {"v": None, "bad": None}
+    return _bad(invalid)
+
+
 def _classification_cell(value) -> dict:
     if normalize_header(value) in CONFIRMED_LABELS:
         return {"v": CONFIRMED, "bad": None}
@@ -169,9 +186,10 @@ def normalize_cell(field: str, value) -> dict:
     if field == "street_number":
         return _street_number_cell(value)
     if field == "symptoms_on":
-        day = _as_date(value)
-        return _bad(FIS_INVALID) if day is None else {"v": day.isoformat(), "bad": None}
-    if field == "epi_week_fis":
+        return _date_cell(value, FIS_INVALID)
+    if field == "sampled_on":
+        return _date_cell(value, SAMPLE_INVALID)
+    if field in ("epi_week_fis", "epi_week_sample"):
         # Un texto no numérico se ignora (sin error): la SE se calcula con la fecha.
         return {"v": _as_int(value), "bad": None}
     if field == "classification":
@@ -228,6 +246,21 @@ def _address(by_field: dict) -> tuple[str | None, str | None]:
     return cleaned, None
 
 
+def _reference(by_field: dict) -> tuple[str | None, str | None, str | None]:
+    """(fecha ISO, origen, motivo) de la fecha de referencia de una fila.
+    Una FIS con dato que no sirve no tiene respaldo; la muestra sólo entra si la FIS no trae valor."""
+    fis, sample = by_field["symptoms_on"], by_field["sampled_on"]
+    if _bad_of(fis):
+        return None, None, _bad_of(fis)
+    if _value(fis) is not None:
+        return _value(fis), SOURCE_FIS, None
+    if _bad_of(sample):
+        return None, None, _bad_of(sample)
+    if _value(sample) is not None:
+        return _value(sample), SOURCE_SAMPLE, None
+    return None, None, None
+
+
 def evaluate(db: Session, cells: dict, providers: dict[str, int], today: date) -> tuple[str, str | None, dict | None]:
     """Estado, motivo y datos del caso de una fila. Sin efectos en la base."""
     by_field = _cells_for(cells, providers)
@@ -241,27 +274,29 @@ def evaluate(db: Session, cells: dict, providers: dict[str, int], today: date) -
         return ERROR, (NO_COORDINATES if address else NO_LOCATION), None
     if address is None:
         return ERROR, NO_ADDRESS, None
-    fis = by_field["symptoms_on"]
-    if _bad_of(fis):
-        return ERROR, _bad_of(fis), None
-    if _value(fis) is None:
-        return ERROR, FIS_MISSING, None
+    reference, source, problem = _reference(by_field)
+    if problem:
+        return ERROR, problem, None
+    if reference is None:
+        return ERROR, DATE_MISSING, None
     classification = by_field["classification"]  # sin columna, se asume confirmado
     if _bad_of(classification):
         return ERROR, _bad_of(classification), None
     if classification is not None and _value(classification) is None:
         return ERROR, CLASSIFICATION_MISSING, None
-    day = date.fromisoformat(_value(fis))
+    day = date.fromisoformat(reference)
     errors, facts = situation.case_rules(
         db, latitude=location[0], longitude=location[1], address=address,
-        confirmed_on=day, symptoms_on=day, notified_on=None, epi_year=None, epi_week=None,
+        confirmed_on=day, symptoms_on=day if source == SOURCE_FIS else None, notified_on=None, epi_year=None, epi_week=None,
         neighborhood_id=None, today=today,
     )
     if errors:
         return ERROR, errors[0][1], None
-    reported = _value(by_field["epi_week_fis"])
+    from_fis = source == SOURCE_FIS
+    reported = _value(by_field["epi_week_fis" if from_fis else "epi_week_sample"])
     if reported is not None and reported != facts["epi_week"]:
-        return ERROR, EPI_WEEK_MISMATCH, None
+        return ERROR, (EPI_WEEK_MISMATCH if from_fis else SAMPLE_WEEK_MISMATCH), None
+    facts["reference_source"] = source  # no se guarda en confirmed_cases
     return VALID, None, facts
 
 
@@ -298,12 +333,18 @@ def classify(db: Session, rows: list[CaseImportRow], providers: dict[str, int], 
     return valid
 
 
+def reference_source_of(row: CaseImportRow, providers: dict[str, int]) -> str | None:
+    """Origen («fis» o «muestra») de la fecha de referencia de una fila del staging, o None si no tiene."""
+    return _reference(_cells_for(row.cells_json, providers))[1]
+
+
 def row_view(row: CaseImportRow, providers: dict[str, int], neighborhood_names: dict[int, str]) -> dict:
     """Vista de una fila para la pantalla: sólo campos del caso, nunca columnas de identidad.
-    `symptoms_on` es la FIS, que es también la fecha de referencia del caso importado."""
+    `symptoms_on` es la FIS o null; `reference_date` y `reference_source` son la fecha usada y su origen."""
     by_field = _cells_for(row.cells_json, providers)
     location, _problem = _location(by_field)
     address, _problem = _address(by_field)
+    reference, source, _problem = _reference(by_field)
     neighborhood = None
     if row.neighborhood_id in neighborhood_names:
         neighborhood = {"id": row.neighborhood_id, "name": neighborhood_names[row.neighborhood_id]}
@@ -311,4 +352,5 @@ def row_view(row: CaseImportRow, providers: dict[str, int], neighborhood_names: 
         "source_row": row.source_row, "status": row.status, "reason": row.reason,
         "latitude": location[0] if location else None, "longitude": location[1] if location else None,
         "address": address, "symptoms_on": _value(by_field["symptoms_on"]), "neighborhood": neighborhood,
+        "reference_date": reference, "reference_source": source,
     }

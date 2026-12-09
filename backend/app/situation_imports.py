@@ -6,7 +6,8 @@ valores de identidad: el staging sólo tiene celdas normalizadas de columnas de 
 Al confirmar, las filas válidas salen del staging (ya son casos); error y duplicadas quedan para errors.csv.
 Los lotes sin importar (validado o fallido) con más de STALE_DAYS se purgan al crear un lote nuevo.
 Cambiar de hoja = volver a enviar el archivo con otro `sheet`, que crea un lote nuevo (el archivo no se guarda).
-La fecha de referencia de los casos importados es la FIS (decisión del responsable del 01/12/2026).
+La fecha de referencia de los casos importados es la FIS (decisión del responsable del 01/12/2026); la fila sin FIS
+usa la fecha de toma de muestra (decisión del 09/12/2026) y el lote registra el origen: fis, muestra o mixta.
 Todas las rutas exigen `get_current_admin`; `Cache-Control: no-store` lo aplica `main.py`.
 """
 
@@ -29,7 +30,10 @@ from .models import CaseImportBatch, CaseImportRow, ConfirmedCase, ConfirmedCase
 from .security import get_current_admin
 from .situation_schemas import ImportMappingUpdate, as_utc
 from .sisa_columns import CASE, IDENTITY
-from .sisa_rows import AVAILABLE, DUPLICATE, ERROR, USED, VALID, classify, existing_keys, normalize_cell, providers_of, row_view
+from .sisa_rows import (
+    AVAILABLE, DUPLICATE, ERROR, SOURCE_FIS, SOURCE_SAMPLE, USED, VALID, classify, existing_keys, normalize_cell,
+    providers_of, reference_source_of, row_view,
+)
 from .sisa_workbook import (
     ImportFileError, TEMPLATE_NAME, UploadedFile, XLSX_MIME, build_template, read_sheets, read_upload,
 )
@@ -41,9 +45,9 @@ LIST_LIMIT = 10
 STALE_DAYS = 7
 STALE_STATUSES = ("validado", "fallido")
 ENTRY_IDENTITY, ENTRY_IGNORED = "identidad", "ignorada"
-REFERENCE_FIS = "fis"
+REFERENCE_FIS, REFERENCE_MIXED = SOURCE_FIS, "mixta"
 DELETE_ONLY_IMPORTED = "Sólo se borra una carga importada"
-CSV_HEADERS = ["fila", "estado", "motivo", "latitud", "longitud", "domicilio", "fis"]
+CSV_HEADERS = ["fila", "estado", "motivo", "latitud", "longitud", "domicilio", "fis", "toma_muestra", "origen_fecha"]
 
 
 def safe_cell(value):
@@ -57,12 +61,24 @@ def safe_cell(value):
 
 # ---------------------------------------------------------------- vistas
 
-def _batch_out(batch: CaseImportBatch) -> dict:
+def _rows_sample(db: Session, batch: CaseImportBatch) -> int:
+    """Filas válidas del lote cuya fecha de referencia es la toma de muestra. Un lote validado las cuenta en el
+    staging; uno importado, en sus casos (los de muestra no tienen `symptoms_on`)."""
+    if batch.status == "validado":
+        providers = providers_of(batch.mapping_json)
+        return sum(1 for row in _rows(db, batch.id) if row.status == VALID and reference_source_of(row, providers) == SOURCE_SAMPLE)
+    return db.scalar(
+        select(func.count()).select_from(ConfirmedCase).where(ConfirmedCase.batch_id == batch.id, ConfirmedCase.symptoms_on.is_(None))
+    ) or 0
+
+
+def _batch_out(db: Session, batch: CaseImportBatch) -> dict:
     return {
         "id": batch.id, "code": batch.code, "file_name": batch.file_name, "file_sha256": batch.file_sha256,
         "status": batch.status, "rows_read": batch.rows_read, "rows_valid": batch.rows_valid,
         "rows_error": batch.rows_error, "rows_duplicate": batch.rows_duplicate,
         "sheet": batch.sheet_name, "reference_date_source": batch.reference_date_source,
+        "rows_sample": _rows_sample(db, batch),
         "ignored_columns": batch.ignored_columns,
         "created_at": as_utc(batch.created_at),
         "finished_at": as_utc(batch.finished_at) if batch.finished_at else None,
@@ -89,7 +105,7 @@ def _rows(db: Session, batch_id: int) -> list[CaseImportRow]:
 def _payload(db: Session, batch: CaseImportBatch, rows: list[CaseImportRow] | None) -> dict:
     """Respuesta de preview, mapeo, confirmación y estado. `rows` (primeras 200) sólo cuando se pasan."""
     out = {
-        "batch": _batch_out(batch),
+        "batch": _batch_out(db, batch),
         "mapping": [dict(entry) for entry in batch.mapping_json],
         "counts": _counts(batch),
         # Sólo nombres de columnas reconocidas sin uso o no reconocidas: nunca se leen sus valores.
@@ -125,6 +141,17 @@ def _set_counts(batch: CaseImportBatch, rows: list[CaseImportRow]) -> None:
     batch.rows_duplicate = sum(1 for row in rows if row.status == DUPLICATE)
 
 
+def _set_reference_source(batch: CaseImportBatch, valid: list) -> None:
+    """Origen de la fecha de referencia del lote, según las filas válidas que devolvió `classify`."""
+    sources = {facts["reference_source"] for _row, facts in valid}
+    if sources == {SOURCE_FIS, SOURCE_SAMPLE}:
+        batch.reference_date_source = REFERENCE_MIXED
+    elif sources == {SOURCE_SAMPLE}:
+        batch.reference_date_source = SOURCE_SAMPLE
+    else:
+        batch.reference_date_source = REFERENCE_FIS
+
+
 # ---------------------------------------------------------------- preview
 
 def _entry(column: int, source: str, target: str | None, status: str) -> dict:
@@ -157,8 +184,8 @@ def _require_columns(providers: dict[str, int]) -> None:
             status_code=422,
             detail="El archivo no tiene columnas de domicilio (calle y número, o domicilio).",
         )
-    if "symptoms_on" not in providers:
-        raise HTTPException(status_code=422, detail="Falta la columna Fecha de inicio de síntomas (FIS).")
+    if "symptoms_on" not in providers and "sampled_on" not in providers:
+        raise HTTPException(status_code=422, detail="Falta la columna Fecha de inicio de síntomas (FIS) o Fecha de toma de muestra.")
 
 
 def _next_code(db: Session, today) -> str:
@@ -204,7 +231,7 @@ def _create_batch(db: Session, admin: User, upload: UploadedFile) -> dict:
     ]
     db.add_all(rows)
     db.flush()
-    classify(db, rows, providers_of(mapping), today, existing_keys(db))
+    _set_reference_source(batch, classify(db, rows, providers_of(mapping), today, existing_keys(db)))
     _set_counts(batch, rows)
     db.commit()
     out = _payload(db, batch, rows)
@@ -244,7 +271,7 @@ def list_imports(db: Session = Depends(get_db), _: User = Depends(get_current_ad
     batches = db.scalars(
         select(CaseImportBatch).order_by(CaseImportBatch.created_at.desc(), CaseImportBatch.id.desc()).limit(LIST_LIMIT)
     ).all()
-    return {"items": [_batch_out(batch) for batch in batches]}
+    return {"items": [_batch_out(db, batch) for batch in batches]}
 
 
 @router.get("/imports/{batch_id}")
@@ -296,7 +323,7 @@ def update_mapping(
             entry["status"] = USED if entry["column"] == payload.column else AVAILABLE
     batch.mapping_json = mapping
     rows = _rows(db, batch.id)
-    classify(db, rows, providers_of(mapping), situation.argentina_today(), existing_keys(db))
+    _set_reference_source(batch, classify(db, rows, providers_of(mapping), situation.argentina_today(), existing_keys(db)))
     _set_counts(batch, rows)
     db.commit()
     return _payload(db, batch, rows)
@@ -317,6 +344,7 @@ def _import_rows(db: Session, batch: CaseImportBatch, admin: User) -> dict:
             created_by=admin.id, created_at=now, updated_at=now,
         ))
     _set_counts(batch, rows)
+    _set_reference_source(batch, valid)
     batch.status = "importado"
     batch.finished_at = now
     # La auditoría guarda sólo el código del lote y los conteos: nunca valores de los casos.
@@ -446,7 +474,7 @@ def delete_import(batch_id: int, db: Session = Depends(get_db), admin: User = De
         db.rollback()
         raise HTTPException(status_code=500, detail="No se pudo borrar la carga y no se cambió ningún caso.") from None
     db.refresh(batch)
-    return _batch_out(batch)
+    return _batch_out(db, batch)
 
 
 # ---------------------------------------------------------------- reporte de errores
@@ -467,6 +495,7 @@ def errors_csv(batch_id: int, db: Session = Depends(get_db), _: User = Depends(g
         view = row_view(row, providers, {})
         writer.writerow([safe_cell(value) for value in (
             row.source_row, row.status, row.reason, view["latitude"], view["longitude"], view["address"], view["symptoms_on"],
+            view["reference_date"] if view["reference_source"] == SOURCE_SAMPLE else None, view["reference_source"],
         )])
     return Response(
         content=stream.getvalue(),

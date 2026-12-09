@@ -160,7 +160,7 @@ EXPECTED_REASONS = {
     16: "No incluyas DNI: el reporte debe ser anónimo",
     17: "Coordenadas inválidas",
     18: "No es un caso confirmado",
-    19: "Sin fecha de inicio de síntomas",
+    19: "Sin fecha de inicio de síntomas ni de toma de muestra",
 }
 
 
