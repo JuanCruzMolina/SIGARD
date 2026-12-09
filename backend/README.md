@@ -33,6 +33,10 @@ instancia FastAPI fija `127.0.0.1:8765`. Desde F2 (22/11/2026) ese lanzador fue 
 el único módulo predictivo activo se sirve en la API administrativa local (8767) sólo con
 sesión de administrador; ver `docs/predictive-module-final.md` («Decisión F2»).
 
+La API local (`app/alerts_local.py`, modos `serve`, `session` y `create-admin`) crea el esquema con el ORM, que no agrega
+columnas a tablas ya existentes: al iniciar, `upgrade_local_schema` ejecuta la migración `20261209_01_case_import_deletion`
+sobre un SQLite previo al que le falten las columnas del borrado de cargas, sin perder filas. Es idempotente.
+
 El panel local de análisis reutiliza esa instancia con dos consultas GET de
 sólo lectura: `/api/v1/research/spatial/evaluation` proyecta las seis métricas
 comparativas A/B ya guardadas por partición, y
