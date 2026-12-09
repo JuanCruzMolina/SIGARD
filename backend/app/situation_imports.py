@@ -42,6 +42,7 @@ STALE_DAYS = 7
 STALE_STATUSES = ("validado", "fallido")
 ENTRY_IDENTITY, ENTRY_IGNORED = "identidad", "ignorada"
 REFERENCE_FIS = "fis"
+DELETE_ONLY_IMPORTED = "Sólo se borra una carga importada"
 CSV_HEADERS = ["fila", "estado", "motivo", "latitud", "longitud", "domicilio", "fis"]
 
 
@@ -65,6 +66,8 @@ def _batch_out(batch: CaseImportBatch) -> dict:
         "ignored_columns": batch.ignored_columns,
         "created_at": as_utc(batch.created_at),
         "finished_at": as_utc(batch.finished_at) if batch.finished_at else None,
+        "deleted_at": as_utc(batch.deleted_at) if batch.deleted_at else None,
+        "deleted_cases": batch.deleted_cases,
     }
 
 
@@ -367,6 +370,83 @@ def confirm_import(batch_id: int, db: Session = Depends(get_db), admin: User = D
             status_code=500,
             detail="La importación falló y no se guardó ningún caso. Subí el archivo nuevamente.",
         ) from None
+
+
+# ---------------------------------------------------------------- borrado de una carga
+
+def _imported_batch(db: Session, batch_id: int) -> CaseImportBatch:
+    batch = _load(db, batch_id)
+    if batch.status != "importado":
+        raise HTTPException(status_code=409, detail=DELETE_ONLY_IMPORTED)
+    return batch
+
+
+def _epi(year: int | None, week: int | None) -> dict | None:
+    return None if year is None else {"epi_year": year, "epi_week": week}
+
+
+@router.get("/imports/{batch_id}/withdrawal")
+def withdrawal_summary(batch_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_admin)):
+    """Resumen previo al borrado: qué se retiraría. Sólo cuenta casos activos del lote."""
+    batch = _imported_batch(db, batch_id)
+    active = (ConfirmedCase.batch_id == batch.id, ConfirmedCase.status == "activo")
+    edited = db.scalar(
+        select(func.count(func.distinct(ConfirmedCaseAudit.case_id)))
+        .join(ConfirmedCase, ConfirmedCase.id == ConfirmedCaseAudit.case_id)
+        .where(*active, ConfirmedCaseAudit.action == "update")
+    )
+    # (año, semana) se ordena como par: el mínimo y el máximo son los de la primera y la última SE.
+    first = db.execute(select(ConfirmedCase.epi_year, ConfirmedCase.epi_week).where(*active)
+                       .order_by(ConfirmedCase.epi_year, ConfirmedCase.epi_week).limit(1)).first()
+    last = db.execute(select(ConfirmedCase.epi_year, ConfirmedCase.epi_week).where(*active)
+                      .order_by(ConfirmedCase.epi_year.desc(), ConfirmedCase.epi_week.desc()).limit(1)).first()
+    return {
+        "batch_id": batch.id, "file_name": batch.file_name, "created_at": as_utc(batch.created_at),
+        "active_cases": db.scalar(select(func.count()).select_from(ConfirmedCase).where(*active)),
+        "edited_cases": edited,
+        "first_epi": _epi(*first) if first else None,
+        "last_epi": _epi(*last) if last else None,
+    }
+
+
+def _lock_imported(db: Session, batch: CaseImportBatch) -> None:
+    """Como `_lock_validated`, para `importado`: dos borrados en paralelo no retiran ni auditan dos veces (el segundo: 409)."""
+    locked = db.execute(
+        update(CaseImportBatch)
+        .where(CaseImportBatch.id == batch.id, CaseImportBatch.status == "importado")
+        .values(status="importado")
+    ).rowcount
+    if not locked:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=DELETE_ONLY_IMPORTED)
+    db.refresh(batch)
+
+
+@router.delete("/imports/{batch_id}")
+def delete_import(batch_id: int, db: Session = Depends(get_db), admin: User = Depends(get_current_admin)):
+    """Retira los casos activos del lote (con auditoría `withdraw`) y lo marca `borrado`, todo en una transacción."""
+    batch = _imported_batch(db, batch_id)
+    _lock_imported(db, batch)
+    try:
+        now = utcnow()
+        case_ids = list(db.scalars(
+            select(ConfirmedCase.id).where(ConfirmedCase.batch_id == batch.id, ConfirmedCase.status == "activo").order_by(ConfirmedCase.id)
+        ).all())
+        if case_ids:
+            db.execute(update(ConfirmedCase).where(ConfirmedCase.id.in_(case_ids)).values(status="retirado", updated_at=now))
+            changes = json.dumps({"status": {"from": "activo", "to": "retirado"}, "batch": batch.code}, ensure_ascii=False)
+            db.add_all(
+                ConfirmedCaseAudit(case_id=case_id, actor_id=admin.id, action="withdraw", changes_json=changes, created_at=now)
+                for case_id in case_ids
+            )
+        batch.status = "borrado"
+        batch.deleted_at, batch.deleted_by, batch.deleted_cases = now, admin.id, len(case_ids)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="No se pudo borrar la carga y no se cambió ningún caso.") from None
+    db.refresh(batch)
+    return _batch_out(batch)
 
 
 # ---------------------------------------------------------------- reporte de errores

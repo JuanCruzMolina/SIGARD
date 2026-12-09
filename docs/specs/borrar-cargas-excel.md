@@ -5,7 +5,7 @@ Protocolo: skill `orquestador`. Complementa `docs/specs/admin-situacion-actual.m
 
 | Tarea | Modelo | Estado |
 |---|---|---|
-| 1. Backend: borrar una carga y duplicados sólo contra activos | Sonnet medio | pendiente |
+| 1. Backend: borrar una carga y duplicados sólo contra activos | Sonnet medio | validada |
 | 2. Excel: botón, diálogo y estado «Borrada», y documentación | Haiku alto | pendiente |
 
 ## Contexto
