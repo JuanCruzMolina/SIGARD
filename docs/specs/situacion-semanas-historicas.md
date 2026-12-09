@@ -9,6 +9,7 @@ Protocolo: skill `orquestador`. Complementa `docs/specs/admin-situacion-actual.m
 | 2. Mapa: selectores y vista de año completo | Sonnet medio | validada |
 | 3. Excel: abrir el año importado, y documentación | Haiku alto | validada |
 | 4. Panel lateral: listas con desplazamiento propio | Haiku alto | validada |
+| 5. Mapa: marcar el barrio elegido, sin recuadro | Sonnet medio | pendiente |
 
 ## Contexto
 
@@ -140,6 +141,39 @@ su propia barra de desplazamiento.
   - [x] «Casos por semana» se comporta igual. Una lista corta no muestra barra.
   - [x] Sin desborde horizontal de la página ni de la lista a 375, 1024 y 1440 px.
 - **Verificación:** `npm.cmd --prefix frontend run` con `test:situation`, `lint`, `build`, `test:situation:browser` y `test:situation:year:browser`.
+
+### 5. Mapa: marcar el barrio elegido, sin recuadro · Sonnet medio
+Pedido del responsable (09/12/2026): al hacer clic en un barrio aparece un rectángulo alrededor. Sólo debe marcarse el barrio.
+
+**Causa.** Leaflet agrega eventos de foco a cada forma con tooltip. Al hacer clic, la forma recibe el foco y el navegador
+dibuja su contorno, que en SVG es el rectángulo que la contiene. Hoy el mapa no tiene ninguna marca de barrio elegido.
+- **Archivos:** `frontend/src/components/SituationMap.jsx`, `frontend/src/components/SituationLocationMap.jsx`,
+  `frontend/src/services/situation.mjs`, `frontend/src/pages/AdminSituacion.css`, `frontend/src/pages/AdminSituacionCargar.css`,
+  `frontend/security/situation.test.mjs`, `frontend/scripts/situation.browser.mjs`, `situation-year.browser.mjs` y
+  `situation-cargar.browser.mjs`, `docs/manuales/manual-administrador.md` (§8, sólo la viñeta «Mapa»).
+- **Contrato:**
+  - **Sin recuadro:** `outline: none` sólo para `path.leaflet-interactive` dentro de `.situation-map` y `.carga-map`. El contenedor
+    del mapa, los botones de zoom y el pin arrastrable conservan su foco visible.
+  - **Teclado:** barrios y puntos SVG llevan `tabindex="-1"`, como en `NeighborhoodMap.jsx`: sin contorno no pueden ser paradas de
+    Tab. El acceso por teclado ya está en el filtro «Barrio» y en la lista de casos.
+  - **Marca (mapa de situación):** clic en un barrio lo marca con borde continuo `#0b4f4b` de 4 px y relleno del mismo color al 15 %
+    (`dashArray: null`). Hay uno solo marcado. Otro clic en él, o un clic fuera de todo barrio, quita la marca.
+  - La marca es sólo visual: no filtra, no mueve el mapa, no cambia el caso elegido y no va a la URL.
+  - **Semana y año completo:** en el año, el canvas de puntos cubre los barrios y ellos no reciben el clic. Por eso se usa un solo
+    `click` del mapa, con una función pura `neighborhoodAt(geojson, lat, lng)` en `situation.mjs`: devuelve el `id` del barrio
+    o `null`. Admite `Polygon` y `MultiPolygon` con huecos y geometría nula; si hay superposición, gana el último de la lista.
+  - Clic en un caso: sólo elige el caso, sin tocar la marca (`bubblingMouseEvents: false` en los puntos SVG y canvas).
+  - No usar `bringToFront`: en la vista de semana, los barrios taparían los casos. No volver a montar la capa al marcar: cambia su estilo.
+  - Con la capa «Delimitación de barrios» apagada, un clic no marca nada.
+  - **Mini-mapa de carga:** sólo se quita el recuadro. El clic sigue ubicando el punto.
+- **Aceptación:**
+  - [ ] Clic real en un barrio, en semana y en año completo: queda marcado sólo ese barrio y ningún `path` tiene contorno.
+  - [ ] Otro barrio reemplaza la marca; el mismo barrio o un clic afuera la quita. El encuadre y los casos no cambian.
+  - [ ] Clic en un caso abre su detalle, sin recuadro, y conserva la marca del barrio.
+  - [ ] Tab no se detiene en barrios ni puntos; el zoom conserva el foco visible.
+  - [ ] En «Cargar caso», clic en un barrio ubica el punto sin recuadro.
+  - [ ] `neighborhoodAt` tiene pruebas con polígono, multipolígono, hueco, superposición, geometría nula y punto exterior.
+- **Verificación:** `npm.cmd --prefix frontend run` con `test:situation`, `lint`, `build`, `test:situation:browser`, `test:situation:year:browser` y `test:situation:cargar:browser`.
 
 ## Fuera de alcance
 
