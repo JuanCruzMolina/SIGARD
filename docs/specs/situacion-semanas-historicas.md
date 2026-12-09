@@ -8,6 +8,7 @@ Protocolo: skill `orquestador`. Complementa `docs/specs/admin-situacion-actual.m
 | 1. Backend: semanas con casos y casos del año | Haiku alto | validada |
 | 2. Mapa: selectores y vista de año completo | Sonnet medio | validada |
 | 3. Excel: abrir el año importado, y documentación | Haiku alto | validada |
+| 4. Panel lateral: listas con desplazamiento propio | Haiku alto | en curso |
 
 ## Contexto
 
@@ -117,6 +118,28 @@ Va a Sonnet porque cruza varios estados: semana, año, «Hasta», caso elegido y
   - [x] Sin casos activos en el lote abre `/admin/situacion`.
   - [x] El caso recién importado figura en el mapa del año y en su semana.
 - **Verificación:** `pytest backend/tests/test_situation_imports.py`, y `npm.cmd --prefix frontend run` con `test:situation`, `lint`, `build` y `test:situation:excel:browser`.
+
+### 4. Panel lateral: listas con desplazamiento propio · Haiku alto
+Pedido del responsable (08/12/2026): con muchos casos, «Casos en la ventana» alarga toda la pantalla. La lista debe tener
+su propia barra de desplazamiento.
+- **Archivos:** `frontend/src/pages/AdminSituacion.jsx` y `.css`, `frontend/scripts/situation-year.browser.mjs`,
+  `docs/manuales/manual-administrador.md` (§8, sólo la viñeta «Lista de casos en la ventana» y la frase del panel en «Vista de año completo»).
+- **Contrato:**
+  - Un contenedor `.situation-list-scroll` con `max-height: min(360px, 60vh)` y `overflow-y: auto`. Con pocas filas, la tarjeta
+    se ajusta al contenido y no muestra barra. Rige en todos los anchos.
+  - En `CaseListCard` envuelve la lista en ventana y la sección «Fuera de ventana»: una sola barra para ambas. En
+    `WeekSummaryCard` envuelve la lista de semanas. Título, subtítulo y estados vacíos quedan afuera, siempre visibles.
+  - Al abrir un caso y cerrar su detalle, la lista vuelve a la posición en la que estaba. Al cambiar de semana, año, fechas,
+    ventana, barrio o capa «Fuera de ventana», empieza arriba.
+  - El foco de las filas se ve completo dentro del contenedor (contorno hacia adentro). La barra no tapa las insignias.
+  - Se listan todos los casos: sin paginar, recortar ni virtualizar. No cambian la API, el mapa ni el detalle.
+- **Aceptación:**
+  - [ ] Con `--history`, una semana de 2024 con muchos casos muestra la lista con barra propia y alto máximo de 360 px, con todas las filas.
+  - [ ] Se llega a la última fila con la rueda y con Tab, y queda visible dentro del contenedor.
+  - [ ] Cerrar el detalle conserva la posición; cambiar de semana o de barrio vuelve arriba.
+  - [ ] «Casos por semana» se comporta igual. Una lista corta no muestra barra.
+  - [ ] Sin desborde horizontal de la página ni de la lista a 375, 1024 y 1440 px.
+- **Verificación:** `npm.cmd --prefix frontend run` con `test:situation`, `lint`, `build`, `test:situation:browser` y `test:situation:year:browser`.
 
 ## Fuera de alcance
 
