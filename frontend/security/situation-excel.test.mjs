@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import {
   batchBadgeLabel, batchTone, coordsText, createSituationApi, errorsFileName, epiWeekNumber, filterRows, IMPORT_MAX_BYTES, importButtonLabel,
-  importCounts, importMapPath, importProblem, ignoredLabels, ignoredText, IMPORT_TABS, mappingChoice, mappingPatch, mappingStatus, reviewEpiKey,
+  importCounts, importMapPath, importProblem, ignoredLabels, ignoredText, IMPORT_TABS, mappingChoice, mappingPatch, mappingStatus,
   rowsCaption, saveBlob, tabCount, TEMPLATE_FILE_NAME, validateImportFile,
 } from '../src/services/situation.mjs'
 
@@ -73,20 +73,15 @@ test('estados de lote y de columnas: texto además del color, columnas ignoradas
   assert.equal(errorsFileName('SISA-2026-11-20-01'), 'sigard-importacion-SISA-2026-11-20-01-errores.csv')
 })
 
-test('filas y mapa: coordenadas con signo menos, SE de la fecha, SE más reciente y ruta del mapa', () => {
+test('filas y mapa: coordenadas con signo menos, SE de la fecha y ruta del mapa tras importar (año)', () => {
   assert.equal(coordsText(-29.41023, -66.86114), '−29.4102, −66.8611')
   assert.equal(coordsText(null, -66.8), '—')
   assert.equal(epiWeekNumber('2026-11-19'), 46)
   assert.equal(epiWeekNumber(null), '—')
-  const rows = [
-    { status: 'valida', symptoms_on: '2026-11-02' },
-    { status: 'valida', symptoms_on: '2026-11-12' },
-    { status: 'error', symptoms_on: '2026-12-20' },
-  ]
-  assert.equal(reviewEpiKey(rows), '2026-45', 'sólo cuentan las válidas; la SE de la más reciente')
-  assert.equal(reviewEpiKey([]), '')
-  assert.equal(importMapPath('2026-45'), '/admin/situacion?se=2026-45')
-  assert.equal(importMapPath(''), '/admin/situacion')
+  assert.equal(importMapPath(2026), '/admin/situacion?anio=2026')
+  assert.equal(importMapPath(2024), '/admin/situacion?anio=2024')
+  assert.equal(importMapPath(null), '/admin/situacion', 'sin casos activos en el lote')
+  assert.equal(importMapPath(undefined), '/admin/situacion')
 })
 
 test('mapeo: sólo se cambia la columna que provee un campo del caso, con la forma que acepta la API', () => {
@@ -275,7 +270,7 @@ test('contrato v2: hoja elegida reenvía el campo sheet, FIS como referencia, co
   assert.equal(m.referenceDateOf({ symptoms_on: '2026-11-03', confirmed_on: '2026-11-10' }), '2026-11-03')
   assert.equal(m.referenceDateOf({ confirmed_on: '2026-11-10' }), '', 'la API ya no envía la fecha de confirmación en las filas')
   assert.equal(m.referenceDateOf({}), '')
-  assert.equal(m.reviewEpiKey([{ status: 'valida', symptoms_on: '2026-11-03', confirmed_on: '2026-11-30' }]), '2026-44', 'la SE sale del FIS (03/11 es SE 44)')
+  assert.equal(m.epiWeekKey(m.referenceDateOf({ status: 'valida', symptoms_on: '2026-11-03', confirmed_on: '2026-11-30' })), '2026-44', 'la SE sale del FIS (03/11 es SE 44)')
   assert.match(m.FIS_NOTE, /fecha de inicio de síntomas \(FIS\)/)
   assert.equal(m.fileMetaText({ rows_read: 16, created_at: '2026-12-01T13:12:00Z' }, 'Casos SE46'), '16 filas · se lee la hoja «Casos SE46» · subido 01/12 10:12')
   assert.match(m.fileMetaText({ rows_read: 3, created_at: '2026-12-01T13:12:00Z' }), /se lee la primera hoja/)

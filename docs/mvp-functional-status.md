@@ -44,6 +44,21 @@ Cierre funcional del 21/10/2026: rama `entrenamiento-ML`. Alcance: prototipo aca
 no sistema sanitario operativo. Esta matriz contrasta documentación con código;
 no toma los estados históricos del plan como prueba de implementación.
 
+## Situación actual · semanas históricas en el mapa (admin) — 08/12/2026
+
+Estado: **implementada y probada con SQLite y datos ficticios**. PostGIS sigue pendiente (ítem 17 de limitaciones).
+SPEC `docs/specs/situacion-semanas-historicas.md`.
+
+- **Backend (sin migración):** `GET /api/v1/admin/situation/weeks` (semanas con casos activos y su cantidad) y
+  `GET /api/v1/admin/situation/years/{epi_year}/cases` (casos activos del año, sin dirección). La confirmación de una
+  importación suma `latest_epi_year`.
+- **Frontend:** selector de año y de semana con cantidades en `/admin/situacion`, y vista de año completo (mapa en canvas
+  y resumen por semana). «Ver en el mapa», tras importar, abre el año más reciente del lote (`?anio=AAAA`).
+- **Pruebas:** `test_situation_weeks.py`, `test_situation_imports.py`, `test:situation`, `test:situation:year:browser` y
+  `test:situation:excel:browser`, todas con SQLite y datos ficticios. No se leyó `data/` ni se inició PostGIS.
+- **Límites:** la cantidad de una semana cuenta sus casos propios en toda la ciudad; el mapa de esa semana usa la ventana
+  de transmisión, así que puede mostrar otro número.
+
 ## Situación actual · Iteración D (mapa público por barrio, D1–D3) — 01/12/2026
 
 Estado: **implementada y probada sólo con datos ficticios; apagada por defecto**. La ciudadanía no ve conteos por barrio

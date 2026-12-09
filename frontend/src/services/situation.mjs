@@ -672,12 +672,6 @@ export function epiWeekNumber(iso) {
   return ISO_DATE.test(iso || '') ? epiWeekOf(iso).week : '—'
 }
 
-// SE de la fecha confirmada más reciente entre las filas válidas (la que usa «Ver en el mapa»).
-export function reviewEpiKey(rows = []) {
-  const dates = rows.filter(row => row.status === 'valida' && referenceDateOf(row)).map(referenceDateOf).sort()
-  return dates.length ? epiWeekKey(dates.at(-1)) : ''
-}
-
 // Fecha de referencia de una fila: el FIS (la API no envía fecha de confirmación en las filas).
 export function referenceDateOf(row) {
   return row?.symptoms_on || ''
@@ -698,8 +692,9 @@ export function unusedLabels(columns = []) {
     .filter(Boolean)
 }
 
-export function importMapPath(epiKey) {
-  return epiKey ? `/admin/situacion?${new URLSearchParams({ se: epiKey })}` : '/admin/situacion'
+// «Ver en el mapa» tras importar: abre el año completo (?anio=AAAA); sin casos activos, la pantalla sin parámetros.
+export function importMapPath(epiYear) {
+  return epiYear ? `/admin/situacion?${new URLSearchParams({ anio: String(epiYear) })}` : '/admin/situacion'
 }
 
 // Opciones válidas de la columna para su campo (la API sólo cambia la columna que provee un campo).

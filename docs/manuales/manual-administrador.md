@@ -388,17 +388,21 @@ la ubicación exacta de los casos nunca se publica en el mapa ciudadano.
 
 **Filtros**
 
-- **Semana epidemiológica:** por defecto, la actual.
+- **Año:** elegí entre los años con casos activos, el año actual y el elegido. Al cambiar de año se abre «Todas las semanas» de ese año.
+- **Semana epidemiológica:** por defecto, la actual. El selector ofrece **Todas las semanas · N casos** y después las semanas con casos, de la más reciente a la más antigua, con su cantidad (por ejemplo, «SE 12 · 34 casos»). Además aparecen la SE actual, en su año, y la elegida, aunque no tengan casos.
+- **Cantidades:** cuentan los casos activos propios de cada semana en toda la ciudad. El mapa de una semana usa la ventana de transmisión, así que puede mostrar otra cantidad. Para ver una semana sin casos propios (por ejemplo, para cargar su clima), completá «Hasta» con una fecha de esa semana.
 - **Confirmados entre:** «Desde» y «Hasta». No se puede elegir una fecha posterior a hoy. Si completás
   «Hasta», esa fecha es la de referencia (si es posterior a hoy, vale hoy), el selector de semana queda fijo
   y muestra la semana de esa fecha. Si no, se usa la semana elegida.
 - **Calendario.** Si hoy queda después del 02/01/2027, el calendario epidemiológico validado no llega hasta
-  hoy: la pantalla avisa, no hay semana para elegir y se muestran los casos por fecha con «Confirmados entre».
+  hoy: la pantalla avisa, y los años con casos se pueden elegir igual. Con «Confirmados entre» se ven los casos por fecha.
   No se pueden cargar casos con fecha posterior al 02/01/2027 hasta que se incorpore el calendario oficial 2027.
 - **Ventana de transmisión:** 8, 9, 10, 11 o 12 días; por defecto, 10. Está marcada **«A validar»**:
   ese valor todavía no tiene validación epidemiológica.
 - **Barrio:** uno puntual o todos.
 - **Limpiar filtros** vuelve a los valores iniciales.
+
+**Vista de año completo.** Con un año y «Todas las semanas», el mapa muestra todos sus casos activos, con el texto «N casos en el mapa». Los puntos tienen un mismo estilo, chico y semitransparente, y el caso elegido conserva su pin. Los indicadores son «Casos del año», «Semanas con casos», «Barrios con casos» y «Última carga». El selector de barrio filtra el mapa y el resumen por semana; los indicadores siguen siendo de toda la ciudad. El panel lateral tiene una fila por semana, con su rango de fechas y su cantidad; al tocarla se abre esa semana. «Desde», «Hasta» y la ventana no se aplican en esta vista: quedan deshabilitados y se borran al entrar. El clima pide que elijas una semana, y la leyenda no incluye «Fuera de ventana». Si el año no tiene casos, la pantalla dice «No hay casos confirmados en AAAA».
 
 Un caso está en ventana desde su fecha de confirmación hasta esa fecha más los días de la ventana, con
 el primer y el último día incluidos. Un caso fuera de ventana no cuenta en los indicadores.
@@ -472,8 +476,8 @@ Se abre con **Subir Excel SISA** (encabezado del mapa o de la carga manual). Son
    teclado se cambia de pestaña, e Inicio y Fin van a la primera y a la última); la tabla muestra las primeras 200 y lo indica
    si hay más. **Importar N casos** queda deshabilitado si no hay filas válidas.
 3. **Confirmar importación.** Mientras se importa, la pantalla espera la respuesta: no la cierres. El resultado indica
-   cuántos casos se importaron y cuántos se rechazaron, y ofrece **Ver en el mapa** (con la semana más reciente del
-   lote), **Descargar reporte de errores (.csv)** y **Subir otro archivo**. Al importar, las filas válidas se quitan del
+   cuántos casos se importaron y cuántos se rechazaron, y ofrece **Ver en el mapa** (con el año más reciente del
+   lote, que abre ese año completo; sin casos activos, abre la pantalla sin año), **Descargar reporte de errores (.csv)** y **Subir otro archivo**. Al importar, las filas válidas se quitan del
    servidor porque ya son casos; el reporte de errores sigue disponible con las filas con error y duplicadas. Un lote que
    nunca se importó se borra a los 7 días al subir otro archivo.
 

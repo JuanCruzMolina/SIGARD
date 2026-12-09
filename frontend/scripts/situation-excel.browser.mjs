@@ -361,12 +361,12 @@ try {
   const ignoredCount = reviewed.batch.ignored_columns.length
   assert.equal(facts['Datos identificatorios'], ignoredCount === 0 ? 'Ninguna columna de identidad en el archivo' : `${ignoredCount} ${ignoredCount === 1 ? 'columna descartada' : 'columnas descartadas'} sin leer`)
   // Con el FIS como referencia, la SE del lote es la de la fecha de inicio de síntomas más reciente (12/11/2026 → SE 45).
-  assert.equal(await page.$eval('.excel-result a[href="/admin/situacion?se=2026-45"]', a => a.textContent.trim()), 'Ver en el mapa', '«Ver en el mapa» con la SE del lote')
+  assert.equal(await page.$eval('.excel-result a[href="/admin/situacion?anio=2026"]', a => a.textContent.trim()), 'Ver en el mapa', '«Ver en el mapa» con el año más reciente del lote')
   assert.ok((await page.$eval('.excel-result', e => e.textContent)).includes(FIS_NOTE), 'C5: nota FIS')
   const c5Text = await bodyText()
   assert.deepEqual(sisa.identity_tokens.filter(value => c5Text.includes(value)), [], 'C5: sin valores de identidad')
   await shoot('c5-resultado')
-  checkpoint(`C5: ${EXPECTED[1]} importados, ${REJECTED} rechazados, lote ${importedCode}, identidad descartada sin leer y «Ver en el mapa» con SE 45 · 2026`)
+  checkpoint(`C5: ${EXPECTED[1]} importados, ${REJECTED} rechazados, lote ${importedCode}, identidad descartada sin leer y «Ver en el mapa» con el año 2026`)
 
   // Reporte de errores: cabecera con «fis», una fila por rechazada, «=» neutralizado y sin identidad.
   await clickText('Descargar reporte de errores (.csv)')
@@ -381,12 +381,21 @@ try {
   assert.deepEqual(sisa.identity_tokens.filter(value => report.text.includes(value)), [], 'el reporte no tiene valores de identidad')
   checkpoint('reporte de errores: cabecera con «fis», una fila por rechazada, «=» neutralizado y sin identidad')
 
-  // 5. «Ver en el mapa»: la SE del lote, y el caso importado aparece en la ventana.
+  // 5. «Ver en el mapa»: el año completo del lote (2026), con todas las semanas. El contador del mapa es el total de la API.
   await clickText('Ver en el mapa')
-  await page.waitForFunction(() => location.pathname === '/admin/situacion' && new URL(location.href).searchParams.get('se') === '2026-45')
+  await page.waitForFunction(() => location.pathname === '/admin/situacion' && new URL(location.href).searchParams.get('anio') === '2026')
+  await page.waitForFunction(() => document.querySelector('#situation-year')?.value === '2026')
+  await page.waitForFunction(() => document.querySelector('#situation-week')?.value === 'todas')
+  await page.waitForSelector('.situation-map-count')
+  const yearTotal = (await call('/years/2026/cases')).body.total
+  const mapCount = Number((await page.$eval('.situation-map-count', e => e.textContent)).split(' ')[0].replace(/\./g, ''))
+  assert.equal(mapCount, yearTotal, 'el mapa del año muestra el total de GET /years/2026/cases, con los casos de origen excel_sisa')
+  checkpoint(`«Ver en el mapa» abre 2026 con todas las semanas y ${yearTotal} casos en el mapa`)
+  // Después, la SE 45 del lote: los casos importados aparecen en su semana.
+  await page.select('#situation-week', '2026-45')
   await page.waitForFunction(() => document.querySelector('#situation-week')?.value === '2026-45')
   await page.waitForFunction(() => [...document.querySelectorAll('.situation-case-badges')].some(e => e.textContent.includes('Excel SISA')))
-  checkpoint('«Ver en el mapa» abre SE 45 · 2026 y muestra casos con origen Excel SISA')
+  checkpoint('la SE 2026-45 del año muestra casos con origen Excel SISA')
 
   // 6. Reimportar el mismo libro desde la pantalla de subida: nada se duplica. «Cambiar archivo» vuelve a C1.
   await page.goto(`${origin}/admin/situacion/excel`, { waitUntil: 'domcontentloaded' })

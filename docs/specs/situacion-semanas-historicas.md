@@ -7,7 +7,7 @@ Protocolo: skill `orquestador`. Complementa `docs/specs/admin-situacion-actual.m
 |---|---|---|
 | 1. Backend: semanas con casos y casos del año | Haiku alto | validada |
 | 2. Mapa: selectores y vista de año completo | Sonnet medio | validada |
-| 3. Excel: abrir el año importado, y documentación | Haiku alto | en curso |
+| 3. Excel: abrir el año importado, y documentación | Haiku alto | validada |
 
 ## Contexto
 
@@ -113,9 +113,9 @@ Va a Sonnet porque cruza varios estados: semana, año, «Hasta», caso elegido y
   - `frontend/security/situation-excel.test.mjs`, `frontend/scripts/situation-excel.browser.mjs`;
   - `docs/manuales/manual-administrador.md` §8, `docs/tecnica/arquitectura.md`, `docs/mvp-functional-status.md`, y una nota en `docs/specs/admin-situacion-actual.md` §6 que remita al SPEC nuevo.
 - **Aceptación:**
-  - [ ] «Ver en el mapa» abre `?anio=AAAA` con el año epidemiológico más reciente entre los casos importados, también si está después de la fila 200.
-  - [ ] Sin casos activos en el lote abre `/admin/situacion`.
-  - [ ] El caso recién importado figura en el mapa del año y en su semana.
+  - [x] «Ver en el mapa» abre `?anio=AAAA` con el año epidemiológico más reciente entre los casos importados, también si está después de la fila 200.
+  - [x] Sin casos activos en el lote abre `/admin/situacion`.
+  - [x] El caso recién importado figura en el mapa del año y en su semana.
 - **Verificación:** `pytest backend/tests/test_situation_imports.py`, y `npm.cmd --prefix frontend run` con `test:situation`, `lint`, `build` y `test:situation:excel:browser`.
 
 ## Fuera de alcance

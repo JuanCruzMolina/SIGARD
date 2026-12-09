@@ -820,3 +820,61 @@ def test_reconfirm_after_staging_cleanup_is_still_idempotent(client, admin_today
     assert status["progress"] == {"total": 17, "processed": 17}
     with session(client) as db:
         assert db.query(ConfirmedCase).filter(ConfirmedCase.batch_id == batch_id).count() == 4
+
+
+# ---------------------------------------------------------------- año epidemiológico más reciente (latest_epi_year)
+
+LATEST_HEADERS = ["Calle Domicilio", "geocod_latitud_longitud", "Fecha de inicio de síntomas", "CLASIFICACION CASO"]
+
+
+def latest_rows(fis_dates, classification="CASO CONFIRMADO") -> list[list]:
+    """Filas ficticias y válidas, cada una en un punto distinto para no contarse como duplicadas."""
+    return [
+        [f"Calle Ficticia {index}", f"-29.{4000 + index:04d}, -66.865", day, classification]
+        for index, day in enumerate(fis_dates, start=1)
+    ]
+
+
+def test_confirm_reports_the_latest_epi_year_of_one_year_batch(client, admin_today):
+    batch_id = preview_batch(client, admin_today, data=table_workbook(LATEST_HEADERS, latest_rows([date(2024, 3, 4), date(2024, 6, 1)])))
+    response = confirm(client, admin_today, batch_id)
+    assert response.status_code == 200 and response.json()["latest_epi_year"] == 2024
+
+
+def test_latest_epi_year_is_the_most_recent_of_several_years(client, admin_today):
+    batch_id = preview_batch(client, admin_today, data=table_workbook(LATEST_HEADERS, latest_rows([date(2025, 3, 10), date(2024, 6, 1)])))
+    assert confirm(client, admin_today, batch_id).json()["latest_epi_year"] == 2025
+
+
+def test_latest_epi_year_sees_years_after_the_first_200_preview_rows(client, admin_today):
+    fis_dates = [date(2024, 6, 1)] * 200 + [date(2025, 3, 10)]
+    previewed = preview(client, admin_today, table_workbook(LATEST_HEADERS, latest_rows(fis_dates))).json()
+    assert len(previewed["rows"]) == 200 and previewed["counts"]["rows_valid"] == 201  # el 2025 no está en la vista previa
+    batch_id = previewed["batch"]["id"]
+    response = confirm(client, admin_today, batch_id)
+    assert response.status_code == 200
+    assert response.json()["latest_epi_year"] == 2025
+
+
+def test_fis_on_the_last_day_of_2023_counts_for_epi_year_2024(client, admin_today):
+    batch_id = preview_batch(client, admin_today, data=table_workbook(LATEST_HEADERS, latest_rows([date(2023, 12, 31)])))
+    assert confirm(client, admin_today, batch_id).json()["latest_epi_year"] == 2024
+
+
+def test_reconfirming_an_imported_batch_returns_the_same_latest_epi_year(client, admin_today):
+    batch_id = preview_batch(client, admin_today, data=table_workbook(LATEST_HEADERS, latest_rows([date(2025, 3, 10)])))
+    first = confirm(client, admin_today, batch_id).json()
+    second = confirm(client, admin_today, batch_id).json()
+    assert first["latest_epi_year"] == second["latest_epi_year"] == 2025
+
+
+def test_batch_without_active_cases_reports_null(client, admin_today):
+    no_valid = preview_batch(client, admin_today, data=table_workbook(LATEST_HEADERS, latest_rows([date(2024, 6, 1)], "CASO DESCARTADO")))
+    assert confirm(client, admin_today, no_valid).json()["latest_epi_year"] is None
+    withdrawn = preview_batch(client, admin_today, data=table_workbook(LATEST_HEADERS, latest_rows([date(2024, 6, 1)])))
+    assert confirm(client, admin_today, withdrawn).json()["latest_epi_year"] == 2024
+    with session(client) as db:
+        for case in db.scalars(select(ConfirmedCase).where(ConfirmedCase.batch_id == withdrawn)).all():
+            case.status = "retirado"
+        db.commit()
+    assert confirm(client, admin_today, withdrawn).json()["latest_epi_year"] is None

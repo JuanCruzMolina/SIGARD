@@ -186,6 +186,9 @@ Los criterios de aceptación de esta sección se verifican en el informe de veri
 **Estado (01/12/2026).** Implementada en SQLite (backend y frontend); la verificación en PostGIS queda
 pendiente. Las pruebas y sus resultados están en el informe de verificación.
 
+**Nota (08/12/2026).** El selector de semanas con casos, el año completo (`?anio=AAAA`) y «Ver en el mapa» tras importar
+se definen en `docs/specs/situacion-semanas-historicas.md`; donde esta sección describa el selector de semana, rige esa SPEC.
+
 Decisiones tomadas en la implementación:
 - **Fecha de referencia:** `min(confirmed_to, hoy)` si se envía; si no, `min(sábado de la SE pedida, hoy)`; si no, hoy (UTC−3 fijo). Una SE futura colapsa a hoy (no se rechaza) y un `confirmed_to` futuro se acota a hoy. Un `confirmed_from` posterior a hoy responde 422.
 - **Con «Hasta».** El selector de SE queda fijo y muestra la SE de la referencia efectiva. El KPI «Semana epidemiológica», el selector y la tarjeta de clima muestran esa misma SE. Sin «Hasta» vuelve a mostrar la SE elegida.
@@ -416,7 +419,7 @@ Decisiones tomadas en la implementación:
 - **Archivo.** Se sube tal cual en multipart; el navegador no lo lee ni lo guarda. Validación previa sólo de extensión, vacío y 10 MB; el resto lo responde la API.
 - **Mapeo.** El selector de cada columna elige «usar para» el campo o «no usar esta columna»; la API sólo cambia la columna que provee un campo. Las columnas de identidad, ignoradas o no reconocidas no tienen selector.
 - **Errores.** C2 muestra el mensaje del servidor, el título y cómo resolverlo. 409 y 500 de la importación se tratan aparte.
-- **Resultado.** Importados, rechazados y filas leídas, con «Ver en el mapa» (SE de la fecha más reciente de las filas válidas), reporte de errores y «Subir otro archivo». No muestra barrios ni semanas cubiertas: la API no los devuelve.
+- **Resultado.** Importados, rechazados y filas leídas, con «Ver en el mapa» (abre `?anio=AAAA` con el año epidemiológico más reciente de los casos del lote, que suma la confirmación como `latest_epi_year`; sin casos activos, abre `/admin/situacion`), reporte de errores y «Subir otro archivo». No muestra barrios ni semanas cubiertas: la API no los devuelve.
 - **Progreso.** Indeterminado (`role="progressbar"`, `aria-busy`) hasta la respuesta, porque la importación es síncrona.
 - **Pestañas.** Filtran las primeras 200 filas que devuelve la API. Son un `tablist` con `tabindex` roving: Tab entra en la pestaña
   elegida, las flechas izquierda y derecha dan la vuelta y Inicio y Fin van a la primera y la última.

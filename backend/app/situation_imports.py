@@ -19,7 +19,7 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -104,6 +104,15 @@ def _load(db: Session, batch_id: int) -> CaseImportBatch:
     if batch is None:
         raise HTTPException(status_code=404, detail="Lote no encontrado")
     return batch
+
+
+def _confirmed_out(db: Session, batch: CaseImportBatch) -> dict:
+    """Resultado de confirmar: el estado del lote más el año epidemiológico más reciente de sus casos activos."""
+    out = _payload(db, batch, None)
+    out["latest_epi_year"] = db.scalar(
+        select(func.max(ConfirmedCase.epi_year)).where(ConfirmedCase.batch_id == batch.id, ConfirmedCase.status == "activo")
+    )
+    return out
 
 
 def _set_counts(batch: CaseImportBatch, rows: list[CaseImportRow]) -> None:
@@ -324,7 +333,7 @@ def _import_rows(db: Session, batch: CaseImportBatch, admin: User) -> dict:
     db.execute(delete(CaseImportRow).where(CaseImportRow.batch_id == batch.id, CaseImportRow.status == VALID))
     db.commit()
     # Misma respuesta que una reconfirmación: el resultado es el lote y sus conteos, sin filas.
-    return _payload(db, batch, None)
+    return _confirmed_out(db, batch)
 
 
 @router.post("/imports/{batch_id}/confirm")
@@ -332,7 +341,7 @@ def confirm_import(batch_id: int, db: Session = Depends(get_db), admin: User = D
     batch = _load(db, batch_id)
     if batch.status == "importado":
         # Idempotente: reconfirmar un lote ya importado devuelve el mismo resultado sin crear casos.
-        return _payload(db, batch, None)
+        return _confirmed_out(db, batch)
     # Reclamo (validado → importando) y importación en una sola transacción: el bloqueo de escritura del reclamo deja
     # fuera un PATCH de mapeo o una confirmación del mismo lote, y la revalidación de duplicadas ve la base ya bloqueada.
     # Dos lotes distintos con el mismo punto en paralelo sobre PostgreSQL no se serializan: ver limitaciones.md.
@@ -345,7 +354,7 @@ def confirm_import(batch_id: int, db: Session = Depends(get_db), admin: User = D
         db.rollback()
         db.refresh(batch)
         if batch.status == "importado":
-            return _payload(db, batch, None)
+            return _confirmed_out(db, batch)
         detail = "La importación ya está en curso" if batch.status == "importando" else "El lote falló: subí el archivo nuevamente"
         raise HTTPException(status_code=409, detail=detail)
     try:

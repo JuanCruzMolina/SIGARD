@@ -8,7 +8,7 @@ import { apiDownload, apiRequest, apiUpload } from '../services/citizenReports'
 import {
   batchBadgeLabel, batchTone, coordsText, createSituationApi, epiWeekNumber, errorsFileName, FIS_NOTE, fileMetaText, filterRows,
   formatArgentinaDateTime, formatDate, ignoredLabels, ignoredText, importButtonLabel, importCounts, importMapPath, importProblem,
-  IMPORT_TABS, isSessionError, mappingChoice, mappingPatch, mappingStatus, referenceDateOf, reviewEpiKey, ROW_STATUS_LABELS, rowsCaption,
+  IMPORT_TABS, isSessionError, mappingChoice, mappingPatch, mappingStatus, referenceDateOf, ROW_STATUS_LABELS, rowsCaption,
   saveBlob, sheetOptions, TEMPLATE_FILE_NAME, tabCount, unusedLabels, validateImportFile,
 } from '../services/situation.mjs'
 import './AdminSituacion.css'
@@ -370,7 +370,7 @@ function ImportScreen({ token, onSessionError }) {
       </dl>
       {notice && <ProblemNotice problem={notice}/>}
       <div className="excel-actions excel-result-actions">
-        <UiButton variant="primary" to={importMapPath(reviewEpiKey(preview.rows))}><Icon d={PIN} size={16}/>Ver en el mapa</UiButton>
+        <UiButton variant="primary" to={importMapPath(result.latest_epi_year)}><Icon d={PIN} size={16}/>Ver en el mapa</UiButton>
         <UiButton onClick={() => download(() => api.downloadErrorsCsv(token, result.batch.id), errorsFileName(result.batch.code))}>
           <Icon d={DOWNLOAD} size={16}/>Descargar reporte de errores (.csv)
         </UiButton>
