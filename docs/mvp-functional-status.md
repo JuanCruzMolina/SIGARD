@@ -161,7 +161,8 @@ Pantallas C1–C5 del SPEC `docs/specs/admin-situacion-actual.md` (§8), en `/ad
   remapeo, confirmación idempotente, reporte de errores neutralizado y plantilla.
 - **Frontend:** stepper de tres pasos, selector de hoja, mapeo con selects, contadores y pestañas, progreso indeterminado,
   resultado y descargas autenticadas. Validación previa de extensión y tamaño; el navegador no lee el archivo. La ventana y la
-  SE de los casos importados se cuentan desde el inicio de síntomas (FIS).
+  SE de los casos importados se cuentan desde el inicio de síntomas (FIS). Si una fila no tiene FIS (relleno «Sin dato», «S/D» o
+  «-»), usa la fecha de toma de muestra; la FIS mal escrita sigue siendo error y el caso no guarda una FIS inventada.
 - **Pruebas:** `npm run test:situation` (validación, etiquetas, transporte y privacidad), `npm run test:situation:excel:browser`
   (recorrido C1–C5 con libros ficticios generados en memoria) y `backend/tests/test_situation_imports.py`.
 

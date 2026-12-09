@@ -74,7 +74,7 @@ def seed_sisa(db, admin_id):
                 ["Calle Domicilio", "Numero Domicilio", "Fecha de inicio de síntomas", "Id Evento caso"],
                 [["Calle Ficticia", 10, date(2026, 11, 2), "EVT-FICTICIO-0001"]],
             )),
-            # Con coordenadas y domicilio, pero sin FIS: 422 «Falta la columna Fecha de inicio de síntomas (FIS).».
+            # Con coordenadas y domicilio, pero sin FIS ni toma de muestra: 422 «Falta la columna Fecha de inicio de síntomas (FIS) o Fecha de toma de muestra.».
             "missing_fis": encode(table_workbook(
                 ["Calle Domicilio", "Numero Domicilio", "geocod_latitud_longitud", "Id Evento caso"],
                 [["Calle Ficticia", 10, "-29.445, -66.865", "EVT-FICTICIO-0001"]],

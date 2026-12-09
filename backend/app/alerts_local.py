@@ -18,8 +18,8 @@ deployment never mount those routes or open the artifacts. There is no other lau
 
 Schema: the ORM metadata (same as the demo); the Alembic chain needs PostGIS and
 remains the path for managed installations (migration 20261114_06). `create_all` does not add
-columns to existing tables, so `upgrade_local_schema` applies the case-import deletion migration
-to an older persistent SQLite on start.
+columns to existing tables, so `upgrade_local_schema` applies the case-import migrations (deletion and
+sample-date origin) to an older persistent SQLite on start.
 """
 import argparse
 import asyncio
@@ -64,31 +64,44 @@ def session_path(value):
 
 
 DELETION_MIGRATION = BACKEND / "migrations/versions/20261209_01_case_import_deletion.py"
+SAMPLE_DATE_MIGRATION = BACKEND / "migrations/versions/20261209_02_case_import_sample_date.py"
 
 
-def upgrade_local_schema(engine):
-    """Brings an existing local SQLite up to date: `create_all` creates missing tables but never adds columns.
-
-    Runs the real `upgrade()` of the case-import deletion migration (batch mode rebuilds the SQLite table and
-    keeps its rows) when `case_import_batches` exists without `deleted_at`. Idempotent: an up-to-date or
-    freshly created table is left alone. No other table is touched and no row content is read or logged.
-    """
+def _run_migration(engine, path):
+    """Runs the `upgrade()` of an Alembic migration file against `engine`, in one transaction."""
     import importlib.util
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
-    from sqlalchemy import inspect
 
-    inspector = inspect(engine)
-    if not inspector.has_table("case_import_batches"):
-        return
-    if "deleted_at" in {column["name"] for column in inspector.get_columns("case_import_batches")}:
-        return
-    spec = importlib.util.spec_from_file_location("case_import_deletion_migration", DELETION_MIGRATION)
+    spec = importlib.util.spec_from_file_location(f"local_{path.stem}", path)
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
     with engine.begin() as connection:
         with Operations.context(MigrationContext.configure(connection)):
             migration.upgrade()
+
+
+def upgrade_local_schema(engine):
+    """Brings an existing local SQLite up to date: `create_all` creates missing tables but never adds columns.
+
+    Runs the real `upgrade()` of the case-import migrations (batch mode rebuilds the SQLite table and keeps its
+    rows) on `case_import_batches`: deletion when `deleted_at` is missing, and the sample-date origin when the
+    table SQL in `sqlite_master` has no `'mixta'` in its reference check. Idempotent: an up-to-date or freshly
+    created table is left alone. No other table is touched and no row is read or logged.
+    """
+    from sqlalchemy import inspect, text
+
+    def table_sql():
+        with engine.connect() as connection:
+            return connection.execute(text("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'case_import_batches'")).scalar()
+
+    inspector = inspect(engine)
+    if not inspector.has_table("case_import_batches"):
+        return
+    if "deleted_at" not in {column["name"] for column in inspector.get_columns("case_import_batches")}:
+        _run_migration(engine, DELETION_MIGRATION)
+    if "'mixta'" not in (table_sql() or ""):
+        _run_migration(engine, SAMPLE_DATE_MIGRATION)
 
 
 def build_app(database_path):

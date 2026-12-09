@@ -474,7 +474,7 @@ class CaseImportBatch(Base):
         CheckConstraint(
             "status IN ('validado', 'importando', 'importado', 'fallido', 'borrado')", name="case_import_batches_status_check"
         ),
-        CheckConstraint("reference_date_source IN ('fis')", name="case_import_batches_reference_check"),
+        CheckConstraint("reference_date_source IN ('fis', 'muestra', 'mixta')", name="case_import_batches_reference_check"),
         CheckConstraint(
             "rows_read >= 0 AND rows_valid >= 0 AND rows_error >= 0 AND rows_duplicate >= 0",
             name="case_import_batches_counts_check",
@@ -487,7 +487,8 @@ class CaseImportBatch(Base):
     file_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     # Hoja del libro de la que se leyeron las filas (nombre del libro, no un valor de datos).
     sheet_name: Mapped[str] = mapped_column(String(64), nullable=False)
-    # Fecha de referencia de los casos del lote: «fis» (inicio de síntomas) en todas las importaciones Excel.
+    # Origen de la fecha de referencia de las filas válidas: «fis» (inicio de síntomas), «muestra» (toma de muestra,
+    # cuando la fila no tiene FIS) o «mixta».
     reference_date_source: Mapped[str] = mapped_column(String(10), nullable=False)
     rows_read: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     rows_valid: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

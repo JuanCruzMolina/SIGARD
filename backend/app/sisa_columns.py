@@ -19,7 +19,7 @@ MIN_HEADER_MATCHES = 3
 # Campos del caso que se leen del archivo (el orden es el de validación).
 CASE_FIELDS = (
     "latitude", "longitude", "coordinates", "street", "street_number", "address",
-    "symptoms_on", "epi_week_fis", "classification",
+    "symptoms_on", "epi_week_fis", "sampled_on", "epi_week_sample", "classification",
 )
 # Campos que pueden aportar coordenadas (separadas o combinadas).
 COORDINATE_FIELDS = ("latitude", "longitude", "coordinates")
@@ -35,10 +35,14 @@ CASE_ALIASES = {
     "street_number": ("numero domicilio", "altura"),
     # Domicilio completo: sólo se usa si la fila no tiene calle.
     "address": ("domicilio", "direccion", "domicilio residencia", "domicilio corregido", "geocod direccion normalizada"),
-    # FIS: es la fecha de referencia de los casos importados (decisión del responsable, 01/12/2026).
+    # FIS: fecha de referencia de los casos importados (decisión del 01/12/2026); si la fila no la tiene se usa la
+    # fecha de toma de muestra (decisión del 09/12/2026).
     "symptoms_on": ("fecha inicio sintomas", "fecha de inicio de sintomas", "fis"),
     # SE de la FIS: sólo se compara con la calculada; un texto no numérico se ignora.
     "epi_week_fis": ("semana epi fis", "semana epidemiologica fis", "semana epidemiologica", "semana epi"),
+    # Fecha de toma de muestra: respaldo por fila cuando la FIS está vacía o es un relleno conocido.
+    "sampled_on": ("fecha toma muestra", "fecha de toma de muestra", "fecha muestra"),
+    "epi_week_sample": ("semana epidemiologica muestra", "semana epi muestra"),
     "classification": ("clasificacion caso", "clasificacion", "clasificacion del caso"),
 }
 
@@ -71,10 +75,8 @@ IGNORED_ALIASES = {
     "edad": ("edad", "edad actual"),
     "sexo": ("sexo", "sexo legal"),
     "fecha de actualizacion": ("fecha ultima actualizacion", "fecha actualizacion", "fecha de actualizacion"),
-    "fecha toma de muestra": ("fecha toma muestra", "fecha de toma de muestra", "fecha muestra"),
     "precision de geocodificacion": ("precision geocodificacion",),
     "estado de geocodificacion": ("estado geocodificacion", "geocod estado"),
-    "semana epidemiologica muestra": ("semana epidemiologica muestra", "semana epi muestra"),
 }
 
 # Encabezados de la plantilla descargable, en orden: sólo columnas de caso, sin identidad.

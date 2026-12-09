@@ -480,7 +480,8 @@ Se abre con **Subir Excel SISA** (encabezado del mapa o de la carga manual). Son
    hoja con coordenadas (o la que elijas después) y se detecta la fila de encabezado.
    **Descargar plantilla .xlsx** baja la plantilla con los encabezados aceptados. «Columnas que se usan» indica qué se
    lee: coordenadas (separadas o en una columna «lat, lng»), domicilio (calle y número, o dirección normalizada) y la fecha de
-   inicio de síntomas (FIS), que son obligatorias; la semana epidemiológica FIS y la clasificación son opcionales. «Se
+   inicio de síntomas (FIS) o la fecha de toma de muestra, que son obligatorias (basta una de las dos); la semana epidemiológica
+   FIS y la clasificación son opcionales. «Se
    ignoran al importar» lista los datos identificatorios, que no se leen ni se guardan, y «No se usan» lista las demás
    columnas del archivo. **Últimas cargas** muestra los lotes recientes y permite borrar una carga importada (ver
    «Borrar una carga»).
@@ -507,12 +508,17 @@ Estados de cada fila:
 Reglas que conviene saber:
 - **La ventana y la SE de los casos importados se cuentan desde el inicio de síntomas (FIS).** La pantalla lo indica en la
   carga, en la revisión y en el resultado. Los casos cargados a mano usan la fecha de confirmación.
+- **Respaldo por fila con la fecha de toma de muestra.** Si la FIS de una fila está vacía o tiene un relleno conocido («Sin dato»,
+  «S/D» o «-»), esa fila usa la fecha de toma de muestra: se ve en la columna «Fecha» con la insignia «Toma de muestra», y el
+  aviso «N filas usan la fecha de toma de muestra» indica cuántas. Una fila con FIS válida conserva su FIS aunque otras usen la
+  muestra. Una FIS mal escrita (por ejemplo, 32/13/2022) sigue siendo error, aunque la fila tenga muestra. El caso no guarda una
+  FIS inventada: el campo de FIS queda vacío, y la SE se controla con «Semana epi muestra» si esa columna trae un número.
 - Las coordenadas pueden venir en columnas separadas de latitud y longitud, o en una sola columna «lat, lng» (con coma o
   punto y coma).
 - El barrio no se toma del archivo: se calcula con la ubicación.
 - **Reimportar el mismo archivo no duplica casos:** las filas ya cargadas salen como duplicadas. Confirmar un lote que ya
   se importó devuelve el mismo resultado sin crear casos.
-- El reporte de errores (columnas: fila, estado, motivo, latitud, longitud, domicilio y FIS) no contiene datos identificatorios
+- El reporte de errores (columnas: fila, estado, motivo, latitud, longitud, domicilio, FIS, toma de muestra y origen de la fecha) no contiene datos identificatorios
   y neutraliza las celdas que empiezan con «=», «+», «-» o «@».
 - Las cargas quedan auditadas con el código del lote y los conteos, sin valores de casos.
 

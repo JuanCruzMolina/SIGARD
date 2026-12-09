@@ -10,7 +10,7 @@ import {
   batchBadgeLabel, batchTone, coordsText, createSituationApi, epiWeekNumber, errorsFileName, FIS_NOTE, fileMetaText, filterRows,
   formatArgentinaDateTime, formatDate, ignoredLabels, ignoredText, importButtonLabel, importCounts, importMapPath, importProblem,
   IMPORT_TABS, isSessionError, mappingChoice, mappingPatch, mappingStatus, referenceDateOf, ROW_STATUS_LABELS, rowsCaption,
-  saveBlob, sheetOptions, TEMPLATE_FILE_NAME, tabCount, unusedLabels, validateImportFile, withdrawalDoneText,
+  saveBlob, sampleRowsText, sheetOptions, TEMPLATE_FILE_NAME, tabCount, unusedLabels, validateImportFile, withdrawalDoneText,
 } from '../services/situation.mjs'
 import './AdminSituacion.css'
 import './AdminSituacionExcel.css'
@@ -27,7 +27,7 @@ const IDENTITY_STEP_ONE = ['apellido', 'nombre', 'dni', 'telefono', 'fecha de na
 const USED_COLUMNS = [
   { label: 'Coordenadas: latitud y longitud, en columnas separadas o en una columna «lat, lng»', required: true },
   { label: 'Domicilio: calle y número, o dirección normalizada', required: true },
-  { label: 'Fecha de inicio de síntomas (FIS)', required: true },
+  { label: 'Fecha de inicio de síntomas (FIS) o fecha de toma de muestra', required: true, badge: 'FIS o toma de muestra' },
   { label: 'Semana Epi FIS (opcional)', required: false },
   { label: 'Clasificación del caso (opcional)', required: false },
 ]
@@ -236,7 +236,7 @@ function ImportScreen({ token, onSessionError }) {
         <ul className="excel-check-list">
           {USED_COLUMNS.map(column => <li key={column.label}>
             <Icon d={CHECK} size={16}/><span>{column.label}</span>
-            {column.required && <Badge tone="neutral">Obligatoria</Badge>}
+            {column.required && <Badge tone="neutral">{column.badge ?? 'Obligatoria'}</Badge>}
           </li>)}
         </ul>
         <p className="excel-note">{FIS_NOTE}</p>
@@ -273,6 +273,7 @@ function ImportScreen({ token, onSessionError }) {
     const mappingRows = preview.mapping.filter(entry => mappingChoice(entry))
     const visible = filterRows(rows, tab)
     const busyMapping = busy === 'mapping'
+    const sampleNote = sampleRowsText(preview.batch.rows_sample)
     return <>
       <FileCard name={preview.batch.file_name} meta={fileMetaText(preview.batch, preview.sheet)}
         action={<>
@@ -316,6 +317,7 @@ function ImportScreen({ token, onSessionError }) {
       <Card as="section" className="excel-validation" title="Validación de filas" titleId={`${base}-validation`} level={2}>
         <p className="excel-muted mono">{preview.batch.file_name} · hoja: {preview.sheet || 'primera'} · lote {preview.batch.code}</p>
         <p className="excel-note">{FIS_NOTE}</p>
+        {sampleNote && <p className="excel-note">{sampleNote}</p>}
         <div className="excel-counters">
           <Counter label="filas leídas" value={counts.read} tone="neutral"/>
           <Counter label="válidas" value={counts.valid} tone="ok"/>
@@ -334,14 +336,17 @@ function ImportScreen({ token, onSessionError }) {
           <UiTable aria-label="Filas revisadas">
             <thead><tr>
               <th scope="col">Fila</th><th scope="col">Dirección</th><th scope="col">Barrio</th><th scope="col">Coordenadas</th>
-              <th scope="col">FIS</th><th scope="col">SE</th><th scope="col">Estado</th><th scope="col">Motivo</th>
+              <th scope="col">Fecha</th><th scope="col">SE</th><th scope="col">Estado</th><th scope="col">Motivo</th>
             </tr></thead>
             <tbody>{visible.map(row => <tr key={row.source_row} className={`excel-row excel-row-${row.status}`}>
               <td className="mono">{row.source_row}</td>
               <td>{row.address || '—'}</td>
               <td>{row.neighborhood?.name || '—'}</td>
               <td className="mono">{coordsText(row.latitude, row.longitude)}</td>
-              <td className="mono">{formatDate(referenceDateOf(row))}</td>
+              <td>
+                <span className="mono">{formatDate(referenceDateOf(row))}</span>
+                {row.reference_source === 'muestra' && <div className="excel-date-source"><Badge tone="neutral">Toma de muestra</Badge></div>}
+              </td>
               <td className="mono">{epiWeekNumber(referenceDateOf(row))}</td>
               <td><Badge tone={ROW_TONE[row.status]}>{ROW_STATUS_LABELS[row.status]}</Badge></td>
               <td>{row.reason || '—'}</td>

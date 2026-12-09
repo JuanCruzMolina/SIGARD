@@ -181,7 +181,7 @@ def test_rejects_sheets_without_coordinates_address_fis_or_header(client, admin_
          "no tiene columnas de domicilio"),
         (["Calle Domicilio", "geocod_latitud", "geocod_longitud", "Fecha de confirmación", "Sexo"],
          [["Calle Ficticia", -29.445, -66.865, date(2026, 11, 2), "F"]],
-         "Falta la columna Fecha de inicio de síntomas (FIS)."),
+         "Falta la columna Fecha de inicio de síntomas (FIS) o Fecha de toma de muestra."),
         (["Nada", "Otro"], [["a", "b"]], "No se reconoce el encabezado SISA"),
         (["Calle Domicilio", "geocod_latitud", "geocod_longitud", "Fecha de inicio de síntomas"], [],
          "no tiene filas de datos"),
@@ -463,12 +463,12 @@ def test_errors_csv_is_no_store_neutralizes_formulas_and_uses_fis(client, admin_
     assert response.headers["cache-control"] == "no-store"
     assert "attachment" in response.headers["content-disposition"]
     rows = list(csv.reader(io.StringIO(response.text)))
-    assert rows[0] == ["fila", "estado", "motivo", "latitud", "longitud", "domicilio", "fis"]
+    assert rows[0] == ["fila", "estado", "motivo", "latitud", "longitud", "domicilio", "fis", "toma_muestra", "origen_fecha"]
     by_row = {int(row[0]): row for row in rows[1:]}
     assert set(by_row) == set(EXPECTED_REASONS)
     assert by_row[9][1] == "error" and by_row[9][2] == "Sin coordenadas"
     assert by_row[9][5] == "'=Calle Ficticia 70"
-    assert by_row[9][6] == "2026-11-03"
+    assert by_row[9][6:] == ["2026-11-03", "", "fis"]
     assert by_row[7][1] == "duplicada"
     assert not any(line.startswith(("=", "+", "@")) for line in response.text.splitlines())
 
