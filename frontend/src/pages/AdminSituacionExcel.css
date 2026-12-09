@@ -59,6 +59,24 @@
 .excel-loads li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--canvas-deep); }
 .excel-load-name { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; color: var(--ink); font-weight: 600; }
 .excel-load-date { color: var(--muted); font-size: .85rem; }
+/* Borrar una carga: el botón de tacho (44×44) sólo en las importadas; las demás filas reservan el mismo ancho. */
+.excel-load-action { width: 44px; height: 44px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.excel-loads .excel-load-delete { width: 44px; padding: 0; border-color: transparent; background: transparent; color: var(--navy); }
+.excel-loads .excel-load-delete:hover, .excel-loads .excel-load-delete:focus-visible { border-color: var(--red-deep); background: #fbedeb; color: var(--red-deep); }
+.excel-loads .excel-load-delete:focus-visible { outline-color: var(--red-deep); }
+.excel-loads .excel-load-withdrawn .excel-load-name { color: var(--muted); }
+/* Aviso verde tras borrar: entre la zona de arrastre y «Últimas cargas». */
+.ui-notice.excel-withdrawn { border-color: #b9dccf; background: var(--mint); color: var(--teal-deep); }
+.excel-withdrawn p { margin: 0; }
+.excel-withdrawn:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+/* Diálogo de confirmación (C7): 560 px, nombre y fecha en mono, resumen y aviso de que no se deshace. */
+.excel-delete-dialog { width: min(560px, 100%); }
+.excel-delete-file { overflow-wrap: anywhere; }
+.excel-delete-explain { margin-top: 12px; }
+.excel-delete-summary { margin: 0 0 12px; }
+.excel-delete-dialog .ui-notice { margin: 0 0 14px; }
+.excel-delete-dialog .ui-notice p { margin: 0; }
+.excel-delete-dialog .ui-button-danger svg { flex: none; }
 
 .excel-check-list { list-style: none; margin: 10px 0 14px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .excel-check-list li { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: .94rem; }

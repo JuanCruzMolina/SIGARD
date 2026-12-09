@@ -87,8 +87,8 @@ try {
   const expectedCases = (query = '') => call(`/cases?${query}`).then(r => r.body)
   const period = (week, window = 10) => `epi_year=2026&epi_week=${week}&window_days=${window}`
 
-  // The week select is enabled once the current week is known; then the period loads start in the same render.
-  const settled = () => page.waitForFunction(() => document.querySelector('.situation-field select')?.options.length > 0
+  // The week select (#situation-week) has options once the current week is known; then the period loads start in the same render.
+  const settled = () => page.waitForFunction(() => document.querySelector('#situation-week')?.options.length > 0
     && !document.querySelector('.situation-map-card[aria-busy="true"]')
     && ![...document.querySelectorAll('[role="status"]')].some(e => /^Cargando/.test(e.textContent))
     && ![...document.querySelectorAll('.situation-kpi-value')].some(e => e.textContent === '…'))
@@ -126,7 +126,7 @@ try {
     button.focus()
     button.click()
   }, text, scope)
-  // Neighbourhood select: the last select of the filter bar (the week select is the first).
+  // Neighbourhood select: the last select of the filter bar (year and week selects come first).
   const selectNeighborhood = id => page.evaluate(value => {
     const selects = document.querySelectorAll('.situation-filters select')
     const select = selects[selects.length - 1]
@@ -143,7 +143,14 @@ try {
     if (!label) throw new Error(`Campo no encontrado: ${text}`)
     return `#${CSS.escape(label.htmlFor)}`
   }, labelText)
-  const selectWeek = key => page.select('.situation-filters select', key)
+  const selectWeek = key => page.select('#situation-week', key)
+  // La SE 47 no tiene casos ficticios propios (sí en su ventana): el selector sólo la ofrece si es la actual o la
+  // elegida, así que se abre por URL; `caso` conserva el seleccionado.
+  const openWeek47 = async caso => {
+    await page.goto(`${origin}/admin/situacion?${caso ? `caso=${caso}&` : ''}se=2026-47`, { waitUntil: 'domcontentloaded' })
+    await page.waitForSelector('.situation-kpis')
+    await settled()
+  }
   const selectedCase = () => page.$eval('.situation-detail h2', e => Number(e.textContent.replace('Caso #', '')))
   const listedCases = () => page.$$eval('.situation-case-title', nodes => nodes.map(n => Number(n.textContent.match(/#(\d+)/)[1])))
   const noHorizontalScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)
@@ -177,7 +184,6 @@ try {
   assert.deepEqual(await page.$$eval('.ui-breadcrumb > span', s => s.map(x => x.textContent.replace(/\s*\/\s*/g, '').trim())), ['Operación', 'Situación actual'])
   assert.equal(await page.$eval('.admin-header h1', e => e.textContent), 'Mapa de situación actual')
   assert.equal(await page.$eval('.admin-header > div > p', e => e.textContent), 'Casos confirmados cargados por el equipo, visibles durante su ventana de transmisión. Uso interno: la ubicación de casos nunca se publica.')
-  assert.ok(await page.$('.ui-breadcrumb-line .ui-badge'), 'badge «Datos ficticios» en la línea de migas')
   const headerBox = await page.evaluate(() => ({
     aside: document.querySelector('.situation-header > .ui-screen-aside').getBoundingClientRect().top,
     subtitleBottom: document.querySelector('.admin-header > div > p').getBoundingClientRect().bottom,
@@ -212,7 +218,7 @@ try {
   const defaultSummary = await expectedSummary('')
   // «Hoy» de la API (zona de Córdoba) es el tope de «Desde» y «Hasta».
   assert.deepEqual(await page.$$eval('.situation-dates input[type="date"]', nodes => nodes.map(n => n.max)), [defaultSummary.reference_date, defaultSummary.reference_date], 'Desde y Hasta no admiten fechas futuras')
-  assert.equal(await page.$eval('.situation-field select', s => s.value), `${defaultSummary.current_epi_week.epi_year}-${defaultSummary.current_epi_week.epi_week}`, 'semana por defecto = SE actual')
+  assert.equal(await page.$eval('#situation-week', s => s.value), `${defaultSummary.current_epi_week.epi_year}-${defaultSummary.current_epi_week.epi_week}`, 'semana por defecto = SE actual')
   const defaultCases = await expectedCases(period(defaultSummary.current_epi_week.epi_week))
   const inDefault = defaultCases.items.filter(item => item.in_window).length
   assert.equal(await page.$eval('.situation-cases h2', e => e.textContent), `Casos en la ventana (${inDefault})`)
@@ -241,13 +247,12 @@ try {
   assert.equal(await page.$eval('.situation-kpi-value', e => e.textContent), '0', 'KPI en cero sin casos')
   await clickButton('Limpiar filtros')
   await settled()
-  assert.equal(await page.$eval('.situation-field select', s => s.value), `${defaultSummary.current_epi_week.epi_year}-${defaultSummary.current_epi_week.epi_week}`)
+  assert.equal(await page.$eval('#situation-week', s => s.value), `${defaultSummary.current_epi_week.epi_year}-${defaultSummary.current_epi_week.epi_week}`)
   assert.equal(await page.$eval('.situation-dates small', e => e.textContent), 'Vacío: se usa la SE elegida.')
   checkpoint('fechas: aviso con «Desde» posterior a «Hasta», rango vacío y «Limpiar filtros» devuelve la SE actual')
 
   // 3. Week 47 (the fixture week): KPIs and pins equal the API; detail of the first case (A2).
-  await selectWeek('2026-47')
-  await settled()
+  await openWeek47()
   const s47 = await expectedSummary(period(47))
   await waitForKpi(s47.active_in_window)
   const [kpiActive, kpiWeek, kpiNeighborhoods] = await kpiValues()
@@ -260,7 +265,8 @@ try {
   assert.equal(await page.$eval('.situation-overlay-panel', e => e.hidden), false, 'panel de capas abierto en escritorio')
   assert.equal(await page.evaluate(pinsUnderPanel), 0, 'ningún pin visible queda debajo del panel de capas (1440 px)')
   assert.equal(await pinCountOf('fuera_de_ventana'), 0, 'fuera de ventana oculto por defecto')
-  assert.ok(await page.$$eval('.ui-badge', b => b.some(x => x.textContent === 'Datos ficticios')), 'badge «Datos ficticios» con casos ficticios')
+  // La SE 47 tiene casos ficticios (la SE actual puede no tenerlos, según la fecha): la insignia va en la línea de migas.
+  assert.ok(await page.$$eval('.ui-breadcrumb-line .ui-badge', b => b.some(x => x.textContent === 'Datos ficticios')), 'badge «Datos ficticios» en la línea de migas, con casos ficticios')
   assert.equal(await page.$eval('.situation-weather h2', e => e.textContent), 'Clima · SE 47')
   assert.ok(active47.length >= 5, `el fixture deja casos en la ventana (${active47.length})`)
   assert.deepEqual(await listedCases(), active47.map(item => item.id), 'lista A1 en el orden de la API')
@@ -335,20 +341,19 @@ try {
   }, untilDate)
   const byUntil = (await expectedSummary(`confirmed_to=${untilDate}`)).current_epi_week
   assert.ok(byUntil, 'la fecha de «Hasta» cae en el calendario del fixture')
-  await page.waitForFunction(key => document.querySelector('.situation-field select')?.value === key, {}, `${byUntil.epi_year}-${byUntil.epi_week}`)
-  assert.equal(await page.$eval('.situation-field select', s => s.disabled), true, 'con «Hasta» el selector queda fijo')
-  assert.equal(await page.$eval('.situation-field select', s => s.selectedOptions[0].textContent), `SE ${byUntil.epi_week} · ${byUntil.epi_year}`)
+  await page.waitForFunction(key => document.querySelector('#situation-week')?.value === key, {}, `${byUntil.epi_year}-${byUntil.epi_week}`)
+  assert.equal(await page.$eval('#situation-week', s => s.disabled), true, 'con «Hasta» el selector queda fijo')
+  assert.equal(await page.$eval('#situation-week', s => s.selectedOptions[0].textContent), `SE ${byUntil.epi_week} · ${byUntil.epi_year}`)
   assert.equal(await page.$eval('.situation-kpi:nth-child(2) .situation-kpi-value', e => e.textContent), `SE ${byUntil.epi_week}`, 'KPI con la SE de «Hasta»')
   await page.waitForFunction(week => document.querySelector('.situation-weather h2')?.textContent === `Clima · SE ${week}`, {}, byUntil.epi_week)
   assert.ok((await page.$eval('.situation-field small', e => e.textContent)).startsWith('Según «Hasta»'), 'la ayuda del selector explica la SE de «Hasta»')
   await clickButton('Limpiar filtros')
   await settled()
-  assert.equal(await page.$eval('.situation-field select', s => s.disabled), false, 'sin «Hasta» el selector vuelve a estar disponible')
+  assert.equal(await page.$eval('#situation-week', s => s.disabled), false, 'sin «Hasta» el selector vuelve a estar disponible')
   checkpoint(`«Hasta» ${untilDate}: SE ${byUntil.epi_week} en selector, KPI y clima; sin «Hasta» vuelve el selector`)
 
   // 6. Weather dialog A4 on week 47 (weather from the fixture): validation, Tab trap, Escape, save.
-  await selectWeek('2026-47')
-  await settled()
+  await openWeek47()
   const weather47 = (await call('/weather/2026/47')).body
   await clickButton('Cargar clima', '.situation-weather')
   await page.waitForSelector('[role="dialog"]')
@@ -413,7 +418,7 @@ try {
   checkpoint('clima SE 45: estado vacío, alta con coma decimal y resultado igual a la API')
 
   // 8. Withdrawal: «Quitar del mapa» with confirmation (PATCH status retirado).
-  await selectWeek('2026-47')
+  await openWeek47(first.id)
   await clickButton('12', '.situation-window')
   await settled()
   await waitForPins(cases47w12.filter(item => item.in_window).length)
@@ -440,6 +445,119 @@ try {
   assert.ok(!(await listedCases()).includes(victim.id), 'el caso retirado sale de la lista')
   checkpoint(`quitar del mapa: confirmación, estado retirado en la API y ${remaining.length} casos en ventana tras la baja`)
   await shoot('tras-quitar')
+
+  // 8a. Marca de barrio con clics reales: uno solo, sin recuadro de foco, sin mover el mapa ni tocar los casos.
+  const BOUNDARIES = '.situation-map .leaflet-situation-neighborhoods-pane path.leaflet-interactive'
+  const PLAIN = '#123a3d|1.5|6 4|#123a3d|0.03', MARKED = '#0b4f4b|4||#0b4f4b|0.15'
+  const barrioStyles = () => page.$$eval(BOUNDARIES, nodes => nodes.map(n => ['stroke', 'stroke-width', 'stroke-dasharray', 'fill', 'fill-opacity'].map(a => n.getAttribute(a)).join('|')))
+  // Un punto interior de cada barrio al que llega el mouse (sin pines, controles ni panel encima) y uno fuera de todos.
+  const mapSpots = () => page.evaluate(selector => {
+    const map = document.querySelector('.situation-map'), box = map.getBoundingClientRect()
+    const paths = [...document.querySelectorAll(selector)], rects = paths.map(p => p.getBoundingClientRect())
+    const barrios = paths.map(() => null)
+    let outside = null
+    for (let y = box.top + 12; y < box.bottom - 12; y += 6) {
+      for (let x = box.left + 12; x < box.right - 12; x += 6) {
+        const hit = document.elementFromPoint(x, y)
+        const index = paths.indexOf(hit)
+        if (index >= 0) {
+          const r = rects[index]
+          if (x > r.left + 8 && x < r.right - 8 && y > r.top + 8 && y < r.bottom - 8) barrios[index] ??= { index, x, y }
+        } else if (!outside && map.contains(hit) && !hit.closest('.leaflet-control, path')
+          && rects.every(r => x < r.left - 3 || x > r.right + 3 || y < r.top - 3 || y > r.bottom + 3)) outside = { x, y }
+      }
+    }
+    return { barrios: barrios.filter(Boolean), outside }
+  }, BOUNDARIES)
+  const focused = () => page.evaluate(() => ({ tag: document.activeElement.tagName, outline: getComputedStyle(document.activeElement).outlineStyle }))
+  const clickMap = async spot => { await page.mouse.click(spot.x, spot.y); await delay(250) }
+  await page.$eval('.situation-map', e => e.scrollIntoView({ block: 'center' }))
+  await mapIdle()
+  const spots = await mapSpots()
+  assert.ok(spots.barrios.length >= 2 && spots.outside, `hay dos barrios y un punto exterior para tocar: ${JSON.stringify(spots)}`)
+  const [one, two] = spots.barrios
+  const total = (await barrioStyles()).length
+  const marks = index => Array.from({ length: total }, (_, i) => (i === index ? MARKED : PLAIN))
+  const view = () => page.evaluate(() => {
+    const box = document.querySelector('.situation-map').getBoundingClientRect()
+    return [...document.querySelectorAll('.situation-map path.leaflet-interactive')]
+      .map(n => { const r = n.getBoundingClientRect(); return [Math.round(r.left - box.left), Math.round(r.top - box.top), Math.round(r.width)] })
+  })
+  const untouched = { view: await view(), url: page.url(), cases: await listedCases() }
+  assert.deepEqual(await barrioStyles(), marks(-1), 'sin marca al abrir')
+  await clickMap(one)
+  assert.deepEqual(await barrioStyles(), marks(one.index), 'el clic marca sólo ese barrio')
+  assert.deepEqual(await focused(), { tag: 'path', outline: 'none' }, 'el barrio con foco no muestra contorno')
+  assert.ok(await page.$$eval('.situation-map path.leaflet-interactive', nodes => nodes.every(n => getComputedStyle(n).outlineStyle === 'none' && n.getAttribute('tabindex') === '-1')), 'ningún path con contorno ni como parada de Tab')
+  await page.screenshot({ path: resolve(output, 'situacion-barrio-marcado-semana.private.png') })
+  await clickMap(two)
+  assert.deepEqual(await barrioStyles(), marks(two.index), 'otro barrio reemplaza la marca')
+  await clickMap(two)
+  assert.deepEqual(await barrioStyles(), marks(-1), 'el mismo barrio quita la marca')
+  await clickMap(one)
+  await clickMap(spots.outside)
+  assert.deepEqual(await barrioStyles(), marks(-1), 'un clic fuera de todo barrio quita la marca')
+  assert.deepEqual({ view: await view(), url: page.url(), cases: await listedCases() }, untouched, 'marcar no cambia el encuadre, la URL ni los casos')
+  assert.equal(await page.$('.situation-detail'), null)
+
+  await clickMap(one)
+  // Un caso dentro de otro barrio: si su clic llegara al mapa, la marca cambiaría.
+  const pin = await page.evaluate((selector, marked) => {
+    const rects = [...document.querySelectorAll(selector)].map(p => p.getBoundingClientRect())
+    for (const node of document.querySelectorAll('.situation-map path.situation-pin')) {
+      const r = node.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2
+      const inside = rects.findIndex(b => x > b.left && x < b.right && y > b.top && y < b.bottom)
+      if (inside >= 0 && inside !== marked && document.elementFromPoint(x, y) === node) return { x, y }
+    }
+    return null
+  }, BOUNDARIES, one.index)
+  assert.ok(pin, 'hay un caso fuera del barrio marcado')
+  await clickMap(pin)
+  await page.waitForSelector('.situation-facts')
+  assert.deepEqual(await barrioStyles(), marks(one.index), 'tocar un caso conserva la marca')
+  assert.deepEqual(await focused(), { tag: 'path', outline: 'none' }, 'el caso tocado no muestra contorno')
+  await page.click('button[aria-label="Cerrar detalle"]')
+  await page.waitForFunction(() => !document.querySelector('.situation-detail'))
+
+  // Teclado: Tab pasa del mapa al zoom sin detenerse en barrios ni casos, y ambos conservan el foco visible.
+  await page.focus('.situation-map')
+  for (const control of ['leaflet-control-zoom-in', 'leaflet-control-zoom-out']) {
+    await page.keyboard.press('Tab')
+    assert.equal(await page.evaluate(() => document.activeElement.className), control, `Tab llega a ${control}`)
+    assert.notEqual((await focused()).outline, 'none', `foco visible en ${control}`)
+  }
+  await page.keyboard.down('Shift')
+  await page.keyboard.press('Tab'); await page.keyboard.press('Tab')
+  await page.keyboard.up('Shift')
+  assert.ok(await page.evaluate(() => document.activeElement.classList.contains('situation-map')), 'Shift+Tab vuelve al mapa')
+  assert.notEqual((await focused()).outline, 'none', 'foco visible en el mapa')
+
+  // Con la capa de barrios apagada, el clic no marca nada.
+  await page.$eval('.situation-map', e => e.scrollIntoView({ block: 'center' }))
+  await clickMap(spots.outside)
+  await page.click('.situation-layers label:nth-of-type(2) input')
+  await page.waitForFunction(selector => !document.querySelector(selector), {}, BOUNDARIES)
+  await page.$eval('.situation-map', e => e.scrollIntoView({ block: 'center' }))
+  await mapIdle()
+  await clickMap(one)
+  await page.click('.situation-layers label:nth-of-type(2) input')
+  await page.waitForSelector(BOUNDARIES)
+  assert.deepEqual(await barrioStyles(), marks(-1), 'sin capa de barrios no se marca nada')
+  // Al volver a encender la capa, los barrios siguen debajo: el mouse llega a cada pin y un clic abre su detalle.
+  await page.$eval('.situation-map', e => e.scrollIntoView({ block: 'center' }))
+  await mapIdle()
+  const pinHits = await page.$$eval('.situation-map path.situation-pin', nodes => nodes.map(n => {
+    const r = n.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2
+    return { x, y, onPin: document.elementFromPoint(x, y)?.matches('path.situation-pin') === true }
+  }))
+  assert.ok(pinHits.length > 0 && pinHits.every(hit => hit.onPin), `ningún barrio tapa un caso: ${JSON.stringify(pinHits)}`)
+  await clickMap(pinHits[0])
+  await page.waitForSelector('.situation-facts')
+  assert.deepEqual(await barrioStyles(), marks(-1), 'el clic en el caso no marca un barrio')
+  await page.click('button[aria-label="Cerrar detalle"]')
+  await page.waitForFunction(() => !document.querySelector('.situation-detail'))
+  checkpoint('capa de barrios reencendida: los casos quedan encima y se pueden tocar')
+  checkpoint('barrios: un clic marca uno solo y sin recuadro; otro lo reemplaza; el mismo o afuera lo quita; un caso conserva la marca; Tab salta las formas')
 
   // 8b. Vista del usuario: tras arrastrar el mapa, un cambio de alto de la ventana (p. ej. la barra de direcciones
   // móvil) no reencuadra; sólo el breakpoint de 768 px o nuevos datos/filtros vuelven a encuadrar.

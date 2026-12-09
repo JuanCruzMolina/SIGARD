@@ -4,9 +4,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import {
-  batchBadgeLabel, batchTone, coordsText, createSituationApi, errorsFileName, epiWeekNumber, filterRows, IMPORT_MAX_BYTES, importButtonLabel,
-  importCounts, importMapPath, importProblem, ignoredLabels, ignoredText, IMPORT_TABS, mappingChoice, mappingPatch, mappingStatus, reviewEpiKey,
-  rowsCaption, saveBlob, tabCount, TEMPLATE_FILE_NAME, validateImportFile,
+  BATCH_STATUS_LABELS, batchBadgeLabel, batchTone, coordsText, createSituationApi, errorsFileName, epiWeekNumber, filterRows, IMPORT_MAX_BYTES,
+  importButtonLabel, importCounts, importMapPath, importProblem, ignoredLabels, ignoredText, IMPORT_TABS, mappingChoice, mappingPatch,
+  mappingStatus, rowsCaption, saveBlob, tabCount, TEMPLATE_FILE_NAME, validateImportFile, withdrawalDoneText, withdrawalWeeksText,
+  withdrawnText,
 } from '../src/services/situation.mjs'
 
 const source = path => readFile(new URL(path, import.meta.url), 'utf8')
@@ -73,20 +74,15 @@ test('estados de lote y de columnas: texto además del color, columnas ignoradas
   assert.equal(errorsFileName('SISA-2026-11-20-01'), 'sigard-importacion-SISA-2026-11-20-01-errores.csv')
 })
 
-test('filas y mapa: coordenadas con signo menos, SE de la fecha, SE más reciente y ruta del mapa', () => {
+test('filas y mapa: coordenadas con signo menos, SE de la fecha y ruta del mapa tras importar (año)', () => {
   assert.equal(coordsText(-29.41023, -66.86114), '−29.4102, −66.8611')
   assert.equal(coordsText(null, -66.8), '—')
   assert.equal(epiWeekNumber('2026-11-19'), 46)
   assert.equal(epiWeekNumber(null), '—')
-  const rows = [
-    { status: 'valida', symptoms_on: '2026-11-02' },
-    { status: 'valida', symptoms_on: '2026-11-12' },
-    { status: 'error', symptoms_on: '2026-12-20' },
-  ]
-  assert.equal(reviewEpiKey(rows), '2026-45', 'sólo cuentan las válidas; la SE de la más reciente')
-  assert.equal(reviewEpiKey([]), '')
-  assert.equal(importMapPath('2026-45'), '/admin/situacion?se=2026-45')
-  assert.equal(importMapPath(''), '/admin/situacion')
+  assert.equal(importMapPath(2026), '/admin/situacion?anio=2026')
+  assert.equal(importMapPath(2024), '/admin/situacion?anio=2024')
+  assert.equal(importMapPath(null), '/admin/situacion', 'sin casos activos en el lote')
+  assert.equal(importMapPath(undefined), '/admin/situacion')
 })
 
 test('mapeo: sólo se cambia la columna que provee un campo del caso, con la forma que acepta la API', () => {
@@ -275,7 +271,7 @@ test('contrato v2: hoja elegida reenvía el campo sheet, FIS como referencia, co
   assert.equal(m.referenceDateOf({ symptoms_on: '2026-11-03', confirmed_on: '2026-11-10' }), '2026-11-03')
   assert.equal(m.referenceDateOf({ confirmed_on: '2026-11-10' }), '', 'la API ya no envía la fecha de confirmación en las filas')
   assert.equal(m.referenceDateOf({}), '')
-  assert.equal(m.reviewEpiKey([{ status: 'valida', symptoms_on: '2026-11-03', confirmed_on: '2026-11-30' }]), '2026-44', 'la SE sale del FIS (03/11 es SE 44)')
+  assert.equal(m.epiWeekKey(m.referenceDateOf({ status: 'valida', symptoms_on: '2026-11-03', confirmed_on: '2026-11-30' })), '2026-44', 'la SE sale del FIS (03/11 es SE 44)')
   assert.match(m.FIS_NOTE, /fecha de inicio de síntomas \(FIS\)/)
   assert.equal(m.fileMetaText({ rows_read: 16, created_at: '2026-12-01T13:12:00Z' }, 'Casos SE46'), '16 filas · se lee la hoja «Casos SE46» · subido 01/12 10:12')
   assert.match(m.fileMetaText({ rows_read: 3, created_at: '2026-12-01T13:12:00Z' }), /se lee la primera hoja/)
@@ -327,4 +323,108 @@ test('M2 y stepper: nombre del archivo con bloque propio, controles envueltos y 
   assert.match(css, /\.excel-sheet \.excel-select \{[^}]*min-width: min\(200px, 100%\)/)
   assert.match(css, /\.excel-step:not\(:last-child\)::after \{[^}]*height: 2px/, 'línea entre pasos')
   assert.match(css, /@media \(max-width: 560px\) \{[\s\S]*\.excel-file-actions \{ width: 100%/, 'bajo 560 px, hoja y botón en su propia fila')
+})
+
+// Borrar una carga (C7 y C8): llamadas con token, etiquetas, semanas del resumen y aviso de éxito.
+test('borrar una carga: resumen (GET) y borrado (DELETE) con token; los ids inválidos no llegan a la red', async () => {
+  const requests = []
+  const api = createSituationApi(async (path, options = {}) => { requests.push({ path, options }); return { ok: true } })
+  await api.importWithdrawal(TOKEN, 4)
+  assert.equal(requests[0].path, '/api/v1/admin/situation/imports/4/withdrawal')
+  assert.equal(requests[0].options.method, undefined, 'el resumen es un GET')
+  assert.equal(requests[0].options.headers.Authorization, `Bearer ${TOKEN}`)
+  await api.deleteImport(TOKEN, 4)
+  assert.equal(requests[1].path, '/api/v1/admin/situation/imports/4')
+  assert.equal(requests[1].options.method, 'DELETE')
+  assert.equal(requests[1].options.headers.Authorization, `Bearer ${TOKEN}`)
+  assert.doesNotMatch(requests[1].path, /token|Bearer/i, 'ninguna URL lleva credenciales')
+  await assert.rejects(api.importWithdrawal(TOKEN, 0), /lote inválido/)
+  await assert.rejects(api.deleteImport(TOKEN, 'x'), /lote inválido/)
+  assert.equal(requests.length, 2)
+})
+
+test('carga borrada: etiqueta «Borrada», insignia con los casos retirados (singular y plural) y tono neutral', () => {
+  assert.equal(BATCH_STATUS_LABELS.borrado, 'Borrada')
+  assert.equal(batchBadgeLabel({ status: 'borrado', deleted_cases: 1 }), 'Borrada · 1 caso retirado')
+  assert.equal(batchBadgeLabel({ status: 'borrado', deleted_cases: 12 }), 'Borrada · 12 casos retirados')
+  assert.equal(batchBadgeLabel({ status: 'borrado', deleted_cases: 1200 }), 'Borrada · 1.200 casos retirados')
+  assert.equal(batchBadgeLabel({ status: 'borrado', deleted_cases: 0 }), 'Borrada · 0 casos retirados')
+  assert.equal(batchTone('borrado'), 'neutral')
+  assert.equal(withdrawnText(1), '1 caso retirado')
+})
+
+test('resumen de la carga: semanas con casos en la forma del diseño (mismo año, año cambiado, una sola, sin casos)', () => {
+  const se = (year, week) => ({ epi_year: year, epi_week: week })
+  assert.equal(withdrawalWeeksText(se(2026, 45), se(2026, 46)), 'SE 45 a SE 46 · 2026')
+  assert.equal(withdrawalWeeksText(se(2026, 46), se(2026, 46)), 'SE 46 · 2026', 'una sola semana')
+  assert.equal(withdrawalWeeksText(se(2025, 52), se(2026, 2)), 'SE 52 · 2025 a SE 2 · 2026')
+  assert.equal(withdrawalWeeksText(null, null), '—', 'sin casos activos')
+})
+
+test('aviso de éxito: «Se borró <archivo>» con los casos retirados del mapa (singular y plural)', () => {
+  assert.equal(withdrawalDoneText({ file_name: 'SISA_SE46_ficticio.xlsx', deleted_cases: 16 }),
+    'Se borró SISA_SE46_ficticio.xlsx: se retiraron 16 casos del mapa.')
+  assert.equal(withdrawalDoneText({ file_name: 'SISA_SE46_ficticio.xlsx', deleted_cases: 1 }),
+    'Se borró SISA_SE46_ficticio.xlsx: se retiró 1 caso del mapa.')
+  assert.equal(withdrawalDoneText({ file_name: 'a.xlsx', deleted_cases: 0 }), 'Se borró a.xlsx: se retiraron 0 casos del mapa.')
+})
+
+test('botón de peligro: blanco sobre --red-deep y su hover cumplen AA (4.5:1)', async () => {
+  const tokens = await source('../src/App.css')
+  const red = tokens.match(/--red-deep:\s*(#[0-9a-f]{6})/i)[1]
+  const luminance = hex => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const ratio = hex => {
+    const [light, dark] = [luminance('#ffffff'), luminance(hex)].sort((a, b) => b - a)
+    return (light + 0.05) / (dark + 0.05)
+  }
+  assert.ok(ratio(red) >= 4.5, `blanco sobre ${red}: ${ratio(red).toFixed(2)}:1`)
+  const ui = await source('../src/components/AdminUI.css')
+  assert.match(ui, /\.ui-button-danger \{ border-color: var\(--red-deep\); background: var\(--red-deep\); color: #fff; \}/)
+  assert.ok(ratio('#843029') >= 4.5, 'el hover también cumple AA')
+})
+
+test('pantalla y diálogo de borrar: tacho sólo en las importadas, fila borrada en su lugar, foco y aviso de éxito', async () => {
+  const page = await source('../src/pages/AdminSituacionExcel.jsx')
+  const dialog = await source('../src/components/ImportDeleteDialog.jsx')
+  const service = await source('../src/services/situation.mjs')
+  const css = await source('../src/pages/AdminSituacionExcel.css')
+  // Fila: el tacho sólo en las importadas; las demás reservan el ancho; la borrada conserva su lugar y su nombre en --muted.
+  assert.match(page, /item\.status === 'importado' && <UiButton className="excel-load-delete" aria-label=\{`Borrar \$\{item\.file_name\}`\}/)
+  assert.match(page, /title=\{`Borrar \$\{item\.file_name\}`\}/)
+  assert.match(page, /<span className="excel-load-action">/, 'las filas sin botón reservan el ancho del tacho')
+  assert.match(page, /item\.status === 'borrado' \? 'excel-load excel-load-withdrawn' : 'excel-load'/)
+  assert.match(css, /\.excel-loads \.excel-load-withdrawn \.excel-load-name \{ color: var\(--muted\); \}/)
+  assert.match(css, /\.excel-load-action \{ width: 44px; height: 44px;/)
+  assert.match(css, /\.excel-loads \.excel-load-delete:hover, \.excel-loads \.excel-load-delete:focus-visible \{ border-color: var\(--red-deep\); background: #fbedeb;/)
+  // Aviso de éxito: role status, entre la zona de arrastre y la tarjeta, con el foco al aparecer.
+  assert.match(page, /role="status" tabIndex=\{-1\} ref=\{withdrawnRef\}/)
+  assert.match(page, /withdrawalDoneText\(withdrawn\)/)
+  assert.match(service, /Se borró \$\{batch\.file_name\}/)
+  assert.match(page, /useEffect\(\(\) => \{ if \(withdrawn\) withdrawnRef\.current\?\.focus\(\) \}, \[withdrawn\]\)/)
+  // Flujo: el diálogo pide el resumen y confirma el DELETE; éxito recarga la lista; 409 recarga; sesión vencida, flujo de la página.
+  assert.match(page, /onLoad=\{\(\) => api\.importWithdrawal\(token, withdrawing\.id\)\.catch\(withdrawalFailed\)\}/)
+  assert.match(page, /onConfirm=\{\(\) => api\.deleteImport\(token, withdrawing\.id\)\.catch\(withdrawalFailed\)\}/)
+  assert.match(page, /onDone=\{deleted => \{ setWithdrawing\(null\); setWithdrawn\(deleted\); latest\.reload\(\) \}\}/)
+  assert.match(page, /else if \(error\.status === 409\) latest\.reload\(\)/)
+  assert.match(page, /if \(isSessionError\(error\)\) onSessionError\(REVOKED\)/)
+  // Diálogo: rol y modal, foco inicial en «Cancelar», Escape y X cierran, el foco vuelve al botón, texto del diseño.
+  assert.match(dialog, /role="dialog" aria-modal="true"/)
+  assert.match(dialog, /data-initial-focus>Cancelar</)
+  assert.match(dialog, /if \(event\.key === 'Escape'\)/)
+  assert.match(dialog, /aria-label="Cerrar" onClick=\{onClose\}/)
+  assert.match(dialog, /opener\?\.focus\?\.\(\)/)
+  assert.match(dialog, /¿Borrar esta carga\?/)
+  for (const text of ['Casos que se retiran', 'Semanas con casos', 'Editados a mano', 'No se puede deshacer', 'Borrando…', 'Borrar carga']) {
+    assert.ok(dialog.includes(text), `texto del diseño C7: ${text}`)
+  }
+  assert.match(dialog, /summary\.edited_cases > 0 &&/, 'la fila de editados sólo aparece si hay')
+  assert.match(dialog, /disabled=\{!summary \|\| deleting\}/, '«Borrar carga» deshabilitado mientras carga')
+  assert.match(dialog, /variant="danger"/)
+  assert.match(dialog, /onDone\(await onConfirm\(\)\)/)
+  assert.match(dialog, /role="alert"/)
+  assert.doesNotMatch(dialog, /fetch\(|localStorage/, 'el diálogo no hace red ni guarda datos')
 })

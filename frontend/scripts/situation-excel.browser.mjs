@@ -10,6 +10,7 @@
 //   C4 (progreso indeterminado) y C5
 //   (resultado, reporte de errores neutralizado y sin identidad, «Ver en el mapa»), «Subir otro archivo», reimportar
 //   sin duplicar, confirmación repetida por la API y móvil 390. Capturas a 1440, 1024 y 390 px.
+//   Paso 8 (borrar una carga importada): tacho con mouse y teclado, diálogo C7 (Escape, X, «Cancelar», 375 px) y C8.
 // Capturas privadas (ignoradas por Git): data/interim/situacion_actual/capturas/<label>/
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -186,6 +187,8 @@ try {
   assert.equal(await page.$eval('.excel-step[aria-current="step"] small', e => e.textContent), 'Paso actual', 'el paso actual se dice con texto')
   assert.equal(await page.$$eval('.excel-step', nodes => nodes.length), 3)
   assert.equal(await page.$eval('input[type="file"]', i => i.getAttribute('accept')), '.xlsx')
+  // La insignia aparece cuando termina su propia carga, después de la pantalla de subida.
+  await page.waitForSelector('.ui-breadcrumb-line .ui-badge')
   assert.ok(await page.$eval('.ui-breadcrumb-line .ui-badge', b => b.textContent.trim() === 'Datos ficticios'), 'insignia «Datos ficticios» (hay un caso ficticio reciente)')
   assert.ok(await tabReaches(page, '.excel-drop .ui-button-primary'), 'Elegir archivo alcanzable con Tab')
   assert.deepEqual(await page.$$eval('.excel-chips li', nodes => nodes.map(n => n.textContent.trim())), ['Apellido', 'Nombre', 'DNI / documento', 'Teléfono', 'Fecha de nacimiento'])
@@ -359,12 +362,12 @@ try {
   const ignoredCount = reviewed.batch.ignored_columns.length
   assert.equal(facts['Datos identificatorios'], ignoredCount === 0 ? 'Ninguna columna de identidad en el archivo' : `${ignoredCount} ${ignoredCount === 1 ? 'columna descartada' : 'columnas descartadas'} sin leer`)
   // Con el FIS como referencia, la SE del lote es la de la fecha de inicio de síntomas más reciente (12/11/2026 → SE 45).
-  assert.equal(await page.$eval('.excel-result a[href="/admin/situacion?se=2026-45"]', a => a.textContent.trim()), 'Ver en el mapa', '«Ver en el mapa» con la SE del lote')
+  assert.equal(await page.$eval('.excel-result a[href="/admin/situacion?anio=2026"]', a => a.textContent.trim()), 'Ver en el mapa', '«Ver en el mapa» con el año más reciente del lote')
   assert.ok((await page.$eval('.excel-result', e => e.textContent)).includes(FIS_NOTE), 'C5: nota FIS')
   const c5Text = await bodyText()
   assert.deepEqual(sisa.identity_tokens.filter(value => c5Text.includes(value)), [], 'C5: sin valores de identidad')
   await shoot('c5-resultado')
-  checkpoint(`C5: ${EXPECTED[1]} importados, ${REJECTED} rechazados, lote ${importedCode}, identidad descartada sin leer y «Ver en el mapa» con SE 45 · 2026`)
+  checkpoint(`C5: ${EXPECTED[1]} importados, ${REJECTED} rechazados, lote ${importedCode}, identidad descartada sin leer y «Ver en el mapa» con el año 2026`)
 
   // Reporte de errores: cabecera con «fis», una fila por rechazada, «=» neutralizado y sin identidad.
   await clickText('Descargar reporte de errores (.csv)')
@@ -379,12 +382,21 @@ try {
   assert.deepEqual(sisa.identity_tokens.filter(value => report.text.includes(value)), [], 'el reporte no tiene valores de identidad')
   checkpoint('reporte de errores: cabecera con «fis», una fila por rechazada, «=» neutralizado y sin identidad')
 
-  // 5. «Ver en el mapa»: la SE del lote, y el caso importado aparece en la ventana.
+  // 5. «Ver en el mapa»: el año completo del lote (2026), con todas las semanas. El contador del mapa es el total de la API.
   await clickText('Ver en el mapa')
-  await page.waitForFunction(() => location.pathname === '/admin/situacion' && new URL(location.href).searchParams.get('se') === '2026-45')
-  await page.waitForFunction(() => document.querySelector('.situation-filter-grid select')?.value === '2026-45')
+  await page.waitForFunction(() => location.pathname === '/admin/situacion' && new URL(location.href).searchParams.get('anio') === '2026')
+  await page.waitForFunction(() => document.querySelector('#situation-year')?.value === '2026')
+  await page.waitForFunction(() => document.querySelector('#situation-week')?.value === 'todas')
+  await page.waitForSelector('.situation-map-count')
+  const yearTotal = (await call('/years/2026/cases')).body.total
+  const mapCount = Number((await page.$eval('.situation-map-count', e => e.textContent)).split(' ')[0].replace(/\./g, ''))
+  assert.equal(mapCount, yearTotal, 'el mapa del año muestra el total de GET /years/2026/cases, con los casos de origen excel_sisa')
+  checkpoint(`«Ver en el mapa» abre 2026 con todas las semanas y ${yearTotal} casos en el mapa`)
+  // Después, la SE 45 del lote: los casos importados aparecen en su semana.
+  await page.select('#situation-week', '2026-45')
+  await page.waitForFunction(() => document.querySelector('#situation-week')?.value === '2026-45')
   await page.waitForFunction(() => [...document.querySelectorAll('.situation-case-badges')].some(e => e.textContent.includes('Excel SISA')))
-  checkpoint('«Ver en el mapa» abre SE 45 · 2026 y muestra casos con origen Excel SISA')
+  checkpoint('la SE 2026-45 del año muestra casos con origen Excel SISA')
 
   // 6. Reimportar el mismo libro desde la pantalla de subida: nada se duplica. «Cambiar archivo» vuelve a C1.
   await page.goto(`${origin}/admin/situacion/excel`, { waitUntil: 'domcontentloaded' })
@@ -426,6 +438,79 @@ try {
   assert.deepEqual(mobileAudit.lowContrast, [], 'móvil: contraste AA')
   await page.setViewport({ width: 1440, height: 1000 }); await delay(200)
   checkpoint('móvil 390 px: sin scroll horizontal, objetivos de 44 px y auditoría de nombres y contraste')
+
+  // 8. Borrar la carga importada (C7 y C8): el tacho abre el diálogo (mouse y teclado); Escape, la X y «Cancelar» no cambian
+  // nada; «Borrar carga» retira sus casos, la fila pasa a «Borrada» en su lugar y el aviso verde toma el foco.
+  const { countText, withdrawalDoneText, withdrawalWeeksText, withdrawnText } = await import('../src/services/situation.mjs')
+  const importedFile = imported[0].file_name
+  const withdrawButton = `button[aria-label="Borrar ${importedFile}"]`
+  const dialogPresent = () => page.waitForSelector('[role="dialog"][aria-modal="true"]')
+  const dialogGone = () => page.waitForFunction(() => !document.querySelector('[role="dialog"]'))
+  const dialogReady = () => page.waitForFunction(() => [...document.querySelectorAll('[role="dialog"] button')]
+    .some(button => button.textContent.trim() === 'Borrar carga' && !button.disabled))
+  const clickDialog = text => page.evaluate(text => {
+    const control = [...document.querySelectorAll('[role="dialog"] button')].find(button => button.textContent.trim() === text && !button.disabled)
+    if (!control) throw new Error(`Control del diálogo no encontrado: ${text}`)
+    control.click()
+  }, text)
+  const withdrawal = (await call(`/imports/${imported[0].id}/withdrawal`)).body
+  await page.waitForSelector(withdrawButton)
+  await page.click(withdrawButton)
+  await dialogPresent()
+  await dialogReady()
+  const dialogFacts = await page.$$eval('[role="dialog"] .situation-facts > div', nodes => Object.fromEntries(nodes.map(n => [n.querySelector('dt').textContent, n.querySelector('dd').textContent])))
+  assert.equal(await page.$eval('[role="dialog"] h2', h => h.textContent), '¿Borrar esta carga?')
+  assert.equal(dialogFacts['Casos que se retiran'], countText(withdrawal.active_cases), 'casos que se retiran = resumen de la API')
+  assert.equal(dialogFacts['Semanas con casos'], withdrawalWeeksText(withdrawal.first_epi, withdrawal.last_epi), 'semanas con casos en el formato del diseño')
+  assert.equal(dialogFacts['Editados a mano'], withdrawal.edited_cases > 0 ? countText(withdrawal.edited_cases) : undefined, 'editados sólo si hay')
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent.trim()), 'Cancelar', 'foco inicial en «Cancelar»')
+  assert.ok((await page.$eval('[role="dialog"]', d => d.textContent)).includes('No se puede deshacer'), 'aviso de que no se deshace')
+  const dialogAudit = await auditAccessibility(page, '[role="dialog"]')
+  assert.deepEqual(dialogAudit.unnamed, [], 'C7: controles con nombre')
+  assert.deepEqual(dialogAudit.lowContrast, [], 'C7: contraste AA (botón de peligro incluido)')
+  await page.setViewport({ width: 375, height: 800 }); await delay(300)
+  assert.ok(await noHorizontalScroll(), 'C7: el diálogo no desborda a 375 px')
+  await page.setViewport({ width: 1440, height: 1000 }); await delay(200)
+  await page.keyboard.press('Escape')
+  await dialogGone()
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), `Borrar ${importedFile}`, 'Escape: el foco vuelve al tacho')
+  assert.ok(await page.$(withdrawButton), 'Escape: la carga sigue importada')
+  checkpoint('C7: Escape cierra sin cambios, foco inicial en «Cancelar» y el foco vuelve al tacho')
+
+  // Teclado: Enter sobre el tacho abre el diálogo; la X lo cierra sin cambios.
+  await page.focus(withdrawButton)
+  await page.keyboard.press('Enter')
+  await dialogPresent()
+  await dialogReady()
+  await page.click('[role="dialog"] button[aria-label="Cerrar"]')
+  await dialogGone()
+  assert.ok(await page.$(withdrawButton), 'la X: la carga sigue importada')
+  checkpoint('C7: con teclado, Enter abre el diálogo; la X lo cierra sin cambios')
+
+  await page.click(withdrawButton)
+  await dialogPresent()
+  await dialogReady()
+  await clickDialog('Cancelar')
+  await dialogGone()
+  assert.equal((await call('/imports')).body.items.find(item => item.id === imported[0].id).status, 'importado', 'Cancelar no borra nada')
+  checkpoint('C7: «Cancelar» cierra sin cambios en la API')
+
+  // Borrar: el DELETE retira los casos del lote; la fila queda «Borrada» en su lugar y el aviso toma el foco.
+  await page.click(withdrawButton)
+  await dialogPresent()
+  await dialogReady()
+  await clickDialog('Borrar carga')
+  await dialogGone()
+  await page.waitForSelector('.excel-withdrawn[role="status"]')
+  assert.equal(await page.$eval('.excel-withdrawn', n => n.textContent.trim()), withdrawalDoneText({ file_name: importedFile, deleted_cases: withdrawal.active_cases }))
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), 'status', 'C8: el aviso recibe el foco')
+  const deletedRow = await page.$eval(`.excel-load-withdrawn`, row => ({ name: row.querySelector('.excel-load-name').textContent, badge: row.querySelector('.ui-badge').textContent, hasButton: Boolean(row.querySelector('button')) }))
+  assert.deepEqual(deletedRow, { name: importedFile, badge: `Borrada · ${withdrawnText(withdrawal.active_cases)}`, hasButton: false }, 'C8: fila borrada con su insignia y sin tacho')
+  const after = (await call('/imports')).body.items.find(item => item.id === imported[0].id)
+  assert.equal(after.status, 'borrado', 'la API marca el lote como borrado')
+  assert.equal(after.deleted_cases, withdrawal.active_cases, 'la API cuenta los casos retirados')
+  assert.ok(!(await page.$(withdrawButton)), 'la carga borrada ya no tiene tacho')
+  checkpoint(`C8: borrar retira ${withdrawal.active_cases} casos; la fila queda «Borrada» en su lugar y el aviso verde toma el foco`)
 
   assert.deepEqual(errors, [], 'sin errores de consola ni de página')
   assert.deepEqual([...new Set(external)], [], 'sin peticiones externas')

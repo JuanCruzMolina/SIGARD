@@ -270,8 +270,11 @@ def _dedup_key(facts: dict) -> tuple:
 
 
 def existing_keys(db: Session) -> set:
-    """Clave de duplicada (punto redondeado a 5 decimales y fecha) de todos los casos de la base."""
-    rows = db.execute(select(ConfirmedCase.latitude, ConfirmedCase.longitude, ConfirmedCase.confirmed_on)).all()
+    """Clave de duplicada (punto redondeado a 5 decimales y fecha) de los casos activos: un caso retirado
+    (p. ej. de una carga borrada) no cuenta, así el archivo se puede volver a subir."""
+    rows = db.execute(
+        select(ConfirmedCase.latitude, ConfirmedCase.longitude, ConfirmedCase.confirmed_on).where(ConfirmedCase.status == "activo")
+    ).all()
     return {(round(latitude, COORDINATE_DECIMALS), round(longitude, COORDINATE_DECIMALS), day) for latitude, longitude, day in rows}
 
 

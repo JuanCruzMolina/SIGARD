@@ -102,6 +102,21 @@ entre la portada y `/prevencion`; las rutas no cambian.
   Las sesiones siguen terminando con 401 (cambio de contraseña, desactivación, cierre). Los
   tokens emitidos antes del cambio conservan su `exp` y se rechazan al vencer.
 
+## Situación actual · semanas históricas en el mapa (admin) — 08/12/2026
+
+Estado: **implementada y probada con SQLite y datos ficticios**. PostGIS sigue pendiente (ítem 17 de limitaciones).
+SPEC `docs/specs/situacion-semanas-historicas.md`.
+
+- **Backend (sin migración):** `GET /api/v1/admin/situation/weeks` (semanas con casos activos y su cantidad) y
+  `GET /api/v1/admin/situation/years/{epi_year}/cases` (casos activos del año, sin dirección). La confirmación de una
+  importación suma `latest_epi_year`.
+- **Frontend:** selector de año y de semana con cantidades en `/admin/situacion`, y vista de año completo (mapa en canvas
+  y resumen por semana). «Ver en el mapa», tras importar, abre el año más reciente del lote (`?anio=AAAA`).
+- **Pruebas:** `test_situation_weeks.py`, `test_situation_imports.py`, `test:situation`, `test:situation:year:browser` y
+  `test:situation:excel:browser`, todas con SQLite y datos ficticios. No se leyó `data/` ni se inició PostGIS.
+- **Límites:** la cantidad de una semana cuenta sus casos propios en toda la ciudad; el mapa de esa semana usa la ventana
+  de transmisión, así que puede mostrar otro número.
+
 ## Situación actual · Iteración D (mapa público por barrio, D1–D3) — 01/12/2026
 
 Estado: **implementada y probada sólo con datos ficticios; apagada por defecto**. La ciudadanía no ve conteos por barrio
@@ -120,6 +135,22 @@ de la vista previa del admin está deshabilitado. SPEC `docs/specs/admin-situaci
 - **Pruebas:** `test:situation` (78), `test:public-map` (12, incluidas 4 SSR de `NeighborhoodMap`),
   `backend/tests/test_neighborhood_counts.py`, y `test:situation:public:browser` (D1 con `fixture`, D2 con `off`, D3 admin).
 - **Límites:** ver `docs/tecnica/limitaciones.md` ítems 27–31. PostGIS sin verificar (ítem 17).
+
+## Situación actual · Borrar cargas de Excel (admin) — 09/12/2026
+
+SPEC `docs/specs/borrar-cargas-excel.md`, tareas 1 y 2. Borrar una carga importada **retira** sus casos (activo → retirado,
+con auditoría); no hay borrado físico ni restauración. Para recuperarla, se vuelve a subir el archivo.
+
+- **Backend (tarea 1, commit `60e1376`):** `GET …/imports/{id}/withdrawal` (resumen) y `DELETE …/imports/{id}`, lote `borrado`
+  con `deleted_cases`, migración `20261209_01` y duplicadas sólo contra casos activos. Pendiente: aplicar la migración en el
+  entorno local del responsable; PostGIS sin verificar.
+- **Frontend (tarea 2):** botón de tacho en «Últimas cargas» sólo para lotes importados; diálogo `ImportDeleteDialog`
+  (C7) con resumen, foco inicial en «Cancelar» y error dentro del diálogo; aviso verde tras borrar (C8) y estado «Borrada ·
+  N casos retirados» en la fila. Variante `.ui-button-danger`. Manual §8, «Borrar una carga».
+- **Pruebas:** `npm run test:situation` (llamadas, etiquetas, formato de semanas, aviso y contraste del botón de peligro) y
+  `npm run test:situation:excel:browser`, paso 8: tacho con mouse y teclado, Escape, X, «Cancelar», 375 px y aviso.
+- **CORS:** `backend/app/main.py` admite también `DELETE` en `allow_methods` (antes el preflight respondía 400 «Disallowed
+  CORS method»). La prueba de preflight de importaciones lo incluye (`test_situation_imports.py`).
 
 ## Situación actual · Iteración C (importación de Excel SISA, admin) — 01/12/2026
 

@@ -394,23 +394,29 @@ la ubicación exacta de los casos nunca se publica en el mapa ciudadano.
   caso en ventana; un punto con contorno punteado está fuera de ventana y no se ve salvo que actives
   **Fuera de ventana**. Las capas **Casos** y **Delimitación de barrios** se pueden apagar.
   El mapa se ajusta a los casos visibles cada vez que cambian los filtros; si lo desplazaste o acercaste,
-  conserva tu vista aunque cambie el tamaño de la ventana.
-- **Lista de casos en la ventana**, ordenada por fecha de confirmación. Al elegir uno se abre su
-  detalle: dirección, barrio, coordenadas, fechas, origen y fin de su ventana.
+  conserva tu vista aunque cambie el tamaño de la ventana. Un clic en un barrio lo marca (borde continuo y
+  relleno), de a uno; otro clic en él, o fuera de todo barrio, quita la marca. La marca es sólo visual: no
+  filtra ni cambia el caso elegido (para filtrar, usá **Barrio**).
+- **Lista de casos en la ventana**, ordenada por fecha de confirmación, con su propia barra de desplazamiento
+  (hasta 360 px de alto). Al elegir uno se abre su detalle: dirección, barrio, coordenadas, fechas, origen y fin de su ventana.
 
 **Filtros**
 
-- **Semana epidemiológica:** por defecto, la actual.
+- **Año:** elegí entre los años con casos activos, el año actual y el elegido. Al cambiar de año se abre «Todas las semanas» de ese año.
+- **Semana epidemiológica:** por defecto, la actual. El selector ofrece **Todas las semanas · N casos** y después las semanas con casos, de la más reciente a la más antigua, con su cantidad (por ejemplo, «SE 12 · 34 casos»). Además aparecen la SE actual, en su año, y la elegida, aunque no tengan casos.
+- **Cantidades:** cuentan los casos activos propios de cada semana en toda la ciudad. El mapa de una semana usa la ventana de transmisión, así que puede mostrar otra cantidad. Para ver una semana sin casos propios (por ejemplo, para cargar su clima), completá «Hasta» con una fecha de esa semana.
 - **Confirmados entre:** «Desde» y «Hasta». No se puede elegir una fecha posterior a hoy. Si completás
   «Hasta», esa fecha es la de referencia (si es posterior a hoy, vale hoy), el selector de semana queda fijo
   y muestra la semana de esa fecha. Si no, se usa la semana elegida.
 - **Calendario.** Si hoy queda después del 02/01/2027, el calendario epidemiológico validado no llega hasta
-  hoy: la pantalla avisa, no hay semana para elegir y se muestran los casos por fecha con «Confirmados entre».
+  hoy: la pantalla avisa, y los años con casos se pueden elegir igual. Con «Confirmados entre» se ven los casos por fecha.
   No se pueden cargar casos con fecha posterior al 02/01/2027 hasta que se incorpore el calendario oficial 2027.
 - **Ventana de transmisión:** 8, 9, 10, 11 o 12 días; por defecto, 10. Está marcada **«A validar»**:
   ese valor todavía no tiene validación epidemiológica.
 - **Barrio:** uno puntual o todos.
 - **Limpiar filtros** vuelve a los valores iniciales.
+
+**Vista de año completo.** Con un año y «Todas las semanas», el mapa muestra todos sus casos activos, con el texto «N casos en el mapa». Los puntos tienen un mismo estilo, chico y semitransparente, y el caso elegido conserva su pin. Los indicadores son «Casos del año», «Semanas con casos», «Barrios con casos» y «Última carga». El selector de barrio filtra el mapa y el resumen por semana; los indicadores siguen siendo de toda la ciudad. El panel lateral tiene una fila por semana, con su rango de fechas y su cantidad, en una lista con barra propia; al tocarla se abre esa semana. «Desde», «Hasta» y la ventana no se aplican en esta vista: quedan deshabilitados y se borran al entrar. El clima pide que elijas una semana, y la leyenda no incluye «Fuera de ventana». Si el año no tiene casos, la pantalla dice «No hay casos confirmados en AAAA».
 
 Un caso está en ventana desde su fecha de confirmación hasta esa fecha más los días de la ventana, con
 el primer y el último día incluidos. Un caso fuera de ventana no cuenta en los indicadores.
@@ -476,7 +482,8 @@ Se abre con **Subir Excel SISA** (encabezado del mapa o de la carga manual). Son
    lee: coordenadas (separadas o en una columna «lat, lng»), domicilio (calle y número, o dirección normalizada) y la fecha de
    inicio de síntomas (FIS), que son obligatorias; la semana epidemiológica FIS y la clasificación son opcionales. «Se
    ignoran al importar» lista los datos identificatorios, que no se leen ni se guardan, y «No se usan» lista las demás
-   columnas del archivo. **Últimas cargas** muestra los lotes recientes.
+   columnas del archivo. **Últimas cargas** muestra los lotes recientes y permite borrar una carga importada (ver
+   «Borrar una carga»).
 2. **Revisar columnas y filas.** Cada columna reconocida tiene una variable de SIGARD. Si un campo puede venir de dos
    columnas, elegí cuál usar en el selector; la revisión se recalcula sola. Si el libro tiene más de una hoja, el selector
    **Hoja** permite cambiarla: cada cambio crea un lote nuevo con esa hoja. Una hoja sin coordenadas se rechaza con un aviso.
@@ -484,8 +491,8 @@ Se abre con **Subir Excel SISA** (encabezado del mapa o de la carga manual). Son
    teclado se cambia de pestaña, e Inicio y Fin van a la primera y a la última); la tabla muestra las primeras 200 y lo indica
    si hay más. **Importar N casos** queda deshabilitado si no hay filas válidas.
 3. **Confirmar importación.** Mientras se importa, la pantalla espera la respuesta: no la cierres. El resultado indica
-   cuántos casos se importaron y cuántos se rechazaron, y ofrece **Ver en el mapa** (con la semana más reciente del
-   lote), **Descargar reporte de errores (.csv)** y **Subir otro archivo**. Al importar, las filas válidas se quitan del
+   cuántos casos se importaron y cuántos se rechazaron, y ofrece **Ver en el mapa** (con el año más reciente del
+   lote, que abre ese año completo; sin casos activos, abre la pantalla sin año), **Descargar reporte de errores (.csv)** y **Subir otro archivo**. Al importar, las filas válidas se quitan del
    servidor porque ya son casos; el reporte de errores sigue disponible con las filas con error y duplicadas. Un lote que
    nunca se importó se borra a los 7 días al subir otro archivo.
 
@@ -509,9 +516,25 @@ Reglas que conviene saber:
   y neutraliza las celdas que empiezan con «=», «+», «-» o «@».
 - Las cargas quedan auditadas con el código del lote y los conteos, sin valores de casos.
 
+**Borrar una carga**
+
+En **Últimas cargas** (paso 1), cada carga importada tiene a la derecha un botón con un tacho. Al elegirlo se abre
+«¿Borrar esta carga?», con el archivo, la fecha de subida, los casos que se retiran, las semanas con casos y, si los hubo,
+cuántos se editaron a mano.
+
+- **Borrar carga** retira del mapa todos los casos de esa carga, también los editados a mano. Los casos quedan retirados y
+  auditados; no se borran de la base.
+- **Cancelar**, la X y la tecla Escape cierran el diálogo sin cambios.
+- Al terminar aparece el aviso «Se borró <archivo>: se retiraron N casos del mapa.». La carga queda en su lugar de la lista
+  como **Borrada · N casos retirados**, sin botón.
+- No se deshace y no hay «Restaurar». Para recuperar la carga, volvé a subir el mismo archivo: sus filas se importan como
+  casos nuevos, porque los retirados ya no cuentan como duplicados.
+- Sólo se borran las cargas importadas. Las que están **Sin importar**, **En curso** o **Fallido** no tienen el botón.
+
 **Qué todavía no está**
 
 - La fecha de síntomas y la de notificación no se cargan desde la pantalla.
+- No hay restauración de una carga borrada ni borrado físico: para recuperarla, se vuelve a subir el archivo.
 - Los enlaces cortos no se resuelven: ver «Cargar un caso».
 - Si entre los casos que se ven hay ficticios, aparece la etiqueta **Datos ficticios**. Esos casos no son reales.
 

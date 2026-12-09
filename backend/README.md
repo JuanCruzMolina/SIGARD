@@ -33,6 +33,10 @@ instancia FastAPI fija `127.0.0.1:8765`. Desde F2 (22/11/2026) ese lanzador fue 
 el único módulo predictivo activo se sirve en la API administrativa local (8767) sólo con
 sesión de administrador; ver `docs/predictive-module-final.md` («Decisión F2»).
 
+La API local (`app/alerts_local.py`, modos `serve`, `session` y `create-admin`) crea el esquema con el ORM, que no agrega
+columnas a tablas ya existentes: al iniciar, `upgrade_local_schema` ejecuta la migración `20261209_01_case_import_deletion`
+sobre un SQLite previo al que le falten las columnas del borrado de cargas, sin perder filas. Es idempotente.
+
 El panel local de análisis reutiliza esa instancia con dos consultas GET de
 sólo lectura: `/api/v1/research/spatial/evaluation` proyecta las seis métricas
 comparativas A/B ya guardadas por partición, y
@@ -98,6 +102,8 @@ GET   /api/v1/admin/situation/cases
 POST  /api/v1/admin/situation/cases
 GET   /api/v1/admin/situation/cases/{case_id}
 PATCH /api/v1/admin/situation/cases/{case_id}
+GET   /api/v1/admin/situation/weeks                    # semanas epidemiológicas con casos activos y su cantidad
+GET   /api/v1/admin/situation/years/{epi_year}/cases   # casos activos de un año epidemiológico, sin dirección
 GET   /api/v1/admin/situation/summary
 GET   /api/v1/admin/situation/weather/{epi_year}/{epi_week}
 POST  /api/v1/admin/situation/weather
@@ -108,6 +114,8 @@ GET   /api/v1/admin/situation/imports/{batch_id}
 PATCH /api/v1/admin/situation/imports/{batch_id}/mapping
 POST  /api/v1/admin/situation/imports/{batch_id}/confirm
 GET   /api/v1/admin/situation/imports/{batch_id}/errors.csv
+GET   /api/v1/admin/situation/imports/{batch_id}/withdrawal
+DELETE /api/v1/admin/situation/imports/{batch_id}
 GET   /api/v1/admin/situation/public-preview
 ```
 
@@ -268,7 +276,9 @@ Formato real de SISA (01/12/2026): dos hojas, «Revision» (sin coordenadas) y �
 | `POST /imports/{id}/confirm` | Importa las válidas (`origin="excel_sisa"`, `batch_id`, `source_row`, `is_fictitious=false`), revalida duplicadas contra la base y registra la auditoría `import`. Devuelve `{batch, mapping, counts}`. |
 | `GET /imports/{id}` | Estado, conteos, mapeo y `progress: {total, processed}` (0 hasta terminar; la importación es síncrona). |
 | `GET /imports/{id}/errors.csv` | Filas con error o duplicadas: `fila, estado, motivo, latitud, longitud, domicilio, fis`. `safe_cell` y `Cache-Control: no-store`. |
-| `GET /imports` | Últimas 10 cargas. |
+| `GET /imports` | Últimas 10 cargas, también las `borrado`. El lote suma `deleted_at` y `deleted_cases` (`null` si no se borró). |
+| `GET /imports/{id}/withdrawal` | Resumen previo al borrado: `{batch_id, file_name, created_at, active_cases, edited_cases, first_epi, last_epi}`. `edited_cases` son los casos activos del lote con alguna auditoría `update`; `first_epi`/`last_epi` son `{epi_year, epi_week}` (la SE mínima y la máxima de los activos) o `null` sin casos activos. 404 si no existe; 409 si no está `importado`. |
+| `DELETE /imports/{id}` | Borra una carga `importado`: pasa a `retirado` todos sus casos `activo` (con `updated_at`), escribe una auditoría `withdraw` por caso (`{"status": {"from": "activo", "to": "retirado"}, "batch": <código>}`) y deja el lote `borrado` con `deleted_at`, `deleted_by` y `deleted_cases`. Una sola transacción; el lote se bloquea como en el mapeo. Los casos ya retirados no se tocan ni se vuelven a auditar. Devuelve el lote. 404 si no existe; 409 `Sólo se borra una carga importada` si es `validado`, `fallido` o ya `borrado`. |
 | `GET /imports/template.xlsx` | Plantilla con `Calle Domicilio, Numero Domicilio, geocod_latitud, geocod_longitud, Fecha de inicio de síntomas, Semana Epi FIS, CLASIFICACION CASO` (sin identidad), generada en memoria. |
 
 **Destinos del mapeo** (`PATCH .../mapping`): `latitude`, `longitude`, `coordinates`, `street`, `street_number`,
@@ -284,7 +294,10 @@ inexistentes; el 409, para lotes que ya no están en `validado` (mapeo) o que es
 (hay coordenadas), `Coordenadas no numéricas` (separadas), `Coordenadas inválidas` (combinada), `Sin fecha de
 inicio de síntomas`, `Fecha de inicio de síntomas inválida`, `La SE FIS no coincide con la fecha`, `No es un caso
 confirmado`, `Sin clasificación`, y los de `case_rules` (fuera de la ciudad, FIS futura, fuera del calendario, domicilio
-con datos personales). Duplicadas: `Repetida dentro del archivo` y `Ya cargada en la base` (punto a 5 decimales y misma FIS).
+con datos personales). Duplicadas: `Repetida dentro del archivo` y `Ya cargada en la base` (punto a 5 decimales y misma FIS),
+esta última sólo contra casos `activo`: los retirados (por ejemplo, los de una carga borrada) no cuentan, así el archivo
+borrado se puede volver a subir. Estado del lote `borrado`: migración `20261209_01_case_import_deletion` (la check de estado
+lo admite y agrega `deleted_at`, `deleted_by` y `deleted_cases`, nulas; el `downgrade` devuelve los lotes borrados a `importado`).
 
 **Decisiones y límites.**
 - Hoja: sin `sheet` se usa la primera con coordenadas con valores; «Revision» de la fixture, sin valores, no se elige sola.

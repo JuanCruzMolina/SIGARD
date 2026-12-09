@@ -133,7 +133,7 @@ flowchart TB
 - FastAPI + SQLAlchemy + Alembic. Prefijo `/api/v1`.
 - Público: reportes anónimos y su estado, geocodificación, prevención publicada, actividad
   registrada (404 salvo autorización) y delimitación de barrios (`/api/v1/public/neighborhoods`, 404 si no hay carga).
-- Administrativo: 36 rutas protegidas además del login (`POST /api/v1/admin/session`): las 27 previas, la de barrios (`/api/v1/admin/situation/neighborhoods`) y ocho de situación actual (`GET /cases`, `POST /cases`, `GET` y `PATCH /cases/{id}`, `GET /neighborhoods/locate`, `GET /summary`, `GET /weather/{epi_year}/{epi_week}` y `POST /weather`), todas con `get_current_admin` (JWT HS256 con `token_version`).
+- Administrativo: 46 rutas protegidas además del login (`POST /api/v1/admin/session`, 47 rutas bajo `/api/v1/admin` en total): las 27 de los módulos de reportes, cuentas, prevención y alertas, y 19 de situación actual (barrios `GET /situation/neighborhoods` y `GET /situation/neighborhoods/locate`; casos `GET` y `POST /situation/cases`, `GET` y `PATCH /situation/cases/{id}`; `GET /situation/summary`; semanas y años `GET /situation/weeks` y `GET /situation/years/{epi_year}/cases`; clima `GET /situation/weather/{epi_year}/{epi_week}` y `POST /situation/weather`; `GET /situation/public-preview`; y siete de importación, `/situation/imports/*`). Todas con `get_current_admin` (JWT HS256 con `token_version`).
 - Auditoría transaccional de reportes, cuentas, contenido y alertas. Retención de reportes
   fuera del proceso web (`app/retention.py`).
 - Situación actual (Iteración 0): tabla `neighborhoods` (migración `20261201_01`), importador
@@ -161,6 +161,12 @@ flowchart TB
   `components/PublicNeighborhoods.jsx` (capa «Barrios» en `/mapa`, que sin API muestra sólo la delimitación),
   `pages/AdminSituacionPublico.jsx` (`/admin/situacion/publico`, «Así lo verá el público»). `services/situation.mjs`
   suma `neighborhoodPreview`. La delimitación se lee del recurso estático, no de la API.
+- Situación actual (semanas históricas, SPEC `docs/specs/situacion-semanas-historicas.md`, sin migración): `GET /api/v1/admin/situation/weeks`
+  (semanas con casos activos y su cantidad) y `GET /api/v1/admin/situation/years/{epi_year}/cases` (casos activos del año, sin dirección
+  ni campos de ventana), en `app/situation.py`. La confirmación de un lote de importación suma `latest_epi_year` (el año epidemiológico
+  más reciente de sus casos activos, o `null`): «Ver en el mapa» lo usa para abrir `/admin/situacion?anio=AAAA`. Frontend: el año completo
+  dibuja sus puntos en canvas (`components/SituationMap.jsx`), para soportar miles de casos; `services/situation.mjs` suma `importMapPath(epiYear)`
+  y retira `reviewEpiKey`.
 
 ### 4.3 Servicios locales de investigación
 

@@ -2,14 +2,15 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import AdminLayout, { Icon } from '../components/AdminLayout'
 import AdminLoginForm from '../components/AdminLoginForm'
 import { Badge, Card, Notice, ScreenHeader, UiButton, UiTable } from '../components/AdminUI'
+import ImportDeleteDialog from '../components/ImportDeleteDialog'
 import { useLoad } from '../components/useLoad'
 import { endSession, readSession, sessionExpired } from '../services/adminSession.mjs'
 import { apiDownload, apiRequest, apiUpload } from '../services/citizenReports'
 import {
   batchBadgeLabel, batchTone, coordsText, createSituationApi, epiWeekNumber, errorsFileName, FIS_NOTE, fileMetaText, filterRows,
   formatArgentinaDateTime, formatDate, ignoredLabels, ignoredText, importButtonLabel, importCounts, importMapPath, importProblem,
-  IMPORT_TABS, isSessionError, mappingChoice, mappingPatch, mappingStatus, referenceDateOf, reviewEpiKey, ROW_STATUS_LABELS, rowsCaption,
-  saveBlob, sheetOptions, TEMPLATE_FILE_NAME, tabCount, unusedLabels, validateImportFile,
+  IMPORT_TABS, isSessionError, mappingChoice, mappingPatch, mappingStatus, referenceDateOf, ROW_STATUS_LABELS, rowsCaption,
+  saveBlob, sheetOptions, TEMPLATE_FILE_NAME, tabCount, unusedLabels, validateImportFile, withdrawalDoneText,
 } from '../services/situation.mjs'
 import './AdminSituacion.css'
 import './AdminSituacionExcel.css'
@@ -39,6 +40,7 @@ const LOCK = 'M6 10h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 
 const SHIELD = 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'
 const PIN = 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'
 const PLUS = 'M12 5v14M5 12h14'
+const TRASH = 'M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'
 const ARROW_LEFT = 'M19 12H5M12 19l-7-7 7-7'
 const ARROW_RIGHT = 'M5 12h14M12 5l7 7-7 7'
 const ROW_TONE = { valida: 'ok', error: 'alert', duplicada: 'warn' }
@@ -70,6 +72,9 @@ function ImportScreen({ token, onSessionError }) {
   const [busy, setBusy] = useState('')              // preview | mapping | import
   const [tab, setTab] = useState('todas')
   const tabRefs = useRef({})
+  const [withdrawing, setWithdrawing] = useState(null) // carga que se va a borrar: el diálogo está abierto
+  const [withdrawn, setWithdrawn] = useState(null)     // lote borrado (respuesta del DELETE): aviso de éxito
+  const withdrawnRef = useRef(null)
 
   // Pestañas (WAI-ARIA): flechas izquierda y derecha dan la vuelta; Inicio y Fin van al primero y al último.
   function moveTab(event, index) {
@@ -88,11 +93,13 @@ function ImportScreen({ token, onSessionError }) {
   const sessionFailed = [latest.error, recent.error].some(isSessionError)
   useEffect(() => { if (sessionFailed) onSessionError(REVOKED) }, [sessionFailed, onSessionError])
   const fictitious = Boolean(recent.data?.items?.some(item => item.is_fictitious))
+  // Tras borrar, el aviso recibe el foco: el botón de la fila ya no existe y así el lector anuncia el resultado.
+  useEffect(() => { if (withdrawn) withdrawnRef.current?.focus() }, [withdrawn])
 
   function reset() {
     fileRef.current = null
     setStep('upload'); setFileName(''); setPreview(null); setResult(null)
-    setProblem(null); setNotice(null); setTab('todas'); setBusy('')
+    setProblem(null); setNotice(null); setTab('todas'); setBusy(''); setWithdrawn(null)
     latest.reload()
   }
 
@@ -181,6 +188,18 @@ function ImportScreen({ token, onSessionError }) {
     }
   }
 
+  // Borrar una carga: el diálogo pide el resumen y confirma el DELETE. Sesión vencida: flujo de la página; 409: recarga la lista.
+  function withdrawalFailed(error) {
+    if (isSessionError(error)) onSessionError(REVOKED)
+    else if (error.status === 409) latest.reload()
+    throw error
+  }
+
+  function openWithdrawal(item) {
+    setWithdrawn(null)
+    setWithdrawing(item)
+  }
+
   const current = STEP_NUMBER[step]
   const batch = (result ?? preview)?.batch
   const counts = importCounts(preview?.counts)
@@ -204,6 +223,9 @@ function ImportScreen({ token, onSessionError }) {
       </section>
       {problem && <ProblemNotice problem={problem}/>}
       {notice && <ProblemNotice problem={notice}/>}
+      {withdrawn && <div className="ui-notice excel-withdrawn" role="status" tabIndex={-1} ref={withdrawnRef}>
+        <Icon d={CHECK} size={18}/><div><p>{withdrawalDoneText(withdrawn)}</p></div>
+      </div>}
       <Card as="section" className="excel-loads-card" title="Últimas cargas" titleId={`${base}-loads`} level={2}>
         {renderLatest()}
       </Card>
@@ -229,11 +251,18 @@ function ImportScreen({ token, onSessionError }) {
     if (latest.loading) return <p role="status" className="excel-muted">Cargando las últimas cargas…</p>
     const items = latest.data?.items ?? []
     if (!items.length) return <p className="excel-muted">Todavía no hay cargas.</p>
+    // Sólo las cargas importadas tienen el botón de borrar; las demás reservan su ancho. La borrada queda en su lugar.
     return <ul className="excel-loads">
-      {items.map(item => <li key={item.id}>
+      {items.map(item => <li key={item.id} className={item.status === 'borrado' ? 'excel-load excel-load-withdrawn' : 'excel-load'}>
         <span className="excel-load-name">{item.file_name}</span>
         <span className="excel-load-date mono">{formatArgentinaDateTime(item.created_at)}</span>
         <Badge tone={batchTone(item.status)}>{batchBadgeLabel(item)}</Badge>
+        <span className="excel-load-action">
+          {item.status === 'importado' && <UiButton className="excel-load-delete" aria-label={`Borrar ${item.file_name}`}
+            title={`Borrar ${item.file_name}`} onClick={() => openWithdrawal(item)}>
+            <Icon d={TRASH} size={18}/>
+          </UiButton>}
+        </span>
       </li>)}
     </ul>
   }
@@ -370,7 +399,7 @@ function ImportScreen({ token, onSessionError }) {
       </dl>
       {notice && <ProblemNotice problem={notice}/>}
       <div className="excel-actions excel-result-actions">
-        <UiButton variant="primary" to={importMapPath(reviewEpiKey(preview.rows))}><Icon d={PIN} size={16}/>Ver en el mapa</UiButton>
+        <UiButton variant="primary" to={importMapPath(result.latest_epi_year)}><Icon d={PIN} size={16}/>Ver en el mapa</UiButton>
         <UiButton onClick={() => download(() => api.downloadErrorsCsv(token, result.batch.id), errorsFileName(result.batch.code))}>
           <Icon d={DOWNLOAD} size={16}/>Descargar reporte de errores (.csv)
         </UiButton>
@@ -394,6 +423,11 @@ function ImportScreen({ token, onSessionError }) {
     {step === 'review' && preview && renderReview()}
     {step === 'importing' && preview && renderImporting()}
     {step === 'done' && result && renderDone()}
+    {withdrawing && <ImportDeleteDialog batch={withdrawing}
+      onLoad={() => api.importWithdrawal(token, withdrawing.id).catch(withdrawalFailed)}
+      onConfirm={() => api.deleteImport(token, withdrawing.id).catch(withdrawalFailed)}
+      onDone={deleted => { setWithdrawing(null); setWithdrawn(deleted); latest.reload() }}
+      onClose={() => setWithdrawing(null)}/>}
   </main>
 }
 

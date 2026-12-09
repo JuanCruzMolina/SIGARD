@@ -38,9 +38,13 @@ test('ventana y semana del caso: visible hasta confirmación + 10 días; ruta de
   assert.equal(visibleUntil(''), '')
   assert.equal(caseMapPath(1042, '2026-46'), '/admin/situacion?caso=1042&se=2026-46')
   assert.equal(caseMapPath(1042, ''), '/admin/situacion?caso=1042')
-  assert.deepEqual(mapSelectionFrom(new URLSearchParams('caso=1042&se=2026-46')), { caseId: 1042, epiKey: '2026-46' })
-  assert.deepEqual(mapSelectionFrom(new URLSearchParams('caso=x&se=2026;46')), { caseId: null, epiKey: '' }, 'lo inválido se ignora')
-  assert.deepEqual(mapSelectionFrom(new URLSearchParams('')), { caseId: null, epiKey: '' })
+  assert.deepEqual(mapSelectionFrom(new URLSearchParams('caso=1042&se=2026-46')), { caseId: 1042, epiKey: '2026-46', year: null })
+  assert.deepEqual(mapSelectionFrom(new URLSearchParams('caso=x&se=2026;46')), { caseId: null, epiKey: '', year: null }, 'lo inválido se ignora')
+  assert.deepEqual(mapSelectionFrom(new URLSearchParams('')), { caseId: null, epiKey: '', year: null })
+  assert.deepEqual(mapSelectionFrom(new URLSearchParams('anio=2024')), { caseId: null, epiKey: '', year: 2024 })
+  assert.deepEqual(mapSelectionFrom(new URLSearchParams('anio=2024&se=2026-46')), { caseId: null, epiKey: '2026-46', year: null }, 'con se válido manda la semana')
+  assert.deepEqual(mapSelectionFrom(new URLSearchParams('anio=2024&se=x')), { caseId: null, epiKey: '', year: 2024 })
+  for (const anio of ['2019', '2027', 'abc', '2024.0', ' 2024', '']) assert.equal(mapSelectionFrom(new URLSearchParams({ anio })).year, null, `anio=${anio}`)
 })
 
 test('validación de la carga: un formulario con datos ficticios válidos no tiene errores', () => {

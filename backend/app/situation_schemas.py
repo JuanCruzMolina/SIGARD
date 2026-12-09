@@ -214,6 +214,34 @@ class EpiWeekRef(BaseModel):
     end: date
 
 
+class EpiWeekCases(EpiWeekRef):
+    cases: int
+
+
+class EpiWeekCasesList(BaseModel):
+    items: list[EpiWeekCases]
+
+
+class YearCaseItem(BaseModel):
+    """Caso en la vista anual: sin dirección ni campos de ventana."""
+
+    id: int
+    latitude: float
+    longitude: float
+    neighborhood: NeighborhoodRef | None
+    confirmed_on: date
+    epi_year: int
+    epi_week: int
+    origin: str
+    is_fictitious: bool
+
+
+class YearCaseList(BaseModel):
+    epi_year: int
+    total: int
+    items: list[YearCaseItem]
+
+
 class LastLoad(BaseModel):
     at: datetime
     origin: str

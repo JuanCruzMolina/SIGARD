@@ -471,7 +471,9 @@ class CaseImportBatch(Base):
 
     __tablename__ = "case_import_batches"
     __table_args__ = (
-        CheckConstraint("status IN ('validado', 'importando', 'importado', 'fallido')", name="case_import_batches_status_check"),
+        CheckConstraint(
+            "status IN ('validado', 'importando', 'importado', 'fallido', 'borrado')", name="case_import_batches_status_check"
+        ),
         CheckConstraint("reference_date_source IN ('fis')", name="case_import_batches_reference_check"),
         CheckConstraint(
             "rows_read >= 0 AND rows_valid >= 0 AND rows_error >= 0 AND rows_duplicate >= 0",
@@ -500,6 +502,10 @@ class CaseImportBatch(Base):
     created_by: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Borrado de la carga: sus casos activos pasan a «retirado». Nulos mientras el lote no se borró.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_by: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
+    deleted_cases: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class CaseImportRow(Base):

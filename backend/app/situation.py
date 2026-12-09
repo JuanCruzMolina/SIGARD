@@ -28,10 +28,12 @@ from .situation_schemas import (
     CaseStatus,
     CaseSummary,
     CaseUpdate,
+    EpiWeekCasesList,
     NeighborhoodItem,
     NeighborhoodLocate,
     WeatherOut,
     WeatherUpsert,
+    YearCaseList,
     argentina_today,
     as_utc,
 )
@@ -238,6 +240,49 @@ def list_cases(
     ).all()
     items = [_case_item(case, name, code, period) for case, name, code in rows]
     return {"items": items, "total": len(items), "reference_date": period.reference, "window_days": period.window_days}
+
+
+@router.get("/weeks", response_model=EpiWeekCasesList)
+def list_weeks_with_cases(db: Session = Depends(get_db), _: User = Depends(get_current_admin)):
+    """Semanas epidemiológicas con casos activos, de la más reciente a la más antigua."""
+    rows = db.execute(
+        select(ConfirmedCase.epi_year, ConfirmedCase.epi_week, func.count(ConfirmedCase.id))
+        .where(ConfirmedCase.status == "activo")
+        .group_by(ConfirmedCase.epi_year, ConfirmedCase.epi_week)
+        .order_by(ConfirmedCase.epi_year.desc(), ConfirmedCase.epi_week.desc())
+    ).all()
+    items = []
+    for year, week, cases in rows:
+        start, end = epi_week_bounds(year, week)
+        items.append({"epi_year": year, "epi_week": week, "start": start, "end": end, "cases": cases})
+    return {"items": items}
+
+
+@router.get("/years/{epi_year}/cases", response_model=YearCaseList)
+def list_year_cases(epi_year: int, db: Session = Depends(get_db), _: User = Depends(get_current_admin)):
+    """Casos activos de un año epidemiológico (no calendario), sin dirección ni ventana."""
+    _epi_week_bounds_or_422(epi_year, 1)
+    rows = db.execute(
+        select(ConfirmedCase, Neighborhood.name)
+        .outerjoin(Neighborhood, Neighborhood.id == ConfirmedCase.neighborhood_id)
+        .where(ConfirmedCase.status == "activo", ConfirmedCase.epi_year == epi_year)
+        .order_by(ConfirmedCase.confirmed_on.desc(), ConfirmedCase.id.desc())
+    ).all()
+    items = [
+        {
+            "id": case.id,
+            "latitude": case.latitude,
+            "longitude": case.longitude,
+            "neighborhood": _neighborhood_ref(case, name),
+            "confirmed_on": case.confirmed_on,
+            "epi_year": case.epi_year,
+            "epi_week": case.epi_week,
+            "origin": case.origin,
+            "is_fictitious": case.is_fictitious,
+        }
+        for case, name in rows
+    ]
+    return {"epi_year": epi_year, "total": len(items), "items": items}
 
 
 @router.get("/cases/{case_id}", response_model=CaseDetail)
