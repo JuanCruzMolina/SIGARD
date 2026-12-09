@@ -470,7 +470,8 @@ Se abre con **Subir Excel SISA** (encabezado del mapa o de la carga manual). Son
    lee: coordenadas (separadas o en una columna «lat, lng»), domicilio (calle y número, o dirección normalizada) y la fecha de
    inicio de síntomas (FIS), que son obligatorias; la semana epidemiológica FIS y la clasificación son opcionales. «Se
    ignoran al importar» lista los datos identificatorios, que no se leen ni se guardan, y «No se usan» lista las demás
-   columnas del archivo. **Últimas cargas** muestra los lotes recientes.
+   columnas del archivo. **Últimas cargas** muestra los lotes recientes y permite borrar una carga importada (ver
+   «Borrar una carga»).
 2. **Revisar columnas y filas.** Cada columna reconocida tiene una variable de SIGARD. Si un campo puede venir de dos
    columnas, elegí cuál usar en el selector; la revisión se recalcula sola. Si el libro tiene más de una hoja, el selector
    **Hoja** permite cambiarla: cada cambio crea un lote nuevo con esa hoja. Una hoja sin coordenadas se rechaza con un aviso.
@@ -503,9 +504,25 @@ Reglas que conviene saber:
   y neutraliza las celdas que empiezan con «=», «+», «-» o «@».
 - Las cargas quedan auditadas con el código del lote y los conteos, sin valores de casos.
 
+**Borrar una carga**
+
+En **Últimas cargas** (paso 1), cada carga importada tiene a la derecha un botón con un tacho. Al elegirlo se abre
+«¿Borrar esta carga?», con el archivo, la fecha de subida, los casos que se retiran, las semanas con casos y, si los hubo,
+cuántos se editaron a mano.
+
+- **Borrar carga** retira del mapa todos los casos de esa carga, también los editados a mano. Los casos quedan retirados y
+  auditados; no se borran de la base.
+- **Cancelar**, la X y la tecla Escape cierran el diálogo sin cambios.
+- Al terminar aparece el aviso «Se borró <archivo>: se retiraron N casos del mapa.». La carga queda en su lugar de la lista
+  como **Borrada · N casos retirados**, sin botón.
+- No se deshace y no hay «Restaurar». Para recuperar la carga, volvé a subir el mismo archivo: sus filas se importan como
+  casos nuevos, porque los retirados ya no cuentan como duplicados.
+- Sólo se borran las cargas importadas. Las que están **Sin importar**, **En curso** o **Fallido** no tienen el botón.
+
 **Qué todavía no está**
 
 - La fecha de síntomas y la de notificación no se cargan desde la pantalla.
+- No hay restauración de una carga borrada ni borrado físico: para recuperarla, se vuelve a subir el archivo.
 - Los enlaces cortos no se resuelven: ver «Cargar un caso».
 - Si entre los casos que se ven hay ficticios, aparece la etiqueta **Datos ficticios**. Esos casos no son reales.
 

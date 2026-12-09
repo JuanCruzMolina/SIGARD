@@ -10,6 +10,7 @@
 //   C4 (progreso indeterminado) y C5
 //   (resultado, reporte de errores neutralizado y sin identidad, «Ver en el mapa»), «Subir otro archivo», reimportar
 //   sin duplicar, confirmación repetida por la API y móvil 390. Capturas a 1440, 1024 y 390 px.
+//   Paso 8 (borrar una carga importada): tacho con mouse y teclado, diálogo C7 (Escape, X, «Cancelar», 375 px) y C8.
 // Capturas privadas (ignoradas por Git): data/interim/situacion_actual/capturas/<label>/
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -437,6 +438,79 @@ try {
   assert.deepEqual(mobileAudit.lowContrast, [], 'móvil: contraste AA')
   await page.setViewport({ width: 1440, height: 1000 }); await delay(200)
   checkpoint('móvil 390 px: sin scroll horizontal, objetivos de 44 px y auditoría de nombres y contraste')
+
+  // 8. Borrar la carga importada (C7 y C8): el tacho abre el diálogo (mouse y teclado); Escape, la X y «Cancelar» no cambian
+  // nada; «Borrar carga» retira sus casos, la fila pasa a «Borrada» en su lugar y el aviso verde toma el foco.
+  const { countText, withdrawalDoneText, withdrawalWeeksText, withdrawnText } = await import('../src/services/situation.mjs')
+  const importedFile = imported[0].file_name
+  const withdrawButton = `button[aria-label="Borrar ${importedFile}"]`
+  const dialogPresent = () => page.waitForSelector('[role="dialog"][aria-modal="true"]')
+  const dialogGone = () => page.waitForFunction(() => !document.querySelector('[role="dialog"]'))
+  const dialogReady = () => page.waitForFunction(() => [...document.querySelectorAll('[role="dialog"] button')]
+    .some(button => button.textContent.trim() === 'Borrar carga' && !button.disabled))
+  const clickDialog = text => page.evaluate(text => {
+    const control = [...document.querySelectorAll('[role="dialog"] button')].find(button => button.textContent.trim() === text && !button.disabled)
+    if (!control) throw new Error(`Control del diálogo no encontrado: ${text}`)
+    control.click()
+  }, text)
+  const withdrawal = (await call(`/imports/${imported[0].id}/withdrawal`)).body
+  await page.waitForSelector(withdrawButton)
+  await page.click(withdrawButton)
+  await dialogPresent()
+  await dialogReady()
+  const dialogFacts = await page.$$eval('[role="dialog"] .situation-facts > div', nodes => Object.fromEntries(nodes.map(n => [n.querySelector('dt').textContent, n.querySelector('dd').textContent])))
+  assert.equal(await page.$eval('[role="dialog"] h2', h => h.textContent), '¿Borrar esta carga?')
+  assert.equal(dialogFacts['Casos que se retiran'], countText(withdrawal.active_cases), 'casos que se retiran = resumen de la API')
+  assert.equal(dialogFacts['Semanas con casos'], withdrawalWeeksText(withdrawal.first_epi, withdrawal.last_epi), 'semanas con casos en el formato del diseño')
+  assert.equal(dialogFacts['Editados a mano'], withdrawal.edited_cases > 0 ? countText(withdrawal.edited_cases) : undefined, 'editados sólo si hay')
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent.trim()), 'Cancelar', 'foco inicial en «Cancelar»')
+  assert.ok((await page.$eval('[role="dialog"]', d => d.textContent)).includes('No se puede deshacer'), 'aviso de que no se deshace')
+  const dialogAudit = await auditAccessibility(page, '[role="dialog"]')
+  assert.deepEqual(dialogAudit.unnamed, [], 'C7: controles con nombre')
+  assert.deepEqual(dialogAudit.lowContrast, [], 'C7: contraste AA (botón de peligro incluido)')
+  await page.setViewport({ width: 375, height: 800 }); await delay(300)
+  assert.ok(await noHorizontalScroll(), 'C7: el diálogo no desborda a 375 px')
+  await page.setViewport({ width: 1440, height: 1000 }); await delay(200)
+  await page.keyboard.press('Escape')
+  await dialogGone()
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), `Borrar ${importedFile}`, 'Escape: el foco vuelve al tacho')
+  assert.ok(await page.$(withdrawButton), 'Escape: la carga sigue importada')
+  checkpoint('C7: Escape cierra sin cambios, foco inicial en «Cancelar» y el foco vuelve al tacho')
+
+  // Teclado: Enter sobre el tacho abre el diálogo; la X lo cierra sin cambios.
+  await page.focus(withdrawButton)
+  await page.keyboard.press('Enter')
+  await dialogPresent()
+  await dialogReady()
+  await page.click('[role="dialog"] button[aria-label="Cerrar"]')
+  await dialogGone()
+  assert.ok(await page.$(withdrawButton), 'la X: la carga sigue importada')
+  checkpoint('C7: con teclado, Enter abre el diálogo; la X lo cierra sin cambios')
+
+  await page.click(withdrawButton)
+  await dialogPresent()
+  await dialogReady()
+  await clickDialog('Cancelar')
+  await dialogGone()
+  assert.equal((await call('/imports')).body.items.find(item => item.id === imported[0].id).status, 'importado', 'Cancelar no borra nada')
+  checkpoint('C7: «Cancelar» cierra sin cambios en la API')
+
+  // Borrar: el DELETE retira los casos del lote; la fila queda «Borrada» en su lugar y el aviso toma el foco.
+  await page.click(withdrawButton)
+  await dialogPresent()
+  await dialogReady()
+  await clickDialog('Borrar carga')
+  await dialogGone()
+  await page.waitForSelector('.excel-withdrawn[role="status"]')
+  assert.equal(await page.$eval('.excel-withdrawn', n => n.textContent.trim()), withdrawalDoneText({ file_name: importedFile, deleted_cases: withdrawal.active_cases }))
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), 'status', 'C8: el aviso recibe el foco')
+  const deletedRow = await page.$eval(`.excel-load-withdrawn`, row => ({ name: row.querySelector('.excel-load-name').textContent, badge: row.querySelector('.ui-badge').textContent, hasButton: Boolean(row.querySelector('button')) }))
+  assert.deepEqual(deletedRow, { name: importedFile, badge: `Borrada · ${withdrawnText(withdrawal.active_cases)}`, hasButton: false }, 'C8: fila borrada con su insignia y sin tacho')
+  const after = (await call('/imports')).body.items.find(item => item.id === imported[0].id)
+  assert.equal(after.status, 'borrado', 'la API marca el lote como borrado')
+  assert.equal(after.deleted_cases, withdrawal.active_cases, 'la API cuenta los casos retirados')
+  assert.ok(!(await page.$(withdrawButton)), 'la carga borrada ya no tiene tacho')
+  checkpoint(`C8: borrar retira ${withdrawal.active_cases} casos; la fila queda «Borrada» en su lugar y el aviso verde toma el foco`)
 
   assert.deepEqual(errors, [], 'sin errores de consola ni de página')
   assert.deepEqual([...new Set(external)], [], 'sin peticiones externas')

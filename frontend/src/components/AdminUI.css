@@ -33,6 +33,10 @@
 .ui-button:hover { border-color: var(--teal); background: var(--mint); color: var(--navy); }
 .ui-button-primary { border-color: var(--teal); background: var(--teal); color: #fff; }
 .ui-button-primary:hover { background: var(--teal-deep); color: #fff; }
+/* Acción destructiva (borrar): blanco sobre --red-deep, 6.5:1 (AA). El foco visible es el del botón base. */
+.ui-button-danger { border-color: var(--red-deep); background: var(--red-deep); color: #fff; }
+.ui-button-danger:hover { border-color: #843029; background: #843029; color: #fff; }
+.ui-button-danger:disabled { opacity: .55; cursor: not-allowed; }
 .ui-button:focus-visible, .ui-breadcrumb a:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
 
 .ui-table-scroll { max-width: 100%; overflow-x: auto; }

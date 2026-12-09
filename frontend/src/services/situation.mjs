@@ -155,6 +155,9 @@ export function createSituationApi(request, { upload, download } = {}) {
     },
     confirmImport: async (token, batchId, options) => call(token, `/imports/${importId(batchId)}/confirm`, { ...options, method: 'POST' }),
     getImport: async (token, batchId, options) => call(token, `/imports/${importId(batchId)}`, options),
+    // Borrar una carga importada: el resumen de lo que se retira, y el DELETE que la retira (sus casos quedan retirados).
+    importWithdrawal: async (token, batchId, options) => call(token, `/imports/${importId(batchId)}/withdrawal`, options),
+    deleteImport: async (token, batchId, options) => call(token, `/imports/${importId(batchId)}`, { ...options, method: 'DELETE' }),
     listImports: async (token, options) => call(token, '/imports', options),
     downloadTemplate: async (token, options) => {
       if (!download) throw new Error('Falta el transporte de descargas')
@@ -593,7 +596,7 @@ export const IDENTITY_LABELS = {
   'grupo etario diagnostico': 'Grupo etario diagnóstico',
 }
 export const ROW_STATUS_LABELS = { valida: 'Válida', error: 'Con error', duplicada: 'Duplicada' }
-export const BATCH_STATUS_LABELS = { validado: 'Sin importar', importando: 'En curso', importado: 'Importado', fallido: 'Fallido' }
+export const BATCH_STATUS_LABELS = { validado: 'Sin importar', importando: 'En curso', importado: 'Importado', fallido: 'Fallido', borrado: 'Borrada' }
 export const IMPORT_TABS = [
   { key: 'todas', label: 'Todas' },
   { key: 'valida', label: 'Válidas' },
@@ -658,7 +661,29 @@ export function importButtonLabel(valid) {
 
 export function batchBadgeLabel(batch) {
   if (batch.status === 'importado') return `${batch.rows_valid} importadas`
+  if (batch.status === 'borrado') return `Borrada · ${withdrawnText(batch.deleted_cases ?? 0)}`
   return BATCH_STATUS_LABELS[batch.status] || 'Sin estado'
+}
+
+// «1 caso retirado», «12 casos retirados».
+export function withdrawnText(count) {
+  return `${casesText(count)} ${count === 1 ? 'retirado' : 'retirados'}`
+}
+
+// Semanas con casos de la carga que se borra: «SE 45 a SE 46 · 2026», o «SE 52 · 2025 a SE 2 · 2026» si cambia el año.
+// Sin casos activos (null), guion.
+export function withdrawalWeeksText(first, last) {
+  if (!first || !last) return '—'
+  if (first.epi_year === last.epi_year && first.epi_week === last.epi_week) return epiLabel(first.epi_year, first.epi_week)
+  if (first.epi_year === last.epi_year) return `SE ${first.epi_week} a SE ${last.epi_week} · ${first.epi_year}`
+  return `${epiLabel(first.epi_year, first.epi_week)} a ${epiLabel(last.epi_year, last.epi_week)}`
+}
+
+// Aviso de éxito tras borrar: «Se borró <archivo>: se retiraron N casos del mapa.» (singular: «se retiró 1 caso»).
+export function withdrawalDoneText(batch) {
+  const count = batch.deleted_cases ?? 0
+  const change = count === 1 ? 'se retiró 1 caso' : `se retiraron ${countText(count)} casos`
+  return `Se borró ${batch.file_name}: ${change} del mapa.`
 }
 
 // Tono del estado de un lote en la lista (el texto va siempre con el color).

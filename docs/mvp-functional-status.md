@@ -78,6 +78,22 @@ de la vista previa del admin está deshabilitado. SPEC `docs/specs/admin-situaci
   `backend/tests/test_neighborhood_counts.py`, y `test:situation:public:browser` (D1 con `fixture`, D2 con `off`, D3 admin).
 - **Límites:** ver `docs/tecnica/limitaciones.md` ítems 27–31. PostGIS sin verificar (ítem 17).
 
+## Situación actual · Borrar cargas de Excel (admin) — 09/12/2026
+
+SPEC `docs/specs/borrar-cargas-excel.md`, tareas 1 y 2. Borrar una carga importada **retira** sus casos (activo → retirado,
+con auditoría); no hay borrado físico ni restauración. Para recuperarla, se vuelve a subir el archivo.
+
+- **Backend (tarea 1, commit `60e1376`):** `GET …/imports/{id}/withdrawal` (resumen) y `DELETE …/imports/{id}`, lote `borrado`
+  con `deleted_cases`, migración `20261209_01` y duplicadas sólo contra casos activos. Pendiente: aplicar la migración en el
+  entorno local del responsable; PostGIS sin verificar.
+- **Frontend (tarea 2):** botón de tacho en «Últimas cargas» sólo para lotes importados; diálogo `ImportDeleteDialog`
+  (C7) con resumen, foco inicial en «Cancelar» y error dentro del diálogo; aviso verde tras borrar (C8) y estado «Borrada ·
+  N casos retirados» en la fila. Variante `.ui-button-danger`. Manual §8, «Borrar una carga».
+- **Pruebas:** `npm run test:situation` (llamadas, etiquetas, formato de semanas, aviso y contraste del botón de peligro) y
+  `npm run test:situation:excel:browser`, paso 8: tacho con mouse y teclado, Escape, X, «Cancelar», 375 px y aviso.
+- **CORS:** `backend/app/main.py` admite también `DELETE` en `allow_methods` (antes el preflight respondía 400 «Disallowed
+  CORS method»). La prueba de preflight de importaciones lo incluye (`test_situation_imports.py`).
+
 ## Situación actual · Iteración C (importación de Excel SISA, admin) — 01/12/2026
 
 Pantallas C1–C5 del SPEC `docs/specs/admin-situacion-actual.md` (§8), en `/admin/situacion/excel`. Implementada en SQLite
