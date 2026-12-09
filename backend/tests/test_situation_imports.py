@@ -623,12 +623,13 @@ def test_template_route_is_not_captured_by_the_batch_route(client, admin_today):
     assert client.get(f"{IMPORTS}/template", headers=auth(admin_today)).status_code == 422  # no es un id entero
 
 
-def test_cors_preflight_for_imports_offers_only_get_post_patch(client):
+def test_cors_preflight_for_imports_offers_only_get_post_patch_delete(client):
     response = client.options(PREVIEW, headers={
         "Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST",
     })
     allowed = {method.strip() for method in response.headers.get("access-control-allow-methods", "").split(",")}
-    assert allowed <= {"GET", "POST", "PATCH", "OPTIONS"} and "POST" in allowed
+    assert allowed <= {"GET", "POST", "PATCH", "DELETE", "OPTIONS"} and "POST" in allowed
+    assert "DELETE" in allowed, "el borrado de una carga necesita DELETE en el preflight"
 
 
 def test_personal_data_in_street_number_is_not_persisted_in_staging(client, admin_today):
