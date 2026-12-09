@@ -5,7 +5,7 @@ Protocolo: skill `orquestador`. Complementa `docs/specs/admin-situacion-actual.m
 
 | Tarea | Modelo | Estado |
 |---|---|---|
-| 1. Backend: respaldo por fila con la fecha de toma de muestra | Sonnet medio | pendiente |
+| 1. Backend: respaldo por fila con la fecha de toma de muestra | Sonnet medio | validada |
 | 2. Excel: marcar el origen de la fecha, y documentación | Haiku alto | pendiente |
 
 ## Contexto
@@ -105,7 +105,10 @@ guarda columnas `CASE`).
   `frontend/src/pages/AdminSituacionExcel.css` (sólo si hace falta), `frontend/security/situation-excel.test.mjs`,
   `frontend/scripts/situation-excel.browser.mjs`, `docs/manuales/manual-administrador.md` §8,
   `docs/mvp-functional-status.md`, y una nota en `docs/specs/admin-situacion-actual.md` que remita a este SPEC donde
-  diga que la referencia es siempre la FIS.
+  diga que la referencia es siempre la FIS. También `backend/tests/situation_browser_fixture.py` (sólo el comentario de
+  `missing_fis`), porque el 422 de columna faltante ahora dice «… (FIS) o Fecha de toma de muestra.», y la espera de
+  `situation-excel.browser.mjs` (línea 229) que busca el texto viejo.
+- **Nota de la tarea 1:** `rows_sample` de un lote importado cuenta sus casos sin `symptoms_on`.
 - **Aceptación:**
   - [ ] Fila con origen `muestra`: fecha visible e insignia «Toma de muestra»; fila con FIS: sin insignia.
   - [ ] Nota FIS y columnas esperadas con el texto nuevo; aviso «N filas usan la fecha de toma de muestra» sólo si N > 0.
