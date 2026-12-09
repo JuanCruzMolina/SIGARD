@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import L from 'leaflet'
-import { CircleMarker, GeoJSON, MapContainer, Pane, TileLayer, Tooltip, useMap } from 'react-leaflet'
+import { CircleMarker, GeoJSON, MapContainer, Pane, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
-import { pinStyle, YEAR_CASE_LABEL, YEAR_POINT_STYLE } from '../services/situation.mjs'
+import { neighborhoodAt, pinStyle, YEAR_CASE_LABEL, YEAR_POINT_STYLE } from '../services/situation.mjs'
 
 // Street base map: the same OpenStreetMap source and attribution as the other maps of the site.
 // VITE_SIGARD_BASEMAP=off leaves only the plain background (offline checks and the browser test).
@@ -18,9 +18,16 @@ const PANEL_EDGE = 20
 const NARROW_QUERY = '(max-width: 767px)'
 // Límite de barrio: trazo discontinuo y nombre al pasar el cursor (la forma, no sólo el color).
 const BOUNDARY_STYLE = { color: '#123a3d', weight: 1.5, dashArray: '6 4', fillColor: '#123a3d', fillOpacity: 0.03 }
+// Barrio marcado con un clic: borde continuo y más grueso, además del relleno.
+const MARKED_STYLE = { color: '#0b4f4b', weight: 4, dashArray: null, fillColor: '#0b4f4b', fillOpacity: 0.15 }
+// Sin contorno de foco, una forma SVG no puede ser parada de Tab: el acceso por teclado está en el filtro
+// «Barrio» y en la lista de casos.
+const skipTab = layer => layer.getElement()?.setAttribute('tabindex', '-1')
 
-// Panes de la vista anual, por encima de los barrios (overlayPane, 400): si compartieran pane, los polígonos SVG
-// taparían los clics del canvas. El caso elegido va en otro, encima de los puntos.
+// Los barrios van en un pane propio, bajo los casos (overlayPane, 400): si compartieran el SVG, al volver a encender
+// la capa quedarían dibujados encima de los pines.
+const NEIGHBORHOOD_PANE = 'situation-neighborhoods'
+// Panes de la vista anual, por encima: el canvas de puntos y, sobre él, el caso elegido.
 const YEAR_PANE = 'situation-year-points'
 const SELECTED_PANE = 'situation-year-selected'
 const NO_CASES = []
@@ -38,12 +45,12 @@ function CasePin({ item, selected, onSelect, year = false, renderer }) {
   return <>
     {style.halo && <CircleMarker {...own} center={center} radius={style.halo.radius} interactive={false}
       pathOptions={{ color: style.halo.color, weight: style.halo.weight, fill: false, className: 'situation-halo' }}/>}
-    <CircleMarker {...own} center={center} radius={style.radius} className="situation-pin-marker"
+    <CircleMarker {...own} center={center} radius={style.radius} className="situation-pin-marker" bubblingMouseEvents={false}
       pathOptions={{
         className: `situation-pin situation-pin-${style.kind}`, color: style.color, weight: style.weight,
         fillColor: style.fillColor, fillOpacity: style.fillOpacity, dashArray: style.dashArray,
       }}
-      eventHandlers={{ click: () => onSelect(item.id) }}>
+      eventHandlers={{ click: () => onSelect(item.id), add: event => skipTab(event.target) }}>
       <Tooltip>{caseLabel(item)} · {style.label}</Tooltip>
     </CircleMarker>
   </>
@@ -57,11 +64,16 @@ function YearPoints({ items, onSelect }) {
   useEffect(() => { select.current = onSelect })
   useEffect(() => {
     const renderer = L.canvas({ pane: YEAR_PANE, tolerance: 6 })
-    const group = L.layerGroup(items.map(item => L.circleMarker([item.latitude, item.longitude], { ...YEAR_POINT_STYLE, pane: YEAR_PANE, renderer })
+    const group = L.layerGroup(items.map(item => L.circleMarker([item.latitude, item.longitude], { ...YEAR_POINT_STYLE, pane: YEAR_PANE, renderer, bubblingMouseEvents: false })
       .bindTooltip(`${caseLabel(item)} · ${YEAR_CASE_LABEL}`)
       .on('click', () => select.current(item.id))))
     group.addTo(map)
+    // El canvas cubre el mapa y Leaflet no le aplica su supresión de contorno: sin esto, cada clic enmarcaría el mapa
+    // entero. Es la misma función de Leaflet, que devuelve el foco visible con la primera tecla.
+    const hideOutline = () => L.DomUtil.preventOutline(map.getContainer())
+    map.on('mousedown', hideOutline)
     return () => {
+      map.off('mousedown', hideOutline)
       group.remove()
       renderer.remove()
     }
@@ -74,6 +86,13 @@ function YearSelected({ item, onSelect }) {
   const [renderer] = useState(() => L.svg({ pane: SELECTED_PANE }))
   useEffect(() => () => { renderer.remove() }, [renderer])
   return item ? <CasePin key={item.id} item={item} selected year renderer={renderer} onSelect={onSelect}/> : null
+}
+
+// Un solo clic del mapa busca el barrio: en la vista anual el canvas de puntos cubre los polígonos y ellos no lo
+// reciben. Los casos no propagan su clic. Sin la capa de barrios (`geometry` null) no se marca nada.
+function NeighborhoodPick({ geometry, onPick }) {
+  useMapEvents({ click: ({ latlng }) => { if (geometry) onPick(neighborhoodAt(geometry, latlng.lat, latlng.lng)) } })
+  return null
 }
 
 // Encuadre. Con casos visibles, la vista se ajusta a sus límites (zoom máximo 15); sin casos, a los barrios;
@@ -137,6 +156,11 @@ export default function SituationMap({ cases, neighborhoods, selectedId, onSelec
   const visiblePins = layers.cases ? pins : NO_CASES
   const geometry = layers.neighborhoods && neighborhoods ? neighborhoods : null
   const selectedPin = visiblePins.find(item => item.id === selectedId)
+  // La marca es sólo visual: no filtra, no mueve el mapa ni va a la URL.
+  const [markedId, setMarkedId] = useState(null)
+  const toggleMark = useCallback(id => setMarkedId(current => (current === id ? null : id)), [])
+  // Identidad estable: react-leaflet vuelve a aplicar el estilo sólo cuando cambia la marca, sin remontar la capa.
+  const boundaryStyle = useCallback(feature => (feature.properties.id === markedId ? MARKED_STYLE : BOUNDARY_STYLE), [markedId])
   const [narrow, setNarrow] = useState(isNarrow)
   const [panelOpen, setPanelOpen] = useState(() => !isNarrow())
   const panelRef = useRef(null)
@@ -155,8 +179,12 @@ export default function SituationMap({ cases, neighborhoods, selectedId, onSelec
     <MapContainer center={SITUATION_CENTER} zoom={SITUATION_ZOOM} scrollWheelZoom={false} className="situation-map"
       attributionControl={BASEMAP_ENABLED} aria-label="Mapa de situación actual">
       {BASEMAP_ENABLED && <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION}/>}
-      {geometry && <GeoJSON data={geometry} style={() => BOUNDARY_STYLE}
-        onEachFeature={(feature, layer) => layer.bindTooltip(feature.properties.name, { sticky: true })}/>}
+      {/* El pane queda montado con la capa apagada: Leaflet conserva un SVG por pane y no debe perderlo. */}
+      <Pane name={NEIGHBORHOOD_PANE} style={{ zIndex: 390 }}>
+        {geometry && <GeoJSON data={geometry} style={boundaryStyle}
+          onEachFeature={(feature, layer) => layer.bindTooltip(feature.properties.name, { sticky: true }).on('add', () => skipTab(layer))}/>}
+      </Pane>
+      <NeighborhoodPick geometry={geometry} onPick={toggleMark}/>
       {yearKey ? <>
         <Pane name={YEAR_PANE} style={{ zIndex: 450 }}><YearPoints items={visiblePins} onSelect={onSelect}/></Pane>
         <Pane name={SELECTED_PANE} style={{ zIndex: 460 }}><YearSelected item={selectedPin} onSelect={onSelect}/></Pane>

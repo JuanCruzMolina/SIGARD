@@ -351,6 +351,39 @@ try {
   assert.equal(await page.$eval('.carga-footer a', a => a.getAttribute('href')), `/admin/situacion?caso=${target.id}`, 'Cancelar en la edición vuelve al caso')
   await shoot('editar-caso', [['desktop', 1440], ['mobile', 390]])
 
+  // 7b. Clic real en un barrio del mini-mapa: ubica el punto sin recuadro; Tab salta los barrios.
+  await page.goto(`${origin}/admin/situacion/cargar`, { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('.carga-form')
+  await settledForm()
+  await page.waitForSelector('.carga-map path.leaflet-interactive')
+  await page.$eval('.carga-map', e => e.scrollIntoView({ block: 'center' }))
+  await delay(400)
+  const spot = await page.$eval('.carga-map', map => {
+    const box = map.getBoundingClientRect()
+    for (let y = box.top + box.height * 0.3; y < box.bottom - 20; y += 6) {
+      for (let x = box.left + box.width * 0.3; x < box.right - 20; x += 6) {
+        if (document.elementFromPoint(x, y)?.matches('path.leaflet-interactive')) return { x, y }
+      }
+    }
+    return null
+  })
+  assert.ok(spot, 'hay un barrio para tocar en el mini-mapa')
+  const outline = () => page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle)
+  await page.mouse.click(spot.x, spot.y)
+  await page.waitForFunction(() => document.querySelector('.carga-coords input')?.value && document.querySelector('.carga-map .leaflet-marker-icon')
+    && document.querySelector('.carga-two select')?.value)
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), 'path', 'el barrio tocado tiene el foco')
+  assert.equal(await outline(), 'none', 'sin recuadro en el mini-mapa')
+  assert.ok(await page.$$eval('.carga-map path.leaflet-interactive', nodes => nodes.every(n => n.getAttribute('tabindex') === '-1')), 'los barrios no son paradas de Tab')
+  await page.screenshot({ path: resolve(output, 'situacion-cargar-clic-barrio.private.png') })
+  await page.focus('.carga-map')
+  for (const stop of ['leaflet-marker-icon', 'leaflet-control-zoom-in']) {
+    await page.keyboard.press('Tab')
+    assert.ok(await page.evaluate(name => document.activeElement.classList.contains(name), stop), `Tab llega a ${stop}`)
+    assert.notEqual(await outline(), 'none', `foco visible en ${stop}`)
+  }
+  checkpoint('mini-mapa de carga: clic real en un barrio ubica el punto sin recuadro; Tab va al pin y al zoom con foco visible')
+
   // 8. Móvil 390 px: sin scroll horizontal y objetivos táctiles de 44 px en los controles visibles.
   await page.goto(`${origin}/admin/situacion/cargar`, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('.carga-form')

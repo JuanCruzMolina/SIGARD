@@ -65,6 +65,8 @@
 .situation-map-card { position: relative; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--canvas-deep); }
 .situation-map-wrap { position: relative; }
 .situation-map { width: 100%; height: 600px; background: var(--canvas-deep); }
+/* El contorno de foco de una forma SVG es el rectángulo que la contiene: se quita sólo en barrios y puntos. */
+.situation-map path.leaflet-interactive { outline: none; }
 .situation-map-card .situation-status { position: absolute; z-index: 1001; top: 12px; left: 56px; border-radius: var(--radius-sm); background: var(--paper); box-shadow: var(--shadow-low); }
 /* Capas y leyenda: un botón de 44 px que despliega el panel; cerrado en móvil para no tapar el mapa. */
 .situation-overlay { position: absolute; z-index: 1000; top: 12px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: calc(100% - 24px); }
@@ -86,6 +88,8 @@
 .situation-legend svg { flex: none; }
 .situation-legend-note { color: var(--gold-deep) !important; font-weight: 700; }
 .situation-map-wrap .leaflet-control-attribution { font-size: 10px; }
+/* El SVG de los pines cubre el pane de barrios: sólo sus formas reciben el mouse, el resto llega a los barrios. */
+.situation-map .leaflet-overlay-pane > svg { pointer-events: none; }
 /* Vista anual: el SVG del caso elegido no debe tapar los clics del canvas de puntos (su pin sigue siendo clicable). */
 .situation-map .leaflet-situation-year-selected-pane > svg { pointer-events: none; }
 .situation-map-count { position: absolute; z-index: 1000; left: 12px; bottom: 12px; margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm);

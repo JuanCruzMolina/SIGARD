@@ -382,7 +382,9 @@ la ubicación exacta de los casos nunca se publica en el mapa ciudadano.
   caso en ventana; un punto con contorno punteado está fuera de ventana y no se ve salvo que actives
   **Fuera de ventana**. Las capas **Casos** y **Delimitación de barrios** se pueden apagar.
   El mapa se ajusta a los casos visibles cada vez que cambian los filtros; si lo desplazaste o acercaste,
-  conserva tu vista aunque cambie el tamaño de la ventana.
+  conserva tu vista aunque cambie el tamaño de la ventana. Un clic en un barrio lo marca (borde continuo y
+  relleno), de a uno; otro clic en él, o fuera de todo barrio, quita la marca. La marca es sólo visual: no
+  filtra ni cambia el caso elegido (para filtrar, usá **Barrio**).
 - **Lista de casos en la ventana**, ordenada por fecha de confirmación, con su propia barra de desplazamiento
   (hasta 360 px de alto). Al elegir uno se abre su detalle: dirección, barrio, coordenadas, fechas, origen y fin de su ventana.
 

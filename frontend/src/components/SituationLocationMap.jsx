@@ -33,7 +33,9 @@ export default function SituationLocationMap({ lat, lng, onPick, readOnly = fals
       aria-label={label}>
       {BASEMAP_ENABLED && <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION}/>}
       {boundaries && <GeoJSON data={boundaries} style={() => BOUNDARY_STYLE}
-        onEachFeature={(feature, layer) => layer.bindTooltip(feature.properties.name, { sticky: true })}/>}
+        // Sin contorno de foco, los barrios no pueden ser paradas de Tab: se ubica con el pin o con los campos.
+        onEachFeature={(feature, layer) => layer.bindTooltip(feature.properties.name, { sticky: true })
+          .on('add', () => layer.getElement()?.setAttribute('tabindex', '-1'))}/>}
       <PickEvents disabled={readOnly} onPick={onPick}/>
       {hasPoint && <Marker position={[lat, lng]} icon={PIN_ICON} title="Ubicación del caso" draggable={!readOnly}
         eventHandlers={{ dragend: event => { const point = event.target.getLatLng(); onPick(point.lat, point.lng) } }}/>}

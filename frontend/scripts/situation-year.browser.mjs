@@ -224,7 +224,7 @@ try {
   await mapIdle()
   await page.$eval(yearCanvas, e => { e.dataset.marca = 'original' })
   // Vista del mapa: posición y tamaño de los barrios dibujados respecto del contenedor.
-  const mapView = () => page.$$eval('.leaflet-overlay-pane path', nodes => {
+  const mapView = () => page.$$eval('.leaflet-situation-neighborhoods-pane path', nodes => {
     const m = document.querySelector('.situation-map').getBoundingClientRect()
     return JSON.stringify(nodes.map(n => { const r = n.getBoundingClientRect(); return [Math.round(r.left - m.left), Math.round(r.top - m.top), Math.round(r.width)] }))
   })
@@ -245,6 +245,90 @@ try {
   await page.waitForFunction(id => document.querySelector('.situation-detail h2')?.textContent !== `Caso #${id}`, {}, selected)
   await page.waitForSelector('.situation-facts')
   checkpoint('canvas: tocar un punto abre su detalle sin ventana, con halo; no se rearman los puntos ni se reencuadra')
+
+  // 2b. Marca de barrio en el año completo: el canvas cubre los polígonos, así que el clic llega por el mapa.
+  const BOUNDARIES = '.situation-map .leaflet-situation-neighborhoods-pane path.leaflet-interactive'
+  const PLAIN = '#123a3d|1.5|6 4|#123a3d|0.03', MARKED = '#0b4f4b|4||#0b4f4b|0.15'
+  const barrioStyles = () => page.$$eval(BOUNDARIES, nodes => nodes.map(n => ['stroke', 'stroke-width', 'stroke-dasharray', 'fill', 'fill-opacity'].map(a => n.getAttribute(a)).join('|')))
+  const total = (await barrioStyles()).length
+  const marks = index => Array.from({ length: total }, (_, i) => (i === index ? MARKED : PLAIN))
+  const barrioRects = () => page.$$eval(BOUNDARIES, nodes => nodes.map(n => { const r = n.getBoundingClientRect(); return { left: r.left + 8, right: r.right - 8, top: r.top + 8, bottom: r.bottom - 8 } }))
+  const inside = (r, x, y) => x > r.left && x < r.right && y > r.top && y < r.bottom
+  // Un lugar del mapa sin punto bajo el cursor, dentro del barrio `index` o (con -1) fuera de todos.
+  const emptySpot = async index => {
+    const candidates = await page.evaluate((selector, index) => {
+      const map = document.querySelector('.situation-map'), box = map.getBoundingClientRect()
+      const rects = [...document.querySelectorAll(selector)].map(p => p.getBoundingClientRect())
+      const found = []
+      for (let y = box.top + 12; y < box.bottom - 12; y += 7) {
+        for (let x = box.left + 12; x < box.right - 12; x += 7) {
+          const hit = document.elementFromPoint(x, y)
+          if (!map.contains(hit) || hit.closest('.leaflet-control, path')) continue
+          const r = rects[index]
+          const wanted = index < 0
+            ? rects.every(b => x < b.left - 3 || x > b.right + 3 || y < b.top - 3 || y > b.bottom + 3)
+            : x > r.left + 8 && x < r.right - 8 && y > r.top + 8 && y < r.bottom - 8
+          if (wanted) found.push({ x, y })
+        }
+      }
+      return found
+    }, BOUNDARIES, index)
+    for (const spot of candidates) {
+      await page.mouse.move(spot.x, spot.y); await delay(60)
+      if (!await page.$eval(yearCanvas, e => e.classList.contains('leaflet-interactive'))) return spot
+    }
+    return null
+  }
+  const clickMap = async spot => { await page.mouse.click(spot.x, spot.y); await delay(250) }
+  const focused = () => page.evaluate(() => ({ tag: document.activeElement.tagName, outline: getComputedStyle(document.activeElement).outlineStyle }))
+  await page.$eval('.situation-map', e => e.scrollIntoView({ block: 'center' }))
+  await mapIdle()
+  const spots = []
+  for (let index = 0; index < total && spots.length < 2; index++) {
+    const spot = await emptySpot(index)
+    if (spot) spots.push({ ...spot, index })
+  }
+  const outside = await emptySpot(-1)
+  assert.ok(spots.length === 2 && outside, 'hay dos barrios y un punto exterior sin casos debajo')
+  const [one, two] = spots
+  const unmarked = { view: await mapView(), url: page.url(), detail: await text('.situation-detail h2') }
+  await clickMap(one)
+  assert.deepEqual(await barrioStyles(), marks(one.index), 'año: el clic marca sólo ese barrio')
+  assert.equal((await focused()).outline, 'none', 'año: el elemento con foco no muestra contorno')
+  await page.screenshot({ path: resolve(output, 'situacion-barrio-marcado-anio.private.png') })
+  await clickMap(two)
+  assert.deepEqual(await barrioStyles(), marks(two.index), 'año: otro barrio reemplaza la marca')
+  await clickMap(two)
+  assert.deepEqual(await barrioStyles(), marks(-1), 'año: el mismo barrio quita la marca')
+  await clickMap(one)
+  await clickMap(outside)
+  assert.deepEqual(await barrioStyles(), marks(-1), 'año: un clic afuera quita la marca')
+  assert.deepEqual({ view: await mapView(), url: page.url(), detail: await text('.situation-detail h2') }, unmarked, 'año: marcar no cambia el encuadre, la URL ni el caso elegido')
+  assert.equal(await page.$eval(yearCanvas, e => e.dataset.marca), 'original', 'marcar no rearma los puntos')
+
+  // Un punto del canvas en otro barrio abre su detalle y conserva la marca; el pin elegido tampoco muestra recuadro.
+  await clickMap(one)
+  await page.click('button[aria-label="Cerrar detalle"]')
+  await page.waitForFunction(() => !document.querySelector('.situation-detail'))
+  const others = (await barrioRects()).filter((_, index) => index !== one.index)
+  await clickCanvasPoint((x, y) => !others.some(r => inside(r, x, y)))
+  await page.waitForSelector('.situation-facts')
+  assert.deepEqual(await barrioStyles(), marks(one.index), 'año: tocar un punto conserva la marca')
+  await page.$eval('.situation-map', e => e.scrollIntoView({ block: 'center' }))
+  await mapIdle()
+  const pin = await page.$eval('.situation-map path.situation-pin', n => { const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })
+  await clickMap(pin)
+  assert.deepEqual(await focused(), { tag: 'path', outline: 'none' }, 'año: el pin elegido no muestra contorno')
+  assert.deepEqual(await barrioStyles(), marks(one.index), 'año: tocar el pin elegido conserva la marca')
+  assert.ok(await page.$$eval('.situation-map path.leaflet-interactive', nodes => nodes.every(n => getComputedStyle(n).outlineStyle === 'none' && n.getAttribute('tabindex') === '-1')), 'año: ningún path con contorno ni como parada de Tab')
+  await page.focus('.situation-map')
+  await page.keyboard.press('Tab')
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'leaflet-control-zoom-in', 'año: Tab salta las formas y llega al zoom')
+  assert.notEqual((await focused()).outline, 'none', 'año: foco visible en el zoom')
+  await page.keyboard.down('Shift'); await page.keyboard.press('Tab'); await page.keyboard.up('Shift')
+  assert.ok(await page.evaluate(() => document.activeElement.classList.contains('situation-map')), 'año: Shift+Tab vuelve al mapa')
+  assert.notEqual((await focused()).outline, 'none', 'año: con el teclado el mapa conserva su foco visible')
+  checkpoint('año completo: marca de un solo barrio sobre el canvas, sin recuadro; el punto y el pin conservan la marca')
 
   // 3. Quitar un caso desde la vista anual recarga el año, las semanas y los indicadores.
   const victim = Number((await text('.situation-detail h2')).replace('Caso #', ''))

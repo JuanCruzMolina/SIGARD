@@ -8,10 +8,33 @@ import {
   formatShortDate, inWindowOn, isSessionError, meanOf, originText, parseDecimal, pinStyle, recentEpiWeeks, situationQuery,
   validateWeather, WEEK_OUTSIDE_CALENDAR, weatherFormFrom, weatherFormPayload,
   casesInNeighborhood, casesText, epiWeekBounds, weekSummary, wholeYearLabel, YEAR_CASE_LABEL, yearIndicators, yearOptions, yearWeekOptions,
+  neighborhoodAt,
 } from '../src/services/situation.mjs'
 
 const source = path => readFile(new URL(path, import.meta.url), 'utf8')
 const TOKEN = 'token-ficticio'
+
+test('barrio de un punto: polígono, multipolígono, hueco, superposición, geometría nula y punto exterior', () => {
+  // Anillos en orden GeoJSON [lng, lat]; el punto se pide como (lat, lng).
+  const square = (west, south, size) => [[west, south], [west + size, south], [west + size, south + size], [west, south + size], [west, south]]
+  const feature = (id, geometry) => ({ type: 'Feature', properties: { id }, geometry })
+  const geojson = { type: 'FeatureCollection', features: [
+    feature(9, null),
+    feature(1, { type: 'Polygon', coordinates: [square(-67, -30, 0.4), square(-66.9, -29.9, 0.2)] }),
+    feature(2, { type: 'MultiPolygon', coordinates: [[square(-66, -29, 0.1)], [square(-65, -28, 0.1), square(-64.97, -27.97, 0.04)]] }),
+    feature(3, { type: 'Polygon', coordinates: [square(-66.7, -29.7, 0.2)] }),
+  ] }
+  assert.equal(neighborhoodAt(geojson, -29.95, -66.95), 1, 'polígono')
+  assert.equal(neighborhoodAt(geojson, -28.95, -65.95), 2, 'primera parte del multipolígono')
+  assert.equal(neighborhoodAt(geojson, -27.99, -64.99), 2, 'segunda parte del multipolígono')
+  assert.equal(neighborhoodAt(geojson, -29.8, -66.8), null, 'hueco del polígono')
+  assert.equal(neighborhoodAt(geojson, -27.95, -64.95), null, 'hueco del multipolígono')
+  assert.equal(neighborhoodAt(geojson, -29.65, -66.65), 3, 'superposición: gana el último de la lista')
+  assert.equal(neighborhoodAt(geojson, -31, -66.95), null, 'punto exterior')
+  assert.equal(neighborhoodAt(geojson, -66.95, -29.95), null, 'lat y lng invertidas no caen en ningún barrio')
+  assert.equal(neighborhoodAt({ type: 'FeatureCollection', features: [feature(9, null)] }, -29.95, -66.95), null, 'geometría nula')
+  assert.equal(neighborhoodAt(null, -29.95, -66.95), null, 'sin capa')
+})
 
 // Transporte falso: anota cada llamada y responde con lo que el test indica.
 function fakeRequest(answer = () => ({ ok: true })) {

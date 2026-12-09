@@ -332,6 +332,29 @@ export function originText(item) {
   return 'Origen no informado'
 }
 
+// ---------------------------------------------------------------- barrios en el mapa
+
+// Regla par-impar sobre un anillo GeoJSON (pares [lng, lat]).
+function inRing(ring, lng, lat) {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j]
+    if ((yi > lat) !== (yj > lat) && lng < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside
+  }
+  return inside
+}
+
+// `id` del barrio que contiene el punto, o null. El primer anillo es el contorno y los demás, huecos.
+// Con barrios superpuestos gana el último de la lista (el que se dibuja encima).
+export function neighborhoodAt(geojson, lat, lng) {
+  const contains = ([outer, ...holes]) => inRing(outer, lng, lat) && !holes.some(hole => inRing(hole, lng, lat))
+  const found = (geojson?.features ?? []).findLast(({ geometry }) => {
+    if (geometry?.type === 'Polygon') return contains(geometry.coordinates)
+    return geometry?.type === 'MultiPolygon' && geometry.coordinates.some(contains)
+  })
+  return found?.properties.id ?? null
+}
+
 // ---------------------------------------------------------------- pines
 
 // Vista de año completo: todos los casos con el mismo punto, chico y semitransparente.

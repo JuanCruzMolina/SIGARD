@@ -9,7 +9,7 @@ Protocolo: skill `orquestador`. Complementa `docs/specs/admin-situacion-actual.m
 | 2. Mapa: selectores y vista de año completo | Sonnet medio | validada |
 | 3. Excel: abrir el año importado, y documentación | Haiku alto | validada |
 | 4. Panel lateral: listas con desplazamiento propio | Haiku alto | validada |
-| 5. Mapa: marcar el barrio elegido, sin recuadro | Sonnet medio | pendiente |
+| 5. Mapa: marcar el barrio elegido, sin recuadro | Sonnet medio | validada |
 
 ## Contexto
 
@@ -166,13 +166,16 @@ dibuja su contorno, que en SVG es el rectángulo que la contiene. Hoy el mapa no
   - No usar `bringToFront`: en la vista de semana, los barrios taparían los casos. No volver a montar la capa al marcar: cambia su estilo.
   - Con la capa «Delimitación de barrios» apagada, un clic no marca nada.
   - **Mini-mapa de carga:** sólo se quita el recuadro. El clic sigue ubicando el punto.
+  - **Agregado en la construcción:** los barrios van en un pane propio (z 390) bajo los casos, y el SVG de `overlayPane` no
+    recibe el mouse: al volver a encender la capa, los barrios ya no tapan los casos. En el año, `L.DomUtil.preventOutline`
+    al presionar el mouse evita que el canvas enmarque el mapa entero; con el teclado el mapa conserva su foco visible.
 - **Aceptación:**
-  - [ ] Clic real en un barrio, en semana y en año completo: queda marcado sólo ese barrio y ningún `path` tiene contorno.
-  - [ ] Otro barrio reemplaza la marca; el mismo barrio o un clic afuera la quita. El encuadre y los casos no cambian.
-  - [ ] Clic en un caso abre su detalle, sin recuadro, y conserva la marca del barrio.
-  - [ ] Tab no se detiene en barrios ni puntos; el zoom conserva el foco visible.
-  - [ ] En «Cargar caso», clic en un barrio ubica el punto sin recuadro.
-  - [ ] `neighborhoodAt` tiene pruebas con polígono, multipolígono, hueco, superposición, geometría nula y punto exterior.
+  - [x] Clic real en un barrio, en semana y en año completo: queda marcado sólo ese barrio y ningún `path` tiene contorno.
+  - [x] Otro barrio reemplaza la marca; el mismo barrio o un clic afuera la quita. El encuadre y los casos no cambian.
+  - [x] Clic en un caso abre su detalle, sin recuadro, y conserva la marca del barrio.
+  - [x] Tab no se detiene en barrios ni puntos; el zoom conserva el foco visible.
+  - [x] En «Cargar caso», clic en un barrio ubica el punto sin recuadro.
+  - [x] `neighborhoodAt` tiene pruebas con polígono, multipolígono, hueco, superposición, geometría nula y punto exterior.
 - **Verificación:** `npm.cmd --prefix frontend run` con `test:situation`, `lint`, `build`, `test:situation:browser`, `test:situation:year:browser` y `test:situation:cargar:browser`.
 
 ## Fuera de alcance

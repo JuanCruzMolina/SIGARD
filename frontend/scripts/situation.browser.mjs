@@ -446,6 +446,119 @@ try {
   checkpoint(`quitar del mapa: confirmación, estado retirado en la API y ${remaining.length} casos en ventana tras la baja`)
   await shoot('tras-quitar')
 
+  // 8a. Marca de barrio con clics reales: uno solo, sin recuadro de foco, sin mover el mapa ni tocar los casos.
+  const BOUNDARIES = '.situation-map .leaflet-situation-neighborhoods-pane path.leaflet-interactive'
+  const PLAIN = '#123a3d|1.5|6 4|#123a3d|0.03', MARKED = '#0b4f4b|4||#0b4f4b|0.15'
+  const barrioStyles = () => page.$$eval(BOUNDARIES, nodes => nodes.map(n => ['stroke', 'stroke-width', 'stroke-dasharray', 'fill', 'fill-opacity'].map(a => n.getAttribute(a)).join('|')))
+  // Un punto interior de cada barrio al que llega el mouse (sin pines, controles ni panel encima) y uno fuera de todos.
+  const mapSpots = () => page.evaluate(selector => {
+    const map = document.querySelector('.situation-map'), box = map.getBoundingClientRect()
+    const paths = [...document.querySelectorAll(selector)], rects = paths.map(p => p.getBoundingClientRect())
+    const barrios = paths.map(() => null)
+    let outside = null
+    for (let y = box.top + 12; y < box.bottom - 12; y += 6) {
+      for (let x = box.left + 12; x < box.right - 12; x += 6) {
+        const hit = document.elementFromPoint(x, y)
+        const index = paths.indexOf(hit)
+        if (index >= 0) {
+          const r = rects[index]
+          if (x > r.left + 8 && x < r.right - 8 && y > r.top + 8 && y < r.bottom - 8) barrios[index] ??= { index, x, y }
+        } else if (!outside && map.contains(hit) && !hit.closest('.leaflet-control, path')
+          && rects.every(r => x < r.left - 3 || x > r.right + 3 || y < r.top - 3 || y > r.bottom + 3)) outside = { x, y }
+      }
+    }
+    return { barrios: barrios.filter(Boolean), outside }
+  }, BOUNDARIES)
+  const focused = () => page.evaluate(() => ({ tag: document.activeElement.tagName, outline: getComputedStyle(document.activeElement).outlineStyle }))
+  const clickMap = async spot => { await page.mouse.click(spot.x, spot.y); await delay(250) }
+  await page.$eval('.situation-map', e => e.scrollIntoView({ block: 'center' }))
+  await mapIdle()
+  const spots = await mapSpots()
+  assert.ok(spots.barrios.length >= 2 && spots.outside, `hay dos barrios y un punto exterior para tocar: ${JSON.stringify(spots)}`)
+  const [one, two] = spots.barrios
+  const total = (await barrioStyles()).length
+  const marks = index => Array.from({ length: total }, (_, i) => (i === index ? MARKED : PLAIN))
+  const view = () => page.evaluate(() => {
+    const box = document.querySelector('.situation-map').getBoundingClientRect()
+    return [...document.querySelectorAll('.situation-map path.leaflet-interactive')]
+      .map(n => { const r = n.getBoundingClientRect(); return [Math.round(r.left - box.left), Math.round(r.top - box.top), Math.round(r.width)] })
+  })
+  const untouched = { view: await view(), url: page.url(), cases: await listedCases() }
+  assert.deepEqual(await barrioStyles(), marks(-1), 'sin marca al abrir')
+  await clickMap(one)
+  assert.deepEqual(await barrioStyles(), marks(one.index), 'el clic marca sólo ese barrio')
+  assert.deepEqual(await focused(), { tag: 'path', outline: 'none' }, 'el barrio con foco no muestra contorno')
+  assert.ok(await page.$$eval('.situation-map path.leaflet-interactive', nodes => nodes.every(n => getComputedStyle(n).outlineStyle === 'none' && n.getAttribute('tabindex') === '-1')), 'ningún path con contorno ni como parada de Tab')
+  await page.screenshot({ path: resolve(output, 'situacion-barrio-marcado-semana.private.png') })
+  await clickMap(two)
+  assert.deepEqual(await barrioStyles(), marks(two.index), 'otro barrio reemplaza la marca')
+  await clickMap(two)
+  assert.deepEqual(await barrioStyles(), marks(-1), 'el mismo barrio quita la marca')
+  await clickMap(one)
+  await clickMap(spots.outside)
+  assert.deepEqual(await barrioStyles(), marks(-1), 'un clic fuera de todo barrio quita la marca')
+  assert.deepEqual({ view: await view(), url: page.url(), cases: await listedCases() }, untouched, 'marcar no cambia el encuadre, la URL ni los casos')
+  assert.equal(await page.$('.situation-detail'), null)
+
+  await clickMap(one)
+  // Un caso dentro de otro barrio: si su clic llegara al mapa, la marca cambiaría.
+  const pin = await page.evaluate((selector, marked) => {
+    const rects = [...document.querySelectorAll(selector)].map(p => p.getBoundingClientRect())
+    for (const node of document.querySelectorAll('.situation-map path.situation-pin')) {
+      const r = node.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2
+      const inside = rects.findIndex(b => x > b.left && x < b.right && y > b.top && y < b.bottom)
+      if (inside >= 0 && inside !== marked && document.elementFromPoint(x, y) === node) return { x, y }
+    }
+    return null
+  }, BOUNDARIES, one.index)
+  assert.ok(pin, 'hay un caso fuera del barrio marcado')
+  await clickMap(pin)
+  await page.waitForSelector('.situation-facts')
+  assert.deepEqual(await barrioStyles(), marks(one.index), 'tocar un caso conserva la marca')
+  assert.deepEqual(await focused(), { tag: 'path', outline: 'none' }, 'el caso tocado no muestra contorno')
+  await page.click('button[aria-label="Cerrar detalle"]')
+  await page.waitForFunction(() => !document.querySelector('.situation-detail'))
+
+  // Teclado: Tab pasa del mapa al zoom sin detenerse en barrios ni casos, y ambos conservan el foco visible.
+  await page.focus('.situation-map')
+  for (const control of ['leaflet-control-zoom-in', 'leaflet-control-zoom-out']) {
+    await page.keyboard.press('Tab')
+    assert.equal(await page.evaluate(() => document.activeElement.className), control, `Tab llega a ${control}`)
+    assert.notEqual((await focused()).outline, 'none', `foco visible en ${control}`)
+  }
+  await page.keyboard.down('Shift')
+  await page.keyboard.press('Tab'); await page.keyboard.press('Tab')
+  await page.keyboard.up('Shift')
+  assert.ok(await page.evaluate(() => document.activeElement.classList.contains('situation-map')), 'Shift+Tab vuelve al mapa')
+  assert.notEqual((await focused()).outline, 'none', 'foco visible en el mapa')
+
+  // Con la capa de barrios apagada, el clic no marca nada.
+  await page.$eval('.situation-map', e => e.scrollIntoView({ block: 'center' }))
+  await clickMap(spots.outside)
+  await page.click('.situation-layers label:nth-of-type(2) input')
+  await page.waitForFunction(selector => !document.querySelector(selector), {}, BOUNDARIES)
+  await page.$eval('.situation-map', e => e.scrollIntoView({ block: 'center' }))
+  await mapIdle()
+  await clickMap(one)
+  await page.click('.situation-layers label:nth-of-type(2) input')
+  await page.waitForSelector(BOUNDARIES)
+  assert.deepEqual(await barrioStyles(), marks(-1), 'sin capa de barrios no se marca nada')
+  // Al volver a encender la capa, los barrios siguen debajo: el mouse llega a cada pin y un clic abre su detalle.
+  await page.$eval('.situation-map', e => e.scrollIntoView({ block: 'center' }))
+  await mapIdle()
+  const pinHits = await page.$$eval('.situation-map path.situation-pin', nodes => nodes.map(n => {
+    const r = n.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2
+    return { x, y, onPin: document.elementFromPoint(x, y)?.matches('path.situation-pin') === true }
+  }))
+  assert.ok(pinHits.length > 0 && pinHits.every(hit => hit.onPin), `ningún barrio tapa un caso: ${JSON.stringify(pinHits)}`)
+  await clickMap(pinHits[0])
+  await page.waitForSelector('.situation-facts')
+  assert.deepEqual(await barrioStyles(), marks(-1), 'el clic en el caso no marca un barrio')
+  await page.click('button[aria-label="Cerrar detalle"]')
+  await page.waitForFunction(() => !document.querySelector('.situation-detail'))
+  checkpoint('capa de barrios reencendida: los casos quedan encima y se pueden tocar')
+  checkpoint('barrios: un clic marca uno solo y sin recuadro; otro lo reemplaza; el mismo o afuera lo quita; un caso conserva la marca; Tab salta las formas')
+
   // 8b. Vista del usuario: tras arrastrar el mapa, un cambio de alto de la ventana (p. ej. la barra de direcciones
   // móvil) no reencuadra; sólo el breakpoint de 768 px o nuevos datos/filtros vuelven a encuadrar.
   await mapIdle()
