@@ -7,6 +7,7 @@ Protocolo: skill `orquestador`. Complementa `docs/specs/admin-situacion-actual.m
 |---|---|---|
 | 1. Backend: borrar una carga y duplicados sólo contra activos | Sonnet medio | validada |
 | 2. Excel: botón, diálogo y estado «Borrada», y documentación | Haiku alto | validada |
+| 3. Corrección: la base local de `npm run dev` incorpora el estado `borrado` | Sonnet medio | pendiente |
 
 ## Contexto
 
@@ -107,6 +108,29 @@ Va a Sonnet por la migración, el bloqueo y la transacción.
   - [ ] Sin desborde a 375 px; contraste AA del botón de peligro.
   - [ ] Manual §8 explica borrar y volver a subir.
 - **Verificación:** `npm.cmd --prefix frontend run` con `test:situation`, `lint`, `build` y `test:situation:excel:browser`.
+
+### 3. Corrección: la base local de `npm run dev` incorpora el estado `borrado` · Sonnet medio
+Hallazgo del 09/12/2026: `npm run dev` levanta `backend/app/alerts_local.py serve` sobre un SQLite persistente que se arma con
+`Base.metadata.create_all`. Eso crea tablas nuevas, pero no agrega columnas ni cambia checks de tablas existentes. La base del
+responsable ya tenía `case_import_batches`, así que le faltan `deleted_at`, `deleted_by` y `deleted_cases`: toda consulta de
+lotes da 500 (subir un Excel y «Últimas cargas»). Alembic no aplica a esa base (la cadena exige PostGIS).
+- **Archivos:** `backend/app/alerts_local.py`, `backend/tests/test_alerts_local_schema.py` (nuevo; si ya hay una prueba de
+  `alerts_local`, extenderla), `backend/README.md`.
+- **Contrato:**
+  - Después de `create_all`, en `build_app`, una función `upgrade_local_schema(engine)` revisa `case_import_batches`. Si existe y
+    le falta `deleted_at`, aplica el `upgrade()` de `migrations/versions/20261209_01_case_import_deletion.py` sobre esa misma
+    conexión, con `alembic.operations.Operations` y un `MigrationContext` (el módulo se carga por ruta con `importlib`; no se
+    duplica la lógica). `batch_alter_table` reconstruye la tabla en SQLite conservando las filas.
+  - Es idempotente: con la tabla ya al día o recién creada, no hace nada. No toca otras tablas ni borra datos.
+  - Corre igual en `serve`, `session` y `create-admin`; no registra datos de filas.
+- **Aceptación:**
+  - [ ] Un SQLite temporal creado con el esquema anterior (sin las tres columnas, check sin `borrado`) y con un lote importado y
+        sus casos queda, tras `build_app`, con las columnas, la check nueva y las mismas filas.
+  - [ ] En esa base, `GET /imports` responde 200 y `DELETE /imports/{id}` deja el lote `borrado`.
+  - [ ] Una segunda ejecución no cambia nada; una base nueva no se modifica.
+  - [ ] Ninguna prueba lee ni escribe `data/`: sólo SQLite en `tmp_path`.
+- **Verificación:** `.\backend\.venv\Scripts\python.exe -B -m pytest backend/tests/test_alerts_local_schema.py backend/tests/test_situation_import_delete.py -q -p no:cacheprovider`
+- **Uso:** el responsable reinicia `npm run dev` (conviene copiar antes la base de `data/interim/official/internal-alerts-v1/`).
 
 ## Fuera de alcance
 
