@@ -355,6 +355,8 @@ Decisiones tomadas en la implementación:
   `confirmed_on = symptoms_on = FIS`, y el lote guarda `reference_date_source = "fis"`. La columna de confirmación y la de
   notificación no se importan. Sin columna FIS, el archivo responde 422 «Falta la columna Fecha de inicio de síntomas
   (FIS)». Una FIS vacía, inválida, futura o fuera del calendario verificado es un error de fila.
+  **Nota:** esta regla se amplía por fila: si la FIS falta, la fecha de referencia es la de toma de muestra y `symptoms_on` queda
+  vacío. Ver [fecha-toma-muestra.md](fecha-toma-muestra.md).
 - **Coordenadas.** Campos `latitude`/`longitude` (alias `geocod_latitud`, `geocod_longitud`) y `coordinates`, la columna
   combinada (`geocod_latitud_longitud`, `georreferencia`, `coordenadas`, `lat long`, `latitud longitud`) con «lat, lng» o
   «lat; lng», y «−» como signo. Una fila usa las separadas si trae ambas; si no, la combinada. Combinada no numérica:
@@ -414,7 +416,7 @@ Verificación: `npm run test:situation` (`frontend/security/situation-excel.test
 `backend/tests/situation_browser_fixture.py --sisa` (SQLite descartable, libros ficticios generados en memoria, sin disco).
 
 Decisiones tomadas en la implementación:
-- **Fecha de referencia.** Por decisión del responsable, la ventana y la SE de los casos importados se cuentan desde la fecha de inicio de síntomas (FIS). La pantalla lo indica en C1, C3 y C5 (`FIS_NOTE`) y muestra la columna FIS.
+- **Fecha de referencia.** Por decisión del responsable, la ventana y la SE de los casos importados se cuentan desde la fecha de inicio de síntomas (FIS). La pantalla lo indica en C1, C3 y C5 (`FIS_NOTE`) y muestra la columna «Fecha» (FIS o, si falta, toma de muestra).
 - **Hojas y contrato.** El selector «Hoja» aparece si la API envía más de una hoja; cambiar de hoja reenvía el mismo archivo (guardado sólo en memoria) con `sheet` y crea un lote nuevo. «No se usan» (`unused_columns`) va separada de «Se ignoran al importar» (identidad). Los targets son los del contrato final (`epi_week_fis`, coordenadas combinadas, calle y número, FIS y clasificación) y las filas traen `symptoms_on`, no la fecha de confirmación.
 - **Archivo.** Se sube tal cual en multipart; el navegador no lo lee ni lo guarda. Validación previa sólo de extensión, vacío y 10 MB; el resto lo responde la API.
 - **Mapeo.** El selector de cada columna elige «usar para» el campo o «no usar esta columna»; la API sólo cambia la columna que provee un campo. Las columnas de identidad, ignoradas o no reconocidas no tienen selector.

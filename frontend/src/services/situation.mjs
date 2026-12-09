@@ -579,12 +579,14 @@ export const IMPORT_FIELD_LABELS = {
   street_number: 'Número de calle',
   address: 'Domicilio',
   symptoms_on: 'Fecha de inicio de síntomas (FIS)',
+  sampled_on: 'Fecha de toma de muestra',
   epi_week_fis: 'Semana epidemiológica (FIS)',
+  epi_week_sample: 'Semana epidemiológica (muestra)',
   classification: 'Clasificación',
 }
 const IMPORT_TARGETS = Object.keys(IMPORT_FIELD_LABELS)
-// Regla de la importación: la ventana y la SE se cuentan desde el inicio de síntomas (FIS), siempre.
-export const FIS_NOTE = 'En la importación, la ventana y la SE se cuentan desde la fecha de inicio de síntomas (FIS).'
+// Regla de la importación: la ventana y la SE se cuentan desde el inicio de síntomas (FIS); sin FIS en una fila, desde la muestra.
+export const FIS_NOTE = 'En la importación, la ventana y la SE se cuentan desde la fecha de inicio de síntomas (FIS). Si una fila no la tiene, se usa la fecha de toma de muestra.'
 export const IDENTITY_LABELS = {
   apellido: 'Apellido',
   nombre: 'Nombre',
@@ -655,6 +657,12 @@ export function rowsCaption(shown, total) {
   return total > shown ? `Mostrando las primeras ${shown} de ${total} filas.` : `Mostrando ${shown} de ${total} filas.`
 }
 
+// Aviso de las filas que usan la fecha de toma de muestra; vacío si no hay ninguna.
+export function sampleRowsText(count = 0) {
+  if (!count) return ''
+  return count === 1 ? '1 fila usa la fecha de toma de muestra.' : `${count} filas usan la fecha de toma de muestra.`
+}
+
 export function importButtonLabel(valid) {
   return valid === 1 ? 'Importar 1 caso' : `Importar ${valid} casos`
 }
@@ -720,9 +728,9 @@ export function epiWeekNumber(iso) {
   return ISO_DATE.test(iso || '') ? epiWeekOf(iso).week : '—'
 }
 
-// Fecha de referencia de una fila: el FIS (la API no envía fecha de confirmación en las filas).
+// Fecha de referencia de una fila: la que informa la API (`reference_date`: FIS, o toma de muestra si falta la FIS).
 export function referenceDateOf(row) {
-  return row?.symptoms_on || ''
+  return row?.reference_date || ''
 }
 
 // Hojas del libro para el selector «Hoja»: el nombre y una aclaración cuando no traen coordenadas.

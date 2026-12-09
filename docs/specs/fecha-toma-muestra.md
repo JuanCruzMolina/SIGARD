@@ -6,7 +6,7 @@ Protocolo: skill `orquestador`. Complementa `docs/specs/admin-situacion-actual.m
 | Tarea | Modelo | Estado |
 |---|---|---|
 | 1. Backend: respaldo por fila con la fecha de toma de muestra | Sonnet medio | validada |
-| 2. Excel: marcar el origen de la fecha, y documentación | Haiku alto | pendiente |
+| 2. Excel: marcar el origen de la fecha, y documentación | Haiku alto | validada |
 
 ## Contexto
 

@@ -267,11 +267,11 @@ test('contrato v2: hoja elegida reenvía el campo sheet, FIS como referencia, co
   assert.deepEqual(m.unusedLabels(['Evento', { source: 'Observaciones' }, { name: 'Sexo' }, '', null]), ['Evento', 'Observaciones', 'Sexo'])
   assert.deepEqual(m.unusedLabels(undefined), [])
 
-  // FIS: la fecha de referencia de una fila es el inicio de síntomas; sin FIS, la confirmación (contrato anterior).
-  assert.equal(m.referenceDateOf({ symptoms_on: '2026-11-03', confirmed_on: '2026-11-10' }), '2026-11-03')
-  assert.equal(m.referenceDateOf({ confirmed_on: '2026-11-10' }), '', 'la API ya no envía la fecha de confirmación en las filas')
+  // Fecha de referencia: la que informa la API (`reference_date`); la SE sale de esa fecha (03/11 es SE 44).
+  assert.equal(m.referenceDateOf({ reference_date: '2026-11-03', reference_source: 'fis', symptoms_on: '2026-11-03', confirmed_on: '2026-11-10' }), '2026-11-03')
+  assert.equal(m.referenceDateOf({ symptoms_on: '2026-11-03' }), '', 'sin reference_date no hay fecha de referencia')
   assert.equal(m.referenceDateOf({}), '')
-  assert.equal(m.epiWeekKey(m.referenceDateOf({ status: 'valida', symptoms_on: '2026-11-03', confirmed_on: '2026-11-30' })), '2026-44', 'la SE sale del FIS (03/11 es SE 44)')
+  assert.equal(m.epiWeekKey(m.referenceDateOf({ status: 'valida', reference_date: '2026-11-03', reference_source: 'fis' })), '2026-44', 'la SE sale de la fecha de referencia')
   assert.match(m.FIS_NOTE, /fecha de inicio de síntomas \(FIS\)/)
   assert.equal(m.fileMetaText({ rows_read: 16, created_at: '2026-12-01T13:12:00Z' }, 'Casos SE46'), '16 filas · se lee la hoja «Casos SE46» · subido 01/12 10:12')
   assert.match(m.fileMetaText({ rows_read: 3, created_at: '2026-12-01T13:12:00Z' }), /se lee la primera hoja/)
@@ -297,6 +297,30 @@ test('contrato v2: hoja elegida reenvía el campo sheet, FIS como referencia, co
   assert.match(page, /<p className="excel-note">\{FIS_NOTE\}<\/p>/)
   assert.doesNotMatch(page, /localStorage|sessionStorage\.setItem/, 'el archivo no se guarda en almacenamiento')
   assert.match(page, /Fecha de inicio de síntomas \(FIS\)/)
+})
+
+// Fecha de toma de muestra como respaldo por fila: origen visible, SE de la fecha usada y aviso sólo si hay filas.
+test('fecha de toma de muestra: fecha de referencia, insignia, aviso de filas y textos de la importación', async () => {
+  const m = await import('../src/services/situation.mjs')
+  const sampled = { status: 'valida', reference_date: '2026-11-20', reference_source: 'muestra', symptoms_on: null }
+  assert.equal(m.referenceDateOf(sampled), '2026-11-20', 'con muestra, la fecha de referencia es la de muestra')
+  assert.equal(m.epiWeekNumber(m.referenceDateOf(sampled)), 46, 'la SE sale de la fecha de muestra (20/11 es SE 46)')
+  assert.equal(m.referenceDateOf({ ...sampled, reference_date: null, reference_source: null }), '', 'sin fecha no se inventa una FIS')
+
+  assert.equal(m.sampleRowsText(0), '', 'sin filas con muestra no hay aviso')
+  assert.equal(m.sampleRowsText(undefined), '')
+  assert.equal(m.sampleRowsText(1), '1 fila usa la fecha de toma de muestra.')
+  assert.equal(m.sampleRowsText(3), '3 filas usan la fecha de toma de muestra.')
+  assert.match(m.FIS_NOTE, /Si una fila no la tiene, se usa la fecha de toma de muestra\.$/)
+  assert.equal(m.IMPORT_FIELD_LABELS.sampled_on, 'Fecha de toma de muestra')
+  assert.equal(m.IMPORT_FIELD_LABELS.epi_week_sample, 'Semana epidemiológica (muestra)')
+
+  const page = await source('../src/pages/AdminSituacionExcel.jsx')
+  assert.match(page, /<th scope="col">Fecha<\/th>/, 'la columna pasa de FIS a Fecha')
+  assert.doesNotMatch(page, /<th scope="col">FIS<\/th>/)
+  assert.match(page, /row\.reference_source === 'muestra' && <div className="excel-date-source"><Badge tone="neutral">Toma de muestra<\/Badge><\/div>/)
+  assert.match(page, /sampleRowsText\(preview\.batch\.rows_sample\)/)
+  assert.match(page, /FIS o toma de muestra/, 'la lista de columnas dice FIS o toma de muestra')
 })
 
 // B5: etiquetas de identidad nuevas y pestañas con teclado (roving tabindex, flechas, Inicio y Fin, aria-controls).

@@ -37,7 +37,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const SHOTS = [['desktop', 1440], ['tablet', 1024], ['mobile', 390]]
 const TEN_MB_PLUS_ONE = 10 * 1024 * 1024 + 1
 // Texto que muestra la pantalla para la regla de la fecha de referencia (FIS).
-const FIS_NOTE = 'En la importación, la ventana y la SE se cuentan desde la fecha de inicio de síntomas (FIS).'
+const FIS_NOTE = 'En la importación, la ventana y la SE se cuentan desde la fecha de inicio de síntomas (FIS). Si una fila no la tiene, se usa la fecha de toma de muestra.'
 // Etiqueta del botón de importar (mismo texto que situation.mjs).
 const importButtonLabel = count => (count === 1 ? 'Importar 1 caso' : `Importar ${count} casos`)
 assert.ok(await portAvailable(5175), 'Port 5175 must be free; no existing service will be stopped')
@@ -226,7 +226,7 @@ try {
   assert.ok((await page.$eval('.excel-problem', e => e.textContent)).includes('No se puede leer el archivo'), 'C2: título del error')
   checkpoint('C2: sin columnas de coordenadas: el mensaje del servidor')
   await attachFile('SISA_sin_FIS_ficticio.xlsx', sisa.workbooks.missing_fis)
-  await page.waitForFunction(() => document.querySelector('.excel-problem')?.textContent.includes('Falta la columna Fecha de inicio de síntomas (FIS).'))
+  await page.waitForFunction(() => document.querySelector('.excel-problem')?.textContent.includes('Falta la columna Fecha de inicio de síntomas (FIS) o Fecha de toma de muestra.'))
   const problemText = await page.$eval('.excel-problem', e => e.textContent)
   assert.ok(problemText.includes('encabezados y las columnas de SISA'), 'C2: cómo resolverlo')
   assert.equal(await page.$eval('.excel-problem', e => e.getAttribute('role')), 'alert')
@@ -369,13 +369,13 @@ try {
   await shoot('c5-resultado')
   checkpoint(`C5: ${EXPECTED[1]} importados, ${REJECTED} rechazados, lote ${importedCode}, identidad descartada sin leer y «Ver en el mapa» con el año 2026`)
 
-  // Reporte de errores: cabecera con «fis», una fila por rechazada, «=» neutralizado y sin identidad.
+  // Reporte de errores: cabecera con «fis», «toma_muestra» y «origen_fecha», una fila por rechazada, «=» neutralizado y sin identidad.
   await clickText('Descargar reporte de errores (.csv)')
   await page.waitForFunction(() => window.__last?.name?.endsWith('-errores.csv'))
   const report = await lastDownload()
   assert.equal(report.name, `sigard-importacion-${importedCode}-errores.csv`)
   const lines = report.text.split(/\r?\n/).filter(Boolean)
-  assert.deepEqual(lines[0].split(','), ['fila', 'estado', 'motivo', 'latitud', 'longitud', 'domicilio', 'fis'], 'cabecera del reporte')
+  assert.deepEqual(lines[0].split(','), ['fila', 'estado', 'motivo', 'latitud', 'longitud', 'domicilio', 'fis', 'toma_muestra', 'origen_fecha'], 'cabecera del reporte')
   assert.equal(lines.length - 1, REJECTED, `${EXPECTED[2]} con error y ${EXPECTED[3]} duplicadas`)
   assert.ok(report.text.includes("'=Calle"), 'celda con «=» neutralizada en el reporte')
   assert.equal(/(^|,)=/m.test(report.text), false, 'ninguna celda empieza con «=» sin neutralizar')
@@ -504,6 +504,8 @@ try {
   await page.waitForSelector('.excel-withdrawn[role="status"]')
   assert.equal(await page.$eval('.excel-withdrawn', n => n.textContent.trim()), withdrawalDoneText({ file_name: importedFile, deleted_cases: withdrawal.active_cases }))
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), 'status', 'C8: el aviso recibe el foco')
+  // La lista de cargas se vuelve a pedir tras borrar: la fila «Borrada» aparece cuando llega esa respuesta.
+  await page.waitForSelector('.excel-load-withdrawn')
   const deletedRow = await page.$eval(`.excel-load-withdrawn`, row => ({ name: row.querySelector('.excel-load-name').textContent, badge: row.querySelector('.ui-badge').textContent, hasButton: Boolean(row.querySelector('button')) }))
   assert.deepEqual(deletedRow, { name: importedFile, badge: `Borrada · ${withdrawnText(withdrawal.active_cases)}`, hasButton: false }, 'C8: fila borrada con su insignia y sin tacho')
   const after = (await call('/imports')).body.items.find(item => item.id === imported[0].id)
