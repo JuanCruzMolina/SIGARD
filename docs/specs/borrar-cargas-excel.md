@@ -143,3 +143,7 @@ del mismo archivo, mapa público, ML, Docker y PostGIS real (la migración se pr
 2. Tras la tarea 2, el constructor corre `publication_isolated.py --backend-regression`, `test:admin`, `test:security`,
    `check_repository_security.py` y `git diff --check`, y reporta un resumen.
 3. El responsable aplica la migración y prueba con su entorno local. Ninguna prueba usa datos reales.
+
+**Resultado (09/12/2026):** regresión backend aislada 825 pasan y 7 omitidas; `test:admin` 21/21; `test:security` 16/16;
+`check_repository_security.py` 200 comprobaciones sin candidatos sensibles; `git diff --check` limpio. PostGIS real sin
+verificar. Pendiente: prueba del responsable con `npm run dev` (la base local se actualiza sola, tarea 3).
