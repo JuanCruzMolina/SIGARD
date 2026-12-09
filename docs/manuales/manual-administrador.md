@@ -383,8 +383,8 @@ la ubicación exacta de los casos nunca se publica en el mapa ciudadano.
   **Fuera de ventana**. Las capas **Casos** y **Delimitación de barrios** se pueden apagar.
   El mapa se ajusta a los casos visibles cada vez que cambian los filtros; si lo desplazaste o acercaste,
   conserva tu vista aunque cambie el tamaño de la ventana.
-- **Lista de casos en la ventana**, ordenada por fecha de confirmación. Al elegir uno se abre su
-  detalle: dirección, barrio, coordenadas, fechas, origen y fin de su ventana.
+- **Lista de casos en la ventana**, ordenada por fecha de confirmación, con su propia barra de desplazamiento
+  (hasta 360 px de alto). Al elegir uno se abre su detalle: dirección, barrio, coordenadas, fechas, origen y fin de su ventana.
 
 **Filtros**
 
@@ -402,7 +402,7 @@ la ubicación exacta de los casos nunca se publica en el mapa ciudadano.
 - **Barrio:** uno puntual o todos.
 - **Limpiar filtros** vuelve a los valores iniciales.
 
-**Vista de año completo.** Con un año y «Todas las semanas», el mapa muestra todos sus casos activos, con el texto «N casos en el mapa». Los puntos tienen un mismo estilo, chico y semitransparente, y el caso elegido conserva su pin. Los indicadores son «Casos del año», «Semanas con casos», «Barrios con casos» y «Última carga». El selector de barrio filtra el mapa y el resumen por semana; los indicadores siguen siendo de toda la ciudad. El panel lateral tiene una fila por semana, con su rango de fechas y su cantidad; al tocarla se abre esa semana. «Desde», «Hasta» y la ventana no se aplican en esta vista: quedan deshabilitados y se borran al entrar. El clima pide que elijas una semana, y la leyenda no incluye «Fuera de ventana». Si el año no tiene casos, la pantalla dice «No hay casos confirmados en AAAA».
+**Vista de año completo.** Con un año y «Todas las semanas», el mapa muestra todos sus casos activos, con el texto «N casos en el mapa». Los puntos tienen un mismo estilo, chico y semitransparente, y el caso elegido conserva su pin. Los indicadores son «Casos del año», «Semanas con casos», «Barrios con casos» y «Última carga». El selector de barrio filtra el mapa y el resumen por semana; los indicadores siguen siendo de toda la ciudad. El panel lateral tiene una fila por semana, con su rango de fechas y su cantidad, en una lista con barra propia; al tocarla se abre esa semana. «Desde», «Hasta» y la ventana no se aplican en esta vista: quedan deshabilitados y se borran al entrar. El clima pide que elijas una semana, y la leyenda no incluye «Fuera de ventana». Si el año no tiene casos, la pantalla dice «No hay casos confirmados en AAAA».
 
 Un caso está en ventana desde su fecha de confirmación hasta esa fecha más los días de la ventana, con
 el primer y el último día incluidos. Un caso fuera de ventana no cuenta en los indicadores.

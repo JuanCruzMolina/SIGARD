@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import AdminLayout from '../components/AdminLayout'
 import AdminLoginForm from '../components/AdminLoginForm'
@@ -52,6 +52,10 @@ function SituationScreen({ token, onSessionError }) {
   const [withdrawing, setWithdrawing] = useState(false)
   const [withdrawError, setWithdrawError] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
+  // Posición de la lista del panel (ref de la página) y clave de los filtros que la definen: si cambian, la lista empieza arriba.
+  const listScroll = useRef({ key: '', top: 0 })
+  const saveListScroll = useCallback((key, top) => { listScroll.current = { key, top } }, [])
+  const savedListScroll = useCallback(key => (listScroll.current.key === key ? listScroll.current.top : 0), [])
 
   // Semana actual (sin filtros): punto de partida del selector de SE.
   const bootLoad = useCallback(signal => api.summary(token, {}, { signal }), [token])
@@ -59,6 +63,7 @@ function SituationScreen({ token, onSessionError }) {
   const booted = Boolean(boot.data)
   const current = boot.data?.current_epi_week
   const { wholeYear } = filters
+  const listKey = [wholeYear ?? '', filters.epiKey, filters.confirmedFrom, filters.confirmedTo, filters.windowDays, filters.neighborhoodId, layers.outside].join('|')
   const selectedKey = wholeYear ? '' : filters.epiKey || (current ? `${current.epi_year}-${current.epi_week}` : '')
   const [selectedYear, selectedNumber] = selectedKey ? selectedKey.split('-').map(Number) : [null, null]
   const invalidDates = Boolean(filters.confirmedFrom && filters.confirmedTo && filters.confirmedFrom > filters.confirmedTo)
@@ -324,9 +329,9 @@ function SituationScreen({ token, onSessionError }) {
           confirming={confirming} withdrawing={withdrawing} withdrawError={withdrawError}
           onClose={() => { setSelectedId(null); setConfirming(false); setWithdrawError('') }}
           onAsk={() => setConfirming(true)} onCancel={() => setConfirming(false)} onConfirm={withdraw}/>
-          : wholeYear ? <WeekSummaryCard year={wholeYear} rows={weekSummary(yearShown)} inNeighborhood={Boolean(filters.neighborhoodId)} loaded={Boolean(year.data)} loading={year.loading}
+          : wholeYear ? <WeekSummaryCard year={wholeYear} rows={weekSummary(yearShown)} inNeighborhood={Boolean(filters.neighborhoodId)} loaded={Boolean(year.data)} loading={year.loading} listKey={listKey} saveScroll={saveListScroll} savedScroll={savedListScroll}
             onSelect={key => { showWeek(key); document.getElementById('situation-week')?.focus() }}/>
-          : <CaseListCard items={inWindow} outside={layers.outside ? outsideItems : []} loading={cases.loading} windowDays={windowDays}
+          : <CaseListCard items={inWindow} outside={layers.outside ? outsideItems : []} loading={cases.loading} windowDays={windowDays} listKey={listKey} saveScroll={saveListScroll} savedScroll={savedListScroll}
             onSelect={id => { setSelectedId(id); setConfirming(false) }}/>}
       </aside>
     </div>
@@ -357,6 +362,17 @@ function WeatherIcon({ name }) {
   </svg>
 }
 
+// Barra propia de una lista del panel. Al montarse (al cerrar un caso) recupera su posición sólo si la clave de los filtros
+// no cambió; si cambió, empieza arriba. Cada desplazamiento la guarda con la clave actual (saveScroll), así también
+// sirve cuando el caso se elige en el mapa.
+function useListScroll(ref, key, savedScroll, saveScroll) {
+  useLayoutEffect(() => {
+    const top = savedScroll(key)
+    saveScroll(key, top)
+    if (ref.current) ref.current.scrollTop = top
+  }, [ref, key, savedScroll, saveScroll])
+}
+
 // Una fila de la lista con su punto de estado (activo o fuera de ventana: forma y color, y texto en la insignia).
 function CaseRow({ item, inWindow, onSelect }) {
   return <li>
@@ -373,46 +389,56 @@ function CaseRow({ item, inWindow, onSelect }) {
 
 // A1: casos en la ventana, ordenados por fecha de confirmación (los da la API). A3: estado vacío.
 // Con «mostrar fuera de ventana» esos casos van en su propia sección, alcanzables por teclado.
-function CaseListCard({ items, outside, loading, windowDays, onSelect }) {
+// Las filas y esa sección van en un solo contenedor con barra propia; el título y el estado vacío quedan afuera.
+function CaseListCard({ items, outside, loading, windowDays, listKey, saveScroll, savedScroll, onSelect }) {
   const title = useId()
   const outsideTitle = useId()
+  const listRef = useRef(null)
+  useListScroll(listRef, listKey, savedScroll, saveScroll)
   return <Card as="section" className="situation-cases" title={`Casos en la ventana (${items.length})`} titleId={title} level={2}>
     <p className="situation-muted">Ordenados por fecha de confirmación</p>
-    {!loading && items.length === 0 ? <div className="situation-empty" role="status">
+    {!loading && items.length === 0 && <div className="situation-empty" role="status">
       <h3>No hay casos confirmados en los últimos {windowDays} días.</h3>
       <p>Cargá un caso o subí un Excel SISA. Si esperabas ver casos, revisá la semana y la ventana elegidas.</p>
       <div className="situation-empty-actions">
         <UiButton variant="primary" to="/admin/situacion/cargar">Cargar caso</UiButton>
         <UiButton to="/admin/situacion/excel">Subir Excel SISA</UiButton>
       </div>
-    </div> : <ul className="situation-case-list" aria-label="Casos en la ventana">
-      {items.map(item => <CaseRow key={item.id} item={item} inWindow onSelect={onSelect}/>)}
-    </ul>}
-    {outside.length > 0 && <section className="situation-outside" aria-labelledby={outsideTitle}>
-      <h3 id={outsideTitle}>Fuera de ventana ({outside.length})</h3>
-      <ul className="situation-case-list" aria-label="Casos fuera de ventana">
-        {outside.map(item => <CaseRow key={item.id} item={item} inWindow={false} onSelect={onSelect}/>)}
-      </ul>
-    </section>}
+    </div>}
+    {(items.length > 0 || outside.length > 0) && <div className="situation-list-scroll" ref={listRef} onScroll={event => saveScroll(listKey, event.currentTarget.scrollTop)}>
+      {items.length > 0 && <ul className="situation-case-list" aria-label="Casos en la ventana">
+        {items.map(item => <CaseRow key={item.id} item={item} inWindow onSelect={onSelect}/>)}
+      </ul>}
+      {outside.length > 0 && <section className="situation-outside" aria-labelledby={outsideTitle}>
+        <h3 id={outsideTitle}>Fuera de ventana ({outside.length})</h3>
+        <ul className="situation-case-list" aria-label="Casos fuera de ventana">
+          {outside.map(item => <CaseRow key={item.id} item={item} inWindow={false} onSelect={onSelect}/>)}
+        </ul>
+      </section>}
+    </div>}
   </Card>
 }
 
 // Vista anual: una fila (botón) por semana; al elegirla se abre la vista de esa semana.
-function WeekSummaryCard({ year, rows, inNeighborhood, loaded, loading, onSelect }) {
+function WeekSummaryCard({ year, rows, inNeighborhood, loaded, loading, listKey, saveScroll, savedScroll, onSelect }) {
   const title = useId()
+  const listRef = useRef(null)
+  useListScroll(listRef, listKey, savedScroll, saveScroll)
   return <Card as="section" className="situation-cases situation-weeks" title="Casos por semana" titleId={title} level={2}>
     <p className="situation-muted">De la más reciente a la más antigua</p>
     {loading && <p role="status">Cargando casos…</p>}
     {loaded && (rows.length === 0 ? <div className="situation-empty" role="status"><h3>No hay casos confirmados en {year}{inNeighborhood ? ' en este barrio' : ''}.</h3></div>
-      : <ul className="situation-case-list" aria-label="Casos por semana">
-        {rows.map(row => <li key={row.key}>
-          <button type="button" className="situation-case-item" onClick={() => onSelect(row.key)}>
-            <span className="situation-case-title">SE {row.epi_week}</span>
-            <span className="situation-case-meta mono">{formatRange(row.start, row.end)}</span>
-            <span className="situation-case-badges"><Badge tone="neutral">{casesText(row.cases)}</Badge></span>
-          </button>
-        </li>)}
-      </ul>)}
+      : <div className="situation-list-scroll" ref={listRef} onScroll={event => saveScroll(listKey, event.currentTarget.scrollTop)}>
+        <ul className="situation-case-list" aria-label="Casos por semana">
+          {rows.map(row => <li key={row.key}>
+            <button type="button" className="situation-case-item" onClick={() => onSelect(row.key)}>
+              <span className="situation-case-title">SE {row.epi_week}</span>
+              <span className="situation-case-meta mono">{formatRange(row.start, row.end)}</span>
+              <span className="situation-case-badges"><Badge tone="neutral">{casesText(row.cases)}</Badge></span>
+            </button>
+          </li>)}
+        </ul>
+      </div>)}
   </Card>
 }
 

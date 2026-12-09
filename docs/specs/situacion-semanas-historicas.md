@@ -8,7 +8,7 @@ Protocolo: skill `orquestador`. Complementa `docs/specs/admin-situacion-actual.m
 | 1. Backend: semanas con casos y casos del año | Haiku alto | validada |
 | 2. Mapa: selectores y vista de año completo | Sonnet medio | validada |
 | 3. Excel: abrir el año importado, y documentación | Haiku alto | validada |
-| 4. Panel lateral: listas con desplazamiento propio | Haiku alto | en curso |
+| 4. Panel lateral: listas con desplazamiento propio | Haiku alto | validada |
 
 ## Contexto
 
@@ -134,11 +134,11 @@ su propia barra de desplazamiento.
   - El foco de las filas se ve completo dentro del contenedor (contorno hacia adentro). La barra no tapa las insignias.
   - Se listan todos los casos: sin paginar, recortar ni virtualizar. No cambian la API, el mapa ni el detalle.
 - **Aceptación:**
-  - [ ] Con `--history`, una semana de 2024 con muchos casos muestra la lista con barra propia y alto máximo de 360 px, con todas las filas.
-  - [ ] Se llega a la última fila con la rueda y con Tab, y queda visible dentro del contenedor.
-  - [ ] Cerrar el detalle conserva la posición; cambiar de semana o de barrio vuelve arriba.
-  - [ ] «Casos por semana» se comporta igual. Una lista corta no muestra barra.
-  - [ ] Sin desborde horizontal de la página ni de la lista a 375, 1024 y 1440 px.
+  - [x] Con `--history`, una semana de 2024 con muchos casos muestra la lista con barra propia y alto máximo de 360 px, con todas las filas.
+  - [x] Se llega a la última fila con la rueda y con Tab, y queda visible dentro del contenedor.
+  - [x] Cerrar el detalle conserva la posición; cambiar de semana o de barrio vuelve arriba.
+  - [x] «Casos por semana» se comporta igual. Una lista corta no muestra barra.
+  - [x] Sin desborde horizontal de la página ni de la lista a 375, 1024 y 1440 px.
 - **Verificación:** `npm.cmd --prefix frontend run` con `test:situation`, `lint`, `build`, `test:situation:browser` y `test:situation:year:browser`.
 
 ## Fuera de alcance

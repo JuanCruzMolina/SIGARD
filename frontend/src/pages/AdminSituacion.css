@@ -54,7 +54,7 @@
 .situation-segmented button[aria-pressed="true"]:hover { color: #fff; background: var(--teal-deep); }
 .situation-segmented button:disabled, .situation-segmented button:disabled:hover { color: var(--muted); background: transparent; cursor: not-allowed; }
 .situation-segmented button[aria-pressed="true"]:disabled { background: var(--line); }
-.situation-segmented button:focus-visible, .situation-case-item:focus-visible { outline: 3px solid var(--gold-deep); outline-offset: 2px; }
+.situation-segmented button:focus-visible { outline: 3px solid var(--gold-deep); outline-offset: 2px; }
 .situation-segmented label input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .situation-segmented label:has(input:checked) { background: var(--teal); color: #fff; }
 .situation-segmented label:has(input:focus-visible) { outline: 3px solid var(--gold-deep); outline-offset: 2px; }
@@ -105,6 +105,11 @@
 .situation-cases .ui-card-head { align-items: flex-start; }
 .situation-case-list { list-style: none; margin: 8px 0 0; padding: 0; }
 .situation-case-list li { border-top: 1px solid var(--canvas-deep); }
+/* Listas del panel con barra propia (filas y «Fuera de ventana»; «Casos por semana» igual): hasta 360 px, o 60 % de la
+   pantalla si es menos. Con pocas filas se ajustan al contenido y no muestran barra. Rige en todos los anchos. */
+.situation-list-scroll { max-height: min(360px, 60vh); overflow-y: auto; }
+/* Dentro del contenedor el contorno va hacia adentro: hacia afuera lo cortaría el borde de la barra. */
+.situation-case-item:focus-visible { outline: 3px solid var(--gold-deep); outline-offset: -3px; }
 .situation-case-item { width: 100%; min-height: 44px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 4px;
   border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .situation-case-item:hover { background: var(--mint); }

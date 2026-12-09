@@ -407,6 +407,149 @@ try {
   }
   checkpoint('teclado y foco en los selectores; 375 px sin desborde y con controles de 44 px; auditoría en 375 y 1440 px')
 
+  // 12. Listas del panel con barra propia (año y semana): alto máximo y todas las filas; rueda y Tab llegan a la última;
+  // al volver de un caso se conserva la posición; cambiar de semana, de barrio o la capa «Fuera de ventana» empieza arriba;
+  // una lista corta no tiene barra; sin desborde horizontal a 375, 1024 y 1440 px.
+  await page.goto(`${origin}/admin/situacion?anio=2024`, { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('.situation-kpis')
+  await waitMapCount(1199)
+  await settled()
+  const expectedMaxHeight = async () => `${Math.min(360, await page.evaluate(() => innerHeight) * 0.6)}px`
+  const panelList = scope => page.$eval(`${scope} .situation-list-scroll`, e => {
+    const style = getComputedStyle(e)
+    return { top: e.scrollTop, client: e.clientHeight, scroll: e.scrollHeight, maxHeight: style.maxHeight, overflowY: style.overflowY,
+      rows: e.querySelectorAll('.situation-case-item').length, horizontal: e.scrollWidth > e.clientWidth + 1 }
+  })
+  const scrollPanel = async (scope, deltaY) => {
+    await page.$eval(`${scope} .situation-list-scroll`, e => e.scrollIntoView({ block: 'center' }))
+    const center = await page.$eval(`${scope} .situation-list-scroll`, e => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })
+    await page.mouse.move(center.x, center.y); await page.mouse.wheel({ deltaY }); await delay(600)
+  }
+  const lastRowInside = scope => page.$eval(`${scope} .situation-list-scroll`, e => {
+    const row = [...e.querySelectorAll('.situation-case-item')].at(-1).getBoundingClientRect(), box = e.getBoundingClientRect()
+    return row.top >= box.top - 1 && row.bottom <= box.bottom + 1 && e.scrollTop + e.clientHeight >= e.scrollHeight - 1
+  })
+  // Tab desde la primera fila hasta la última: la lista debe desplazarse para mostrarla dentro de su contenedor.
+  const tabToLast = async (scope, rows) => {
+    await page.evaluate(scope => { const list = document.querySelector(`${scope} .situation-list-scroll`); list.scrollTop = 0; list.querySelector('.situation-case-item').focus() }, scope)
+    for (let i = 1; i < rows; i++) await page.keyboard.press('Tab')
+    assert.ok(await page.evaluate(scope => document.activeElement === [...document.querySelectorAll(`${scope} .situation-case-item`)].at(-1), scope), `Tab llega a la última fila de ${scope}`)
+    assert.ok(await lastRowInside(scope), `la última fila de ${scope} queda visible dentro de la lista`)
+  }
+
+  // Año: «Casos por semana» (16 filas) con barra propia; rueda y Tab; sin desborde a 375, 1024 y 1440 px.
+  const weeksList = await panelList('.situation-weeks')
+  assert.equal(weeksList.overflowY, 'auto')
+  assert.equal(weeksList.maxHeight, await expectedMaxHeight())
+  assert.equal(weeksList.rows, 16, 'todas las semanas en la lista')
+  assert.ok(weeksList.scroll > weeksList.client && weeksList.client <= 360, 'la lista de semanas tiene barra propia de hasta 360 px')
+  await scrollPanel('.situation-weeks', 2000)
+  assert.ok(await lastRowInside('.situation-weeks'), 'la rueda lleva a la última semana, visible dentro de la lista')
+  await tabToLast('.situation-weeks', 16)
+  for (const width of [375, 1024, 1440]) {
+    await page.setViewport({ width, height: 900 }); await delay(300)
+    assert.equal((await panelList('.situation-weeks')).horizontal, false, `${width} px: la lista de semanas no desborda`)
+    assert.ok(await noHorizontalScroll(), `${width} px: sin scroll horizontal`)
+  }
+  // Barrio con más semanas: sigue con barra y, al cambiarlo, la lista vuelve arriba (estaba al final).
+  const weeksByNeighborhood = new Map()
+  for (const item of (await call('/years/2024/cases')).items) {
+    if (item.neighborhood) weeksByNeighborhood.set(item.neighborhood.id, new Set([...(weeksByNeighborhood.get(item.neighborhood.id) ?? []), item.epi_week]))
+  }
+  const [widestId, widest] = [...weeksByNeighborhood].sort((a, b) => b[1].size - a[1].size)[0]
+  await selectNeighborhood(widestId)
+  await page.waitForFunction(n => document.querySelectorAll('.situation-weeks .situation-case-item').length === n, {}, widest.size)
+  const widestList = await panelList('.situation-weeks')
+  assert.equal(widestList.top, 0, 'cambiar de barrio empieza arriba')
+  assert.ok(widestList.scroll > widestList.client, `barrio con ${widest.size} semanas: la lista sigue con barra`)
+  await selectNeighborhood('')
+  await page.waitForFunction(() => document.querySelectorAll('.situation-weeks .situation-case-item').length === 16)
+  checkpoint('«Casos por semana»: 16 filas con barra de hasta 360 px; rueda y Tab llegan a la última; cambiar de barrio vuelve arriba')
+
+  // Semana con más casos en ventana: lista con barra propia, todas las filas, rueda y Tab.
+  const inWindowBySE = {}
+  for (const week of Object.keys(history.weeks).map(Number)) {
+    inWindowBySE[week] = (await call(`/cases?epi_year=2024&epi_week=${week}&window_days=10`)).items.filter(item => item.in_window).length
+  }
+  const [[busiestWeek, busiestCount], [otherWeek]] = Object.entries(inWindowBySE).sort((a, b) => b[1] - a[1])
+  assert.ok(busiestCount >= 8, 'hay una semana con muchos casos en ventana')
+  await page.select('#situation-week', `2024-${busiestWeek}`)
+  await page.waitForFunction(n => document.querySelectorAll('.situation-cases .situation-case-item').length === n, {}, busiestCount)
+  await settled()
+  const week = await panelList('.situation-cases')
+  assert.equal(week.rows, busiestCount, 'todas las filas de la semana')
+  assert.equal(week.overflowY, 'auto')
+  assert.equal(week.maxHeight, await expectedMaxHeight())
+  assert.ok(week.scroll > week.client && week.client <= 360, `SE ${busiestWeek}: lista con barra propia de hasta 360 px`)
+  await scrollPanel('.situation-cases', 20000)
+  assert.ok(await lastRowInside('.situation-cases'), 'la rueda lleva a la última fila, visible dentro de la lista')
+  await tabToLast('.situation-cases', busiestCount)
+
+  // Al abrir un caso y cerrar su detalle, la lista vuelve a la misma posición.
+  await scrollPanel('.situation-cases', -20000)
+  await scrollPanel('.situation-cases', 150)
+  const listBefore = (await panelList('.situation-cases')).top
+  assert.ok(listBefore > 0, 'la lista quedó desplazada')
+  await page.evaluate(() => document.querySelectorAll('.situation-cases .situation-list-scroll .situation-case-item')[3].click())
+  await page.waitForSelector('.situation-facts')
+  assert.equal(await page.$('.situation-cases .situation-list-scroll'), null, 'con el detalle abierto la lista no está montada')
+  await page.click('button[aria-label="Cerrar detalle"]')
+  await page.waitForSelector('.situation-cases .situation-list-scroll')
+  assert.ok(Math.abs((await panelList('.situation-cases')).top - listBefore) <= 1, 'cerrar el detalle conserva la posición')
+  checkpoint(`SE ${busiestWeek}: ${busiestCount} filas con barra; al cerrar el detalle la lista queda en ${Math.round(listBefore)} px`)
+
+  // Cambiar de semana, de barrio o mostrar «Fuera de ventana» empieza arriba.
+  await page.select('#situation-week', `2024-${otherWeek}`)
+  await settled()
+  assert.equal((await panelList('.situation-cases')).top, 0, 'cambiar de semana empieza arriba')
+  await page.select('#situation-week', `2024-${busiestWeek}`)
+  await settled()
+  await scrollPanel('.situation-cases', 150)
+  assert.ok((await panelList('.situation-cases')).top > 0)
+  const busiestItems = (await call(`/cases?epi_year=2024&epi_week=${busiestWeek}&window_days=10`)).items.filter(item => item.in_window && item.neighborhood)
+  await selectNeighborhood(busiestItems[0].neighborhood.id)
+  await settled()
+  assert.equal((await panelList('.situation-cases')).top, 0, 'cambiar de barrio empieza arriba')
+  await selectNeighborhood('')
+  await settled()
+  // Un día con pocos casos (Desde = Hasta): su lista es corta y no muestra barra.
+  const perDay = {}
+  for (const item of (await call('/years/2024/cases')).items) perDay[item.confirmed_on] = (perDay[item.confirmed_on] ?? 0) + 1
+  const [shortDay, shortCount] = Object.entries(perDay).sort((a, b) => a[1] - b[1])[0]
+  assert.ok(shortCount <= 5, 'hay un día con pocos casos')
+  await setDate(0, shortDay)
+  await setDate(1, shortDay)
+  await page.waitForFunction(n => document.querySelectorAll('.situation-cases .situation-case-item').length === n, {}, shortCount)
+  await settled()
+  const short = await panelList('.situation-cases')
+  assert.ok(short.scroll <= short.client && short.client < 360, 'una lista corta no muestra barra')
+  checkpoint(`día ${shortDay} (Desde = Hasta) con ${shortCount} casos: lista corta sin barra`)
+  await clickButton('Limpiar filtros')
+  await settled()
+  await page.select('#situation-year', '2024')
+  await settled()
+  await page.select('#situation-week', `2024-${busiestWeek}`)
+  await page.waitForFunction(n => document.querySelectorAll('.situation-cases .situation-case-item').length === n, {}, busiestCount)
+  await settled()
+  await scrollPanel('.situation-cases', 150)
+  assert.ok((await panelList('.situation-cases')).top > 0, `la lista de la SE ${busiestWeek} se desplaza ${JSON.stringify(await panelList('.situation-cases'))}`)
+  const toggleOutside = () => page.evaluate(() => [...document.querySelectorAll('.situation-switch')].find(l => l.textContent.trim() === 'Fuera de ventana').querySelector('input').click())
+  await toggleOutside()
+  await page.waitForSelector('.situation-cases .situation-outside')
+  assert.equal((await panelList('.situation-cases')).top, 0, 'mostrar «Fuera de ventana» empieza arriba')
+  await toggleOutside()
+  await page.waitForFunction(() => !document.querySelector('.situation-cases .situation-outside'))
+  checkpoint('cambiar de semana, de barrio o la capa «Fuera de ventana» empieza arriba en la lista de la semana')
+
+  // Sin desborde horizontal a 1024, 375 y 1440 px; capturas privadas del panel lateral a 375 y 1440 px.
+  for (const width of [1024, 375, 1440]) {
+    await page.setViewport({ width, height: 900 }); await delay(300)
+    assert.equal((await panelList('.situation-cases')).horizontal, false, `${width} px: la lista no desborda`)
+    assert.ok(await noHorizontalScroll(), `${width} px: sin scroll horizontal`)
+    if (width !== 1024) await (await page.$('.situation-side')).screenshot({ path: resolve(output, `situacion-panel-${width}.private.png`) })
+  }
+  checkpoint('listas sin desborde horizontal a 1024, 375 y 1440 px; capturas del panel lateral a 375 y 1440 px')
+
   assert.deepEqual(errors, [], 'sin errores de consola ni de página')
   assert.deepEqual([...new Set(external)], [], 'sin peticiones externas')
   const receipt = { status: 'passed', label, source: 'generated_fictional_only', sqlite: true, postgis: false, checks, browser_errors: errors }
