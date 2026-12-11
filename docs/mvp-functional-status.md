@@ -141,6 +141,12 @@ institucional acreditada (ver `docs/tecnica/limitaciones.md`, ítem 27). SPEC `d
   actualizar y despublicar desde el admin, y verlo en `/mapa`.
 - **Límites:** ver `docs/tecnica/limitaciones.md` ítems 27, 28, 30 y 31, y PostGIS sin verificar (ítem 17). El umbral sigue
   provisorio; la redacción del ranking no fue revisada por comunicación.
+- **Mapa público, sólo barrios (11/12/2026, tareas 1 a 4):** `/mapa` abre directo en «Casos de dengue por barrio». Se
+  retiraron las vistas por radio y la semana de corte, y el pie ya no muestra «Último corte epidemiológico» ni «Fuente
+  técnica». Esto supera lo que dice la sección de la pantalla de inicio sobre el pie de `/mapa`. Incluye buscador,
+  tarjeta del barrio, «Copiar enlace a este barrio» (`/mapa?periodo=AAAA-B&barrio=<código>`) y ranking conectado.
+  Sin API o sin publicaciones, `/mapa` muestra sólo los límites, el buscador y «Todavía no hay datos publicados».
+  Los archivos por radio se conservan (`docs/mvp-funcionalidades.md`, §3 y artefactos).
 
 ## Situación actual · Iteración D (mapa público por barrio, D1–D3) — 01/12/2026
 

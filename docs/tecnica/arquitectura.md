@@ -86,7 +86,7 @@ flowchart TB
         adm["/api/v1/admin/*<br/>JWT + rol admin"]
     end
     subgraph "Frontend (frontend/src)"
-        visor["Visor predictivo /mapa"]
+        visor["Visor predictivo /admin/predictivo"]
         alertas[Alertas internas]
         actividad["Actividad registrada /actividad"]
         prevencion["Prevención y reporte /prevencion"]
@@ -119,20 +119,25 @@ flowchart TB
 
 - SPA React 19 + Vite 8 + Leaflet. Rutas públicas: `/`, `/mapa`, `/actividad` y `/prevencion`;
   las retiradas `/validacion` y `/metodologia` redirigen a `/`. Rutas administrativas: `/admin/reportes` y, desde la Iteración A, `/admin/situacion`
-  (mapa de situación actual: casos, barrios, clima por SE) y, desde la Iteración B, `/admin/situacion/cargar` (carga manual) y `/admin/situacion/casos/:id/editar` (edición); desde la Iteración C, `/admin/situacion/excel` (importación de Excel SISA); desde la Iteración D, `/admin/situacion/publico` (publicar, actualizar y despublicar el mapa público por barrio, con vista previa). `/mapa` suma la capa «Barrios», con los bloques publicados.
+  (mapa de situación actual: casos, barrios, clima por SE) y, desde la Iteración B, `/admin/situacion/cargar` (carga manual) y `/admin/situacion/casos/:id/editar` (edición); desde la Iteración C, `/admin/situacion/excel` (importación de Excel SISA); desde la Iteración D, `/admin/situacion/publico` (publicar, actualizar y despublicar el mapa público por barrio, con vista previa). `/mapa` muestra el mapa por barrio con los bloques publicados. Sin API o sin publicaciones muestra sólo la delimitación, el buscador y «Todavía no hay datos publicados», con enlace a `/prevencion`.
 - El **visor predictivo** existe sólo con `import.meta.env.DEV` y origen `127.0.0.1:5173`. El
-  bundle público muestra el mapa de contexto en su lugar.
+  bundle público no lo incluye: `/mapa` muestra sólo el mapa por barrio (desde el 11/12/2026 ya no tiene las vistas por radio).
 - Las lecturas iniciales se reintentan **una vez** ante falla de red o 5xx
   (`services/readRetry.mjs`). Las escrituras nunca se reintentan.
 - `frontend/public` sólo contiene recursos públicos aprobados por hash
   (`security/public-assets.json`). Incluye la capa estática `data/barrios_la_rioja_2025.geojson`
   (delimitación aproximada de barrios, Situación actual, Iteración 0).
+- Archivos por radio, conservados desde el 11/12/2026: `frontend/public/data/territorial_context.geojson` y
+  `experimental_spatial_history.geojson`. `/mapa` ya no los descarga. Los usan `AdminReports.jsx` (reportes de
+  Administración) y `Actividad.jsx` (`/actividad`); el backend los usa para los resultados experimentales
+  (`app/experimental_results.py`) y el visor predictivo.
 
 ### 4.2 API pública (`backend/app/main.py`)
 
 - FastAPI + SQLAlchemy + Alembic. Prefijo `/api/v1`.
 - Público: reportes anónimos y su estado, geocodificación, prevención publicada, actividad
-  registrada (404 salvo autorización) y delimitación de barrios (`/api/v1/public/neighborhoods`, 404 si no hay carga).
+  registrada (404 salvo autorización) y delimitación de barrios (`/api/v1/public/neighborhoods`, 404 si no hay carga). Se conserva la ruta por radio
+  `GET /api/v1/public/weeks`; el frontend de este repositorio ya no la llama.
 - Administrativo: 49 rutas protegidas además del login (`POST /api/v1/admin/session`, 50 rutas bajo `/api/v1/admin` en total): las 27 de los módulos de reportes, cuentas, prevención y alertas, y 22 de situación actual (barrios `GET /situation/neighborhoods` y `GET /situation/neighborhoods/locate`; casos `GET` y `POST /situation/cases`, `GET` y `PATCH /situation/cases/{id}`; `GET /situation/summary`; semanas y años `GET /situation/weeks` y `GET /situation/years/{epi_year}/cases`; clima `GET /situation/weather/{epi_year}/{epi_week}` y `POST /situation/weather`; `GET /situation/public-preview`; publicación del mapa por barrio `GET` y `POST /situation/publications`, y `DELETE /situation/publications/{epi_year}/{block}`; y siete de importación, `/situation/imports/*`). Todas con `get_current_admin` (JWT HS256 con `token_version`).
 - Auditoría transaccional de reportes, cuentas, contenido y alertas. Retención de reportes
   fuera del proceso web (`app/retention.py`).
@@ -162,7 +167,7 @@ flowchart TB
   `items_json` guarda sólo lo público: nunca una cantidad entre 1 y el umbral menos 1. La auditoría de la publicación la lee
   `app/admin_audit.py` (categoría «publicacion», sólo año y bloque).
   Frontend: `services/publicNeighborhoods.mjs` (funciones puras y lectura pública con `readRetry`),
-  `components/NeighborhoodMap.jsx` (delimitación, calor por clase con trama y puntos, leyenda, ranking, tabla y aviso),
+  `components/NeighborhoodMap.jsx` (delimitación, calor por clase con puntos para «Menos de N», leyenda, tarjeta, buscador, ranking, tabla y aviso),
   `components/PublicNeighborhoods.jsx` (capa «Barrios» en `/mapa`, que sin API muestra sólo la delimitación),
   `pages/AdminSituacionPublico.jsx` (`/admin/situacion/publico`, «Así lo verá el público»). `services/situation.mjs`
   suma `neighborhoodPreview`. La delimitación se lee del recurso estático, no de la API.

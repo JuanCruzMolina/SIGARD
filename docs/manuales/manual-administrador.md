@@ -563,8 +563,8 @@ se actualiza o se despublica.
    reciente al más antiguo, por ejemplo «SE 45–48 · 2026 · en curso · 12 casos · publicado». Al abrir, aparece el más reciente
    con casos; si no hay ninguno, el actual.
 2. **Revisar la vista previa.** Es el mismo mapa, ranking y tabla que verá la ciudadanía: cantidades desde 5 casos y
-   «Menos de 5» por debajo. Sin puntos ni domicilios. Cada barrio se colorea según su clase: «Sin casos» tiene trama
-   diagonal y «Menos de N» tiene puntos.
+   «Menos de 5» por debajo. Sin puntos ni domicilios. Cada barrio se colorea según su clase: «Sin casos» es liso y
+   «Menos de N» tiene puntos.
 3. **Mostrar ranking de barrios.** Cambia la vista previa al instante. En el mapa público se aplica al publicar o actualizar.
 4. **Publicar.** El botón **Publicar en el mapa público** guarda la foto del bloque. Mientras se envía, los botones quedan
    deshabilitados. Si el bloque todavía está en curso, el público ve «Datos parciales hasta DD/MM/AAAA» y la foto no se
@@ -575,7 +575,8 @@ se actualiza o se despublica.
    la foto con los casos de hoy y la elección del ranking.
 7. **Despublicar.** El botón **Despublicar** pide confirmación: **Sí, despublicar** o **Cancelar**. El bloque deja de verse
    en el mapa público.
-8. **Ver en el mapa público.** Aparece después de publicar y abre el mapa con el bloque publicado.
+8. **Ver en el mapa público.** Aparece cuando el bloque elegido está publicado y abre `/mapa?periodo=AAAA-B` con ese
+   bloque, por ejemplo `/mapa?periodo=2026-12`. Si el período no está publicado, el mapa abre el más reciente con un aviso.
 9. **Sólo para el equipo.** Tarjeta con la cantidad exacta de cada barrio con casos, el total del bloque y los casos sin
    barrio, que no se incluyen en el mapa. Esos números no se publican.
 10. **Si la publicación está desactivada.** En este entorno aparece el aviso «La publicación está desactivada en este
@@ -589,6 +590,17 @@ Otros avisos de la pantalla: **Datos ficticios de demostración** si entre los c
 
 Cada publicación, actualización y despublicación queda en la auditoría (categoría «Publicación del mapa»), con el bloque y
 el usuario, sin cantidades.
+
+### Compartir un barrio (mapa público)
+
+En `/mapa`, la ciudadanía elige un barrio con el buscador, con una fila del ranking o con un clic en el mapa. Aparece su
+tarjeta con **Copiar enlace a este barrio**, que copia una dirección como `/mapa?periodo=2026-12&barrio=<código>`. Si el
+navegador no permite copiar, la dirección queda en un campo para copiarla a mano.
+
+- La dirección se actualiza al elegir el barrio, sin sumar entradas al historial.
+- Un código de barrio que no existe en la capa se ignora.
+- Un período que no está publicado abre el más reciente publicado, con un aviso.
+- En la vista previa de esta pantalla no aparece **Copiar enlace**: usa el mismo mapa, pero en una columna y sin dirección propia.
 
 ## 9. Buenas prácticas de privacidad
 

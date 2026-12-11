@@ -37,19 +37,21 @@ el sistema actualiza en conjunto:
 El contrato del frontend exige que estos elementos estén alineados por fecha de
 corte y por inicio y fin de semana objetivo.
 
-### 3. Explorar el mapa territorial
+### 3. Explorar el mapa público por barrio
 
-La pantalla **Mapa territorial** ofrece dos vistas alternativas para los 263
-radios censales del Departamento Capital:
+La página **Mapa público** (`/mapa`) abre directo en «Casos de dengue por barrio». Muestra los
+límites aproximados de los 296 barrios del Departamento Capital, con buscador, tarjeta del barrio,
+ranking y notas «Sobre estos datos». Los casos aparecen sólo cuando el administrador publica un
+bloque de 4 semanas (ver §7). Sin publicaciones, o sin API, se ven los límites y el mensaje
+«Todavía no hay datos publicados».
 
-| Vista | Contenido | Uso correcto |
-| --- | --- | --- |
-| Contexto territorial relativo | Indicador estable derivado de población, hogares, viviendas y densidad. | Describir características relativas del territorio; no es riesgo epidemiológico. |
-| Simulación espacial experimental | Índice relativo y dinámico basado en una distribución sintética de los totales semanales observados. | Demostrar el comportamiento visual y técnico del MVP; no localizar casos reales ni afirmar predicción espacial validada. |
+Las cantidades se muestran desde el umbral (5 por defecto); debajo aparece «Menos de N», sin cifra.
+El total de la ciudad no se publica.
 
-El mapa y los listados destacados clasifican radios en niveles relativos
-(`muy bajo`, `bajo`, `medio`, `alto`). Estos niveles son de visualización y no
-representan umbrales sanitarios oficiales.
+El 11/12/2026 se retiró la pantalla «Mapa territorial» de `/mapa`: sus dos vistas por radio
+(«Contexto territorial relativo» y «Simulación espacial experimental») y la semana de corte ya no
+están en la interfaz. Los archivos por radio se conservan para las pantallas que los usan (ver la
+lista de artefactos más abajo).
 
 ### 4. Consultar la validación temporal
 
@@ -69,11 +71,11 @@ validan el componente espacial.
 
 ### 5. Consultar la metodología y las advertencias
 
-La pantalla **Metodología** explica las fuentes, el flujo de predicción
-temporal, el contexto censal y la razón de usar simulación espacial. Las
-advertencias metodológicas también se muestran junto a las vistas territoriales
-para que los resultados sintéticos no se interpreten como evidencia
-epidemiológica observada.
+La pantalla **Metodología** se retiró: `/metodologia` redirige a `/`. Desde el 11/12/2026, `/mapa`
+no muestra resultados sintéticos por radio. Sus notas «Sobre estos datos» explican el origen de los
+casos por barrio (el barrio asignado a cada caso, según el equipo de salud) y los límites aproximados
+de los barrios. La línea de presentación de la página dice que no se muestran domicilios ni datos de
+personas.
 
 ### 6. Prevenir, buscar atención y reportar un problema
 
@@ -126,9 +128,16 @@ El MVP carga artefactos estáticos versionados desde `frontend/public/data/`:
 - `mvp_metadata.json`: identidad del MVP y advertencias que debe mostrar la
   interfaz.
 
-Antes de mostrar la aplicación, el frontend valida que haya 263 radios y que
-la predicción temporal y la capa experimental correspondan exactamente a la
-misma semana objetivo.
+Desde el 11/12/2026, `/mapa` no carga `territorial_context.geojson`, `experimental_spatial_history.geojson`
+ni `GET /api/v1/public/weeks`. Esos archivos y rutas se conservan porque los usan la pantalla de
+reportes de Administración (`AdminReports.jsx`), la página `/actividad` (`Actividad.jsx`) y el backend
+para los resultados experimentales (`app/experimental_results.py`) y el importador territorial
+(`app/publication_import.py`, que los lee como documentos de la publicación). El frontend de este
+repositorio ya no llama a `GET /api/v1/public/weeks`.
+
+Hasta el 11/12/2026, antes de mostrar la aplicación, el frontend validaba que hubiera 263 radios y que
+la predicción temporal y la capa experimental correspondieran exactamente a la misma semana objetivo.
+Esa carga se retiró el 11/12/2026 junto con las vistas por radio.
 
 ## Límites del MVP
 

@@ -179,8 +179,7 @@ administrativa: no lee `.env`, `DATABASE_URL` ni secretos.
 En `npm.cmd --prefix frontend run dev` la publicación del mapa por barrio ya viene encendida (`alerts_local.py` fija
 `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS=on`), sin configurar nada. Para publicar un bloque, usar **Situación actual → Así lo verá el
 público** (manual del administrador, §8). Los casos publicados son los que tiene la base local; si son ficticios, el mapa lo
-indica. Sin publicaciones, o sin API, la capa «Barrios» de `/mapa` muestra sólo la delimitación y el texto «La capa de casos
-por barrio no está publicada.»
+indica. Sin publicaciones, o sin API, la capa «Barrios» de `/mapa` muestra sólo la delimitación, el buscador y el texto «Todavía no hay datos publicados».
 
 Las pruebas del navegador (`npm.cmd --prefix frontend run test:situation:public:browser`) arrancan su propia API con
 `--public-counts on` y publican casos ficticios por el camino real. Un servidor desplegado necesita

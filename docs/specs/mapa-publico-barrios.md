@@ -10,7 +10,7 @@ Aprobado por el responsable el 11/12/2026. Roles y ciclo de trabajo: `.claude/sk
 | 1 | Retirar las dos vistas | Sonnet medio | validada (11/12/2026) |
 | 2 | Diseño nuevo del módulo | Haiku alto | validada (11/12/2026) |
 | 3 | Buscador, ranking conectado y enlace compartible | Sonnet medio | validada (11/12/2026) |
-| 4 | Documentación y regresión | Haiku alto | pendiente |
+| 4 | Documentación y regresión | Haiku alto | validada (11/12/2026) |
 
 ## Contexto
 
@@ -47,7 +47,7 @@ Problemas de la pantalla actual, revisada en el navegador con cantidades fictici
 | Elemento | Comportamiento |
 |---|---|
 | Encabezado | Título «Casos de dengue por barrio», una línea de explicación y el selector «Período» (texto fijo si hay uno solo). Debajo: fechas del período, actualización y, si corresponde, «Datos parciales hasta…». |
-| Mapa | Unos 620 px de alto en escritorio. Calles atenuadas, «Sin casos» en un neutro liso y color sólo para los barrios con casos. «Menos de 5» conserva los puntos, para no depender sólo del color. Leyenda dentro del marco del mapa. |
+| Mapa | 692 px de alto en escritorio (medida del diseño aprobado). Calles atenuadas, «Sin casos» en un neutro liso y color sólo para los barrios con casos. «Menos de 5» conserva los puntos, para no depender sólo del color. Leyenda dentro del marco del mapa. |
 | Buscador | Se escribe parte del nombre, sin importar mayúsculas ni tildes, y se elige con mouse, dedo o teclado. Sin resultados, lo dice. Un botón limpia la elección. |
 | Barrio elegido | Tarjeta con nombre, cantidad o «Menos de 5 casos registrados», período y nota si su límite está en revisión. El mapa se acerca y lo resalta. |
 | Ranking | Los primeros 10 con barra proporcional y «Ver ranking completo». Cada fila es un botón que elige el barrio. Incluye «N de 296 barrios con casos registrados». Los de «Menos de 5» van al final, por orden alfabético. |
@@ -129,9 +129,10 @@ Aprobado por el responsable el 11/12/2026, con el botón «Copiar enlace a este 
 ### 4. Documentación y regresión · Haiku alto
 - **Archivos:** `docs/mvp-funcionalidades.md`, `docs/mvp-functional-status.md`, `docs/manuales/manual-administrador.md`, `manual-instalacion.md`, `docs/tecnica/arquitectura.md`, `limitaciones.md`, y una nota en `docs/specs/publicacion-mapa-barrios.md`. Además, quitar `disclaimer` (sin efecto desde la tarea 1) de `DemoWorkspace.jsx` y `PredictiveLocalViewer.jsx`.
 - **Aceptación:**
-  - [ ] Ningún documento vigente describe las dos vistas como disponibles en `/mapa`. Los históricos no se reescriben.
-  - [ ] Queda anotado que los archivos y rutas por radio se conservan, quién los usa, y que sin backend `/mapa` muestra sólo límites.
+  - [x] Ningún documento vigente describe las dos vistas como disponibles en `/mapa`. Los históricos no se reescriben.
+  - [x] Queda anotado que los archivos y rutas por radio se conservan, quién los usa, y que sin backend `/mapa` muestra sólo límites.
 - **Verificación:** `test:public-map`, `test:situation`, `test:research`, `test:public-home`, `test:backtest`, `test:admin`, `test:security`, `test:dev`, `lint`, `build`, `test:situation:public:browser`, `check_repository_security.py` y `git diff --check`.
+- **Validación:** una vuelta de corrección (§5 y artefactos de `mvp-funcionalidades.md`). Las 13 verificaciones pasan según el constructor, sin errores. `git diff --check` y `check_repository_security.py` se repitieron después de la corrección. Se quitó `disclaimer` de `DemoWorkspace.jsx` y `PredictiveLocalViewer.jsx`.
 
 ## Fuera de alcance
 

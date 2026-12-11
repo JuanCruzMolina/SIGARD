@@ -130,3 +130,9 @@ Entre las tareas 1 y 3, `test:situation:public:browser` falla porque todavía pi
 1. En cada tarea reviso el diff contra este contrato y repito la prueba focalizada. En la 1 reviso con atención especial que la ruta pública no filtre cantidades menores a 5.
 2. Tras la tarea 4, el constructor corre `publication_isolated.py --backend-regression`, `test:admin`, `test:security`, `test:dev`, `check_repository_security.py` y `git diff --check`, y reporta un resumen.
 3. Probás con tus datos en `npm run dev`: publicás un bloque histórico y el actual, y los mirás en `/mapa`.
+
+## Nota del 11/12/2026
+
+Desde el 11/12/2026, la vista pública de `/mapa` sólo muestra el mapa por barrio; las vistas por radio y la semana de
+corte se retiraron (ver `docs/specs/mapa-publico-barrios.md`). Donde esta especificación habla de la capa «Barrios» o de
+`/mapa?ver=barrios`, `/mapa` abre hoy la misma pantalla sin `ver`. Lo anterior no se reescribe.

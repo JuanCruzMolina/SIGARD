@@ -364,7 +364,7 @@ puertos libres, no en paralelo con las suites de navegador.
   él se necesitaría su propio criterio de supresión.
 
 ### 31. Ranking y lecturas estigmatizantes
-- **Qué pasa:** el ranking «Barrios con más casos registrados» ordena por cantidad de casos y nombra barrios. Puede leerse como una lista de
+- **Qué pasa:** el ranking «Barrios con más casos» ordena por cantidad de casos y nombra barrios. Puede leerse como una lista de
   barrios «peligrosos». El texto de la interfaz habla de casos registrados y aclara que un número alto indica dónde reforzar la
   prevención, no la responsabilidad de los vecinos. Esa redacción aún no fue revisada con el área de comunicación.
   El admin publica u oculta el ranking por bloque, con el interruptor «Mostrar ranking de barrios».
