@@ -8,7 +8,7 @@ Roles y ciclo: skill `orquestador`. Esquema de trabajo: un constructor a la vez 
 | 1. Backend: publicación por bloque | Sonnet medio | validada |
 | 2. Vista pública: cantidades, ranking y selector | Sonnet medio | validada |
 | 3. Pantalla admin: publicar, actualizar y despublicar | Sonnet medio | validada |
-| 4. Auditoría visible y documentación | Haiku alto | pendiente |
+| 4. Auditoría visible y documentación | Haiku alto | validada |
 
 ## Contexto
 
