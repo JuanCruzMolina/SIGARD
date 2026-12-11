@@ -21,7 +21,7 @@
 .nb-switch input { width: 20px; height: 20px; margin: 0; accent-color: #087b75; }
 .nb-select label { font-weight: 600; }
 .nb-select select { min-height: 44px; width: 100%; max-width: 100%; border: 1px solid #8aa3a5; border-radius: 6px; padding: .4rem .6rem; background: #fff; color: #123a3d; font: inherit; }
-.nb-select select:focus-visible, .nb-table-toggle:focus-visible, .nb-switch input:focus-visible { outline: 3px solid #087b75; outline-offset: 2px; }
+.nb-select select:focus-visible, .nb-table-toggle:focus-visible, .nb-ranking-toggle:focus-visible, .nb-switch input:focus-visible { outline: 3px solid #087b75; outline-offset: 2px; }
 .nb-detail { margin: 0; min-height: 1.2em; font-size: .92rem; }
 .nb-neutral { margin: 0; padding: .85rem 1rem; border: 1px dashed #8aa3a5; border-radius: 8px; color: #35484a; }
 
@@ -41,6 +41,22 @@
 .nb-muted { margin: 0; font-size: .88rem; color: #4a5f61; }
 .nb-note { margin: 0; font-size: .88rem; color: #35484a; border-top: 1px solid #e1e8e6; padding-top: .5rem; }
 .nb-ranking p { margin: 0; }
+.nb-ranking-list { display: grid; gap: .6rem; }
+.nb-rank-pos { display: inline-block; min-width: 1.6em; font-variant-numeric: tabular-nums; color: #35484a; }
+.nb-ranking .nb-rank-below { display: grid; gap: .45rem; margin: 0; padding: .5rem 0 0; list-style: none; border-top: 1px dashed #d6ded9; }
+.nb-rank-below li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; align-items: center; }
+.nb-ranking-toggle { justify-self: start; min-height: 44px; padding: .5rem 1rem; border: 1px solid #087b75; border-radius: 6px; background: #fff; color: #066a65; font: inherit; font-weight: 600; cursor: pointer; }
+.nb-partial { padding: .45rem .6rem; border: 1px solid #b8d8e4; border-left: 4px solid #087b75; border-radius: 6px; background: #fff; }
+
+/* Selector «Período» de /mapa (PublicNeighborhoods), arriba del mapa. */
+.nb-period { display: grid; gap: .4rem; min-width: 0; margin-bottom: 1rem; padding: .85rem 1rem; border: 1px solid #d6ded9; border-radius: 8px; background: #fffefa; color: #123a3d; }
+.nb-period label, .nb-period-label { font-weight: 600; }
+.nb-period select { min-height: 44px; width: 100%; max-width: 22rem; border: 1px solid #8aa3a5; border-radius: 6px; padding: .4rem .6rem; background: #fff; color: #123a3d; font: inherit; }
+.nb-period select:focus-visible, .nb-period button:focus-visible { outline: 3px solid #087b75; outline-offset: 2px; }
+.nb-period p { margin: 0; }
+.nb-period-status { font-size: .92rem; color: #35484a; }
+.nb-period-error { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .55rem .75rem; border: 1px solid #c9553a; border-radius: 6px; background: #fdf1ee; color: #5a1d12; }
+.nb-period-error button { min-height: 44px; padding: .5rem 1rem; border: 1px solid #8e2a22; border-radius: 6px; background: #fff; color: #8e2a22; font: inherit; font-weight: 600; cursor: pointer; }
 
 .nb-table-block { display: grid; gap: .6rem; min-width: 0; max-width: 100%; }
 .nb-table-toggle { justify-self: start; min-height: 44px; padding: .5rem 1rem; border: 1px solid #087b75; border-radius: 6px; background: #fff; color: #066a65; font: inherit; font-weight: 600; cursor: pointer; }

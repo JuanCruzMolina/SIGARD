@@ -3,14 +3,17 @@ import { MapContainer, TileLayer, ZoomControl, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import {
-  BELOW_THRESHOLD_FILL, BOUNDARY_ATTRIBUTION, FICTITIOUS_TEXT, NOT_PUBLISHED_TEXT, NO_CASE_FILL, RANKING_NOTE, RANKING_TITLE,
-  REVIEW_NOTE, casesText, casesWithCount, classLabel, classStyle, legendEntries, periodLabel, periodText, rankingEntries, tableRows, tooltipHtml, updatedText,
+  BELOW_THRESHOLD_FILL, BOUNDARY_ATTRIBUTION, FICTITIOUS_TEXT, MENOS_DEL_UMBRAL, NOT_PUBLISHED_TEXT, NO_CASE_FILL, RANKING_LIMIT, RANKING_NOTE,
+  RANKING_SUBTITLE, RANKING_TITLE, REVIEW_NOTE, casesWithCount, classLabel, classStyle, hasBelowThreshold, itemCasesText, legendEntries,
+  partialText, periodLabel, periodText, rankingEntries, tableRows, tooltipHtml, updatedText,
 } from '../services/publicNeighborhoods.mjs'
 import './NeighborhoodMap.css'
 
-// Mapa por barrio (D1–D3): delimitación, calor por clase (con trama para «Sin casos» y puntos para «Menos de U»),
-// ranking, tabla accesible y aviso metodológico. Sin puntos individuales ni conteos exactos: sólo clases.
-// Sin `counts` (flag apagado o API no disponible) muestra sólo la delimitación.
+// Mapa por barrio: delimitación, calor por clase (con trama para «Sin casos» y puntos para «Menos de U»), ranking por
+// cantidad, tabla accesible y aviso metodológico. Tooltip, detalle, tabla y ranking muestran la cantidad publicada
+// (desde el umbral) o «Menos de U»; la leyenda y los colores siguen por clase. Sin puntos individuales ni total de la
+// ciudad. Sin `counts` (nada publicado, publicación apagada o API no disponible) muestra sólo la delimitación.
+// Lo usan /mapa (PublicNeighborhoods) y la vista previa del admin, con la misma forma de datos.
 // Calle base: OpenStreetMap, igual que el resto de los mapas. VITE_SIGARD_BASEMAP=off la quita (pruebas).
 const BASEMAP_ENABLED = import.meta.env.VITE_SIGARD_BASEMAP !== 'off'
 const TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
@@ -64,11 +67,13 @@ export function NeighborhoodMap({ boundaries, counts, countsLoading = false, pre
   const tableId = `nb-table-${uid}`
   const selectId = `nb-select-${uid}`
   const rankingId = `nb-ranking-${uid}`
+  const rankingListId = `nb-ranking-list-${uid}`
   const legendId = `nb-legend-${uid}`
   const [selected, setSelected] = useState('')
   const [heat, setHeat] = useState(true)
   const [limits, setLimits] = useState(true)
   const [tableOpen, setTableOpen] = useState(false)
+  const [rankingOpen, setRankingOpen] = useState(false)
   const published = Boolean(counts)
   const classes = useMemo(() => counts?.classes ?? [], [counts])
   const period = counts?.period
@@ -89,12 +94,16 @@ export function NeighborhoodMap({ boundaries, counts, countsLoading = false, pre
 
   if (!boundaries) return <p role="status" className="nb-status">Cargando delimitación de barrios…</p>
 
-  const ranking = published && showRanking ? rankingEntries(counts.items, classes) : []
   const withCases = published ? casesWithCount(counts.items) : 0
+  const ranking = published && showRanking ? rankingEntries(counts.items, classes, rankingOpen ? Infinity : RANKING_LIMIT) : []
+  const rankedEntries = ranking.filter(entry => entry.rank !== null)
+  const belowEntries = ranking.filter(entry => entry.rank === null)
+  const belowLabel = classLabel(classes, MENOS_DEL_UMBRAL)
+  const partial = published ? partialText(period) : ''
   const selectedName = names.find(({ code }) => code === selected)?.name ?? ''
   const selectedItem = published ? itemByCode.get(selected) : undefined
   const selectedText = !selected ? ''
-    : selectedItem ? `${selectedName}: ${casesText(selectedItem.class, classLabel(classes, selectedItem.class))}. ${periodLabel(period)}.`
+    : selectedItem ? `${selectedName}: ${itemCasesText(selectedItem, classes)}. ${periodLabel(period)}.`
       : `${selectedName}.`
   const legend = published && heat ? legendEntries(classes) : []
 
@@ -114,6 +123,7 @@ export function NeighborhoodMap({ boundaries, counts, countsLoading = false, pre
       <strong>{published ? 'Casos registrados por barrio' : 'Delimitación de barrios'}</strong>
       {published && <p>Datos agregados por barrio a partir de casos registrados por el equipo de salud, según el barrio asignado a cada caso. No muestran domicilios ni ubicaciones de personas.</p>}
       {published && <p>Período {periodText(period)}. Actualizado el {updatedText(counts.updated_at)}.</p>}
+      {partial && <p className="nb-partial" role="note"><strong>{partial}</strong>. El bloque todavía no había terminado cuando se publicó.</p>}
       <p>Los límites de barrio son aproximados ({BOUNDARY_ATTRIBUTION}).</p>
       {caption && <p className="nb-caption">{caption}</p>}
       {fictitious && <p className="nb-fictitious" role="note"><strong>{FICTITIOUS_TEXT}</strong>. Los casos y los conteos de esta capa no son reales.</p>}
@@ -160,17 +170,28 @@ export function NeighborhoodMap({ boundaries, counts, countsLoading = false, pre
         {published && showRanking && <section className="nb-ranking" aria-labelledby={rankingId}>
           {fictitious && <p className="nb-fictitious-note" role="note"><strong>{FICTITIOUS_TEXT}</strong></p>}
           <h3 id={rankingId}>{RANKING_TITLE}</h3>
-          <p className="nb-muted">{periodLabel(period)} · ordenados por clase</p>
+          <p className="nb-muted">{periodLabel(period)} · {RANKING_SUBTITLE}</p>
           {ranking.length === 0
             ? <p>Ningún barrio tiene casos registrados en este período.</p>
-            : <ol>
-              {ranking.map(entry => <li key={entry.code}>
-                <span className="nb-rank-name">{entry.name}</span>
-                <span className="nb-rank-class">{entry.label} casos</span>
-                <span className="nb-bar" aria-hidden="true"><span style={{ width: `${entry.share}%` }} /></span>
-              </li>)}
-            </ol>}
-          {withCases > 0 && <p className="nb-muted">Mostrando {ranking.length} de {withCases} barrios con casos registrados. El resto está en la tabla.</p>}
+            : <div id={rankingListId} className="nb-ranking-list">
+              {rankedEntries.length > 0 && <ol>
+                {rankedEntries.map(entry => <li key={entry.code}>
+                  <span className="nb-rank-name"><span className="nb-rank-pos">{entry.rank}.</span> {entry.name}</span>
+                  <span className="nb-rank-class">{entry.label}</span>
+                  <span className="nb-bar" aria-hidden="true"><span style={{ width: `${entry.share}%` }} /></span>
+                </li>)}
+              </ol>}
+              {belowEntries.length > 0 && <ul className="nb-rank-below" aria-label={`Barrios con ${belowLabel.toLowerCase()} casos`}>
+                {belowEntries.map(entry => <li key={entry.code}>
+                  <span className="nb-rank-name">{entry.name}</span>
+                  <span className="nb-rank-class">{entry.label}</span>
+                </li>)}
+              </ul>}
+            </div>}
+          {hasBelowThreshold(counts.items) && <p className="nb-muted">Los barrios con {belowLabel.toLowerCase()} casos van al final, por orden alfabético.</p>}
+          {withCases > RANKING_LIMIT && <button type="button" className="nb-ranking-toggle" aria-expanded={rankingOpen} aria-controls={rankingListId}
+            onClick={() => setRankingOpen(open => !open)}>{rankingOpen ? 'Ver menos' : 'Ver ranking completo'}</button>}
+          {withCases > 0 && <p className="nb-muted">Mostrando {ranking.length} de {withCases} barrios con casos registrados.</p>}
           <p className="nb-note">{RANKING_NOTE}</p>
         </section>}
       </aside>

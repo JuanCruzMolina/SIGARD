@@ -106,6 +106,28 @@ test('/mapa is always the public map; locally it only links to the viewer in Adm
   }
 })
 
+test('/mapa?ver=barrios opens the «Barrios» layer; any other value of ver opens the default layer', () => {
+  const props = { data: { availableWeeks: { weeks: [] }, territorialContext: {} }, selectedCutoffDate: '2030-01-06' }
+  const at = path => render(() => React.createElement(MemoryRouter, { initialEntries: [path] }, React.createElement(Mapa, props)))
+  assert.match(at('/mapa?ver=barrios'), /neighborhoods fixture/)
+  assert.doesNotMatch(at('/mapa?ver=barrios'), /simulation map/)
+  for (const path of ['/mapa', '/mapa?ver=radios', '/mapa?ver=BARRIOS', '/mapa?capa=barrios']) {
+    const html = at(path)
+    assert.match(html, /simulation map/, path)
+    assert.doesNotMatch(html, /neighborhoods fixture/, path)
+  }
+})
+
+test('/mapa?ver=barrios never redirects to the predictive viewer, even with an administrator session', () => {
+  const slots = [{ availableWeeks: {} }, '2030-01-06', null]
+  const future = Math.floor(Date.now() / 1000) + 600
+  state.enabled = true; state.path = '/mapa?ver=barrios'
+  const html = withSession(jwt({ role: 'admin', exp: future }), () => render(App, slots))
+  assert.doesNotMatch(html, /data-redirect/)
+  assert.match(html, /<main>Mapa<\/main>/)
+  state.enabled = false
+})
+
 test('public menu has no predictive module; old /mapa viewer links redirect only with an administrator session', () => {
   const slots = [{ availableWeeks: {} }, '2030-01-06', null]
   const future = Math.floor(Date.now() / 1000) + 600

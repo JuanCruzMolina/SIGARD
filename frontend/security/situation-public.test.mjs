@@ -1,11 +1,12 @@
-// Situación actual (Iteración D): funciones puras del mapa público por barrio y lectura de la API pública
-// con respuestas falsas. El render SSR de NeighborhoodMap está en public-map.test.mjs; el navegador, en
+// Mapa público por barrio (SPEC publicacion-mapa-barrios): funciones puras, lectura de la API pública y cambio de
+// período con respuestas falsas. El render SSR de NeighborhoodMap está en public-map.test.mjs; el navegador, en
 // scripts/situation-public.browser.mjs.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import {
-  BELOW_THRESHOLD_FILL, NO_CASE_FILL, RAMP, blockOptions, blockQuery, casesText, classStyle, escapeHtml, formatDay, legendEntries,
+  BELOW_THRESHOLD_FILL, NO_CASE_FILL, RAMP, WITHDRAWN_TEXT, applyPeriodOutcome, blockOptions, blockQuery, casesText, casesWithCount, classStyle,
+  escapeHtml, formatDay, hasBelowThreshold, itemCasesText, latestOnly, legendEntries, partialText, periodKey, publishedOptions, resolvePeriodChange,
   REVIEW_NOTE, loadBoundaries, loadNeighborhoodCounts, periodLabel, periodText, rankingEntries, tableRows, tooltipHtml, updatedText, validateBoundaries, validateCounts,
 } from '../src/services/publicNeighborhoods.mjs'
 
@@ -16,8 +17,10 @@ const classesFor = threshold => {
   for (const [low, high] of bands) classes.push({ code: high === null ? `${low}+` : `${low}-${high}`, label: high === null ? `${low}+` : `${low}–${high}`, min: low, max: high })
   return classes
 }
-const item = (code, name, cls, rank) => ({ code, name, class: cls, rank })
-const PERIOD = { type: 'block', epi_year: 2026, block: 11, start: '2026-10-26', end: '2026-11-22' }
+// Ítem público: `cases` entero desde el umbral, 0 sin casos y null por debajo del umbral.
+const CASES_BY_CLASS = { sin_casos: 0, menos_del_umbral: null, '5-10': 7, '8-10': 9, '11-20': 14, '21+': 30 }
+const item = (code, name, cls, rank, cases = CASES_BY_CLASS[cls]) => ({ code, name, class: cls, cases, rank })
+const PERIOD = { type: 'block', epi_year: 2026, block: 11, start: '2026-10-26', end: '2026-11-22', through: '2026-11-22', partial: false }
 
 test('clases con U=5: sin casos con trama, menos de U con puntos y las bandas en escala de claro a oscuro', () => {
   const classes = classesFor(5)
@@ -50,31 +53,55 @@ test('leyenda sale de las clases de la API, en su orden y con sus rótulos', () 
   assert.equal(entries[0].style.pattern, 'hatch')
 })
 
-test('ranking: sin «Sin casos», orden de la API, tope de 10 y barra según la escala', () => {
+test('ranking: sin barrios de 0 casos, orden de la API, tope de 10 y barra proporcional a los casos', () => {
   const classes = classesFor(5)
   const items = [
-    item('a', 'Barrio A', '21+', 1), item('b', 'Barrio B', '11-20', 2), item('c', 'Barrio C', '5-10', 3),
-    item('d', 'Barrio D', 'menos_del_umbral', 4), item('e', 'Barrio E', 'sin_casos', 5),
+    item('a', 'Barrio A', '21+', 1, 40), item('b', 'Barrio B', '11-20', 2, 20), item('c', 'Barrio C', '5-10', 3, 5),
+    item('z', 'Barrio Z', 'menos_del_umbral', 4), item('d', 'Barrio D', 'menos_del_umbral', 5), item('e', 'Barrio E', 'sin_casos', 6),
   ]
   const ranking = rankingEntries(items, classes)
-  assert.deepEqual(ranking.map(r => r.name), ['Barrio A', 'Barrio B', 'Barrio C', 'Barrio D'])
-  assert.deepEqual(ranking.map(r => r.label), ['21+', '11–20', '5–10', 'Menos de 5'])
-  assert.deepEqual(ranking.map(r => r.share), [100, 75, 50, 25])
-  const many = Array.from({ length: 14 }, (_, i) => item(`x${i}`, `Barrio ${i}`, '5-10', i + 1))
+  assert.deepEqual(ranking.map(r => r.name), ['Barrio A', 'Barrio B', 'Barrio C', 'Barrio Z', 'Barrio D'], 'conserva el orden de la API')
+  assert.deepEqual(ranking.map(r => r.label), ['40 casos', '20 casos', '5 casos', 'Menos de 5', 'Menos de 5'])
+  assert.deepEqual(ranking.map(r => r.share), [100, 50, 13, null, null])
+  assert.deepEqual(ranking.map(r => r.rank), [1, 2, 3, null, null], 'los de «Menos de N» no llevan posición')
+  assert.deepEqual(ranking.map(r => r.cases), [40, 20, 5, null, null])
+  const many = Array.from({ length: 14 }, (_, i) => item(`x${i}`, `Barrio ${i}`, '5-10', i + 1, 20 - i))
   assert.equal(rankingEntries(many, classes).length, 10)
   assert.equal(rankingEntries(many, classes, 3).length, 3)
+  assert.equal(rankingEntries(many, classes, Infinity).length, 14)
   assert.deepEqual(rankingEntries([item('e', 'E', 'sin_casos', 1)], classes), [])
+  assert.equal(casesWithCount(items), 5)
+  assert.equal(hasBelowThreshold(items), true)
+  assert.equal(hasBelowThreshold(items.filter(i => i.cases !== null)), false)
+  assert.equal(rankingEntries([item('u', 'Uno', '5-10', 1, 1)], classesFor(5))[0].label, '1 caso')
 })
 
-test('tabla accesible: orden alfabético en español y texto de casos, sin números exactos', () => {
+test('textos de cantidad: número desde el umbral, «Menos de N» desde el rótulo, sin casos y singular', () => {
+  for (const threshold of [5, 8]) {
+    const classes = classesFor(threshold)
+    assert.equal(itemCasesText(item('a', 'A', '21+', 1, 12), classes), '12 casos registrados')
+    assert.equal(itemCasesText(item('b', 'B', 'menos_del_umbral', 2), classes), `Menos de ${threshold} casos registrados`)
+    assert.equal(itemCasesText(item('c', 'C', 'sin_casos', 3), classes), 'Sin casos registrados')
+  }
+  assert.equal(casesText('5-10', '5–10', 1), '1 caso registrado')
+  assert.equal(casesText('21+', '21+', 0), 'Sin casos registrados')
+})
+
+test('aviso de datos parciales: sólo con partial y con la fecha de through', () => {
+  assert.equal(partialText({ ...PERIOD, partial: true, through: '2026-12-01' }), 'Datos parciales hasta 01/12/2026')
+  assert.equal(partialText(PERIOD), '')
+  assert.equal(partialText(undefined), '')
+})
+
+test('tabla accesible: orden alfabético en español y cantidad en texto, «Menos de N» por debajo del umbral', () => {
   const classes = classesFor(5)
-  const rows = tableRows([item('b', 'Barrio B', '21+', 1), item('a', 'Árbol', 'sin_casos', 2)], classes)
-  assert.deepEqual(rows.map(r => r.name), ['Árbol', 'Barrio B'])
-  assert.deepEqual(rows.map(r => r.label), ['Sin casos registrados', '21+ casos registrados'])
+  const rows = tableRows([item('b', 'Barrio B', '21+', 1), item('c', 'Cerro', 'menos_del_umbral', 2), item('a', 'Árbol', 'sin_casos', 3)], classes)
+  assert.deepEqual(rows.map(r => r.name), ['Árbol', 'Barrio B', 'Cerro'])
+  assert.deepEqual(rows.map(r => r.label), ['Sin casos registrados', '30 casos registrados', 'Menos de 5 casos registrados'])
   // Límites «dudoso»: se muestran igual y llevan la nota de revisión (sin cambiar el texto de la clase).
   const reviewed = tableRows([item('a', 'Barrio A', '21+', 1), item('b', 'Barrio B', 'sin_casos', 2)], classes, new Set(['a']))
   assert.deepEqual(reviewed.map(r => [r.name, r.review]), [['Barrio A', true], ['Barrio B', false]])
-  assert.equal(reviewed[0].label, '21+ casos registrados')
+  assert.equal(reviewed[0].label, '30 casos registrados')
 })
 
 test('tooltip: la nota de revisión aparece sólo en los límites dudoso y sin escalar el texto', () => {
@@ -87,7 +114,6 @@ test('tooltip: la nota de revisión aparece sólo en los límites dudoso y sin e
 test('textos del período: bloques de 4 SE, bloque 13 hasta el cierre del año y fechas dd/mm/aaaa', () => {
   assert.equal(periodLabel(PERIOD), 'SE 41–44 · 2026')
   assert.equal(periodLabel({ type: 'block', epi_year: 2026, block: 13 }), 'SE 49 al cierre del año · 2026')
-  assert.equal(periodLabel({ type: 'week', epi_year: 2026, epi_week: 47 }), 'SE 47 · 2026')
   assert.equal(periodText(PERIOD), 'SE 41–44 · 2026 (26/10/2026 – 22/11/2026)')
   assert.equal(formatDay('2026-11-22'), '22/11/2026')
   assert.equal(formatDay('22/11/2026'), '')
@@ -100,16 +126,18 @@ test('texto de clase: sin casos y umbral, sin lenguaje de peligro', () => {
   assert.equal(casesText('menos_del_umbral', 'Menos de 5'), 'Menos de 5 casos registrados')
 })
 
-test('tooltip escapa el nombre y no muestra cifras cuando no hay conteo', () => {
+test('tooltip escapa el nombre, muestra la cantidad y no muestra cifras por debajo del umbral', () => {
   const classes = classesFor(5)
   assert.equal(escapeHtml('<b>"A&B"</b>'), '&lt;b&gt;&quot;A&amp;B&quot;&lt;/b&gt;')
-  const html = tooltipHtml('<img>', item('x', 'x', '11-20', 1), classes, PERIOD)
-  assert.ok(html.includes('&lt;img&gt;') && html.includes('11–20 casos registrados') && html.includes('SE 41–44'))
+  const html = tooltipHtml('<img>', item('x', 'x', '11-20', 1, 14), classes, PERIOD)
+  assert.ok(html.includes('&lt;img&gt;') && html.includes('14 casos registrados') && html.includes('SE 41–44'))
+  const hidden = tooltipHtml('Barrio H', item('h', 'Barrio H', 'menos_del_umbral', 2), classes, PERIOD)
+  assert.ok(hidden.includes('Menos de 5 casos registrados') && !/\d+ casos registrados/.test(hidden.replace('Menos de 5', '')))
   assert.equal(tooltipHtml('Barrio J', undefined, classes, PERIOD), '<strong>Barrio J</strong>')
 })
 
-test('query de bloque y selector del admin: bloques hacia atrás, cruzando el año', () => {
-  assert.equal(blockQuery(2026, 11), 'period=block&epi_year=2026&block=11')
+test('query de bloque (sólo epi_year y block) y selector del admin: bloques hacia atrás, cruzando el año', () => {
+  assert.equal(blockQuery(2026, 11), 'epi_year=2026&block=11')
   const options = blockOptions({ epi_year: 2026, block: 2 }, 4)
   assert.deepEqual(options.map(o => o.key), ['2026-2', '2026-1', '2025-13', '2025-12'])
   assert.equal(options[2].label, 'SE 49 al cierre del año · 2025')
@@ -120,7 +148,18 @@ test('validación: rechaza delimitación y conteos mal formados, y acepta los v�
   assert.throws(() => validateBoundaries({ type: 'FeatureCollection', features: [{ properties: { code: 'a' } }] }))
   assert.equal(validateBoundaries({ type: 'FeatureCollection', features: [{ properties: { code: 'a', name: 'A' } }] }).features.length, 1)
   assert.throws(() => validateCounts({ period: PERIOD, classes: [], items: [{ code: 'a', name: 'A', class: 'sin_casos' }] }))
-  assert.doesNotThrow(() => validateCounts({ period: PERIOD, classes: classesFor(5), items: [item('a', 'A', 'sin_casos', 1)] }))
+  const base = { period: PERIOD, classes: classesFor(5) }
+  assert.doesNotThrow(() => validateCounts({ ...base, items: [item('a', 'A', 'sin_casos', 1)] }), 'sin published_blocks (vista previa)')
+  assert.doesNotThrow(() => validateCounts({ ...base, items: [item('a', 'A', 'menos_del_umbral', 1)], published_blocks: [{ epi_year: 2026, block: 11 }] }))
+  for (const bad of [
+    item('a', 'A', '5-10', 1, null),            // null fuera de «Menos de N»
+    item('a', 'A', '5-10', 1, -1),
+    item('a', 'A', '5-10', 1, 6.5),
+    item('a', 'A', '5-10', 1, '6'),
+    { code: 'a', name: 'A', class: '5-10', rank: 1 }, // sin cases
+  ]) assert.throws(() => validateCounts({ ...base, items: [bad] }), JSON.stringify(bad))
+  for (const blocks of [null, {}, [{ epi_year: 2026 }], [{ epi_year: 2026, block: 14 }], [{ epi_year: '2026', block: 1 }]])
+    assert.throws(() => validateCounts({ ...base, items: [item('a', 'A', 'sin_casos', 1)], published_blocks: blocks }), JSON.stringify(blocks))
 })
 
 // Respuestas falsas de fetch: nunca se llama a la red.
@@ -144,15 +183,104 @@ test('conteos: 404 es «apagado»; 200 con forma válida es «publicado»; sin r
 test('la consulta lleva sólo el período y nunca credenciales ni datos de usuario', async () => {
   const calls = []
   await loadNeighborhoodCounts({ query: blockQuery(2026, 11), fetcher: async (url, options) => { calls.push({ url, options }); return response(404, {}) } })
-  assert.match(calls[0].url, /\/api\/v1\/public\/neighborhood-counts\?period=block&epi_year=2026&block=11$/)
+  assert.match(calls[0].url, /\/api\/v1\/public\/neighborhood-counts\?epi_year=2026&block=11$/)
   assert.equal(calls[0].options.credentials, 'omit')
   assert.equal(calls[0].options.cache, 'no-store')
 })
 
-// /mapa · capa «Barrios»: los conteos ficticios deben marcarse como tales (contrato del backend: fictitious).
-test('PublicNeighborhoods pasa el flag de datos ficticios a NeighborhoodMap', async () => {
+// /mapa · capa «Barrios»: los datos ficticios se marcan como tales y el ranking sigue lo publicado (show_ranking).
+test('PublicNeighborhoods pasa ficticio y show_ranking de la foto a NeighborhoodMap, sin key que reinicie el barrio elegido', async () => {
   const source = await readFile(new URL('../src/components/PublicNeighborhoods.jsx', import.meta.url), 'utf8')
   assert.match(source, /<NeighborhoodMap[^>]*fictitious=\{Boolean\(state\.counts\?\.fictitious\)\}/)
+  assert.match(source, /<NeighborhoodMap[^>]*showRanking=\{Boolean\(state\.counts\?\.show_ranking\)\}/)
+  assert.doesNotMatch(source, /<NeighborhoodMap[^>]*\skey=/)
+  assert.doesNotMatch(source, /location\.(reload|assign|href)/, 'cambiar de período no recarga la página')
+})
+
+// ---------------------------------------------------------------- cambio de período
+
+const COUNTS = (epiYear, block, blocks = [[2026, 11], [2026, 7]]) => ({
+  period: { ...PERIOD, epi_year: epiYear, block }, classes: classesFor(5), items: [item('a', 'A', 'sin_casos', 1)],
+  show_ranking: true, fictitious: true, published_blocks: blocks.map(([epi_year, b]) => ({ epi_year, block: b })),
+})
+// load(query) falso: responde según la query y registra las llamadas.
+function fakeLoad(responses) {
+  const calls = []
+  const load = async query => { calls.push(query); return responses[query] ?? { status: 'unavailable' } }
+  return { load, calls }
+}
+
+test('selector de período: opciones de published_blocks en el orden de la API y clave por bloque', () => {
+  const options = publishedOptions(COUNTS(2026, 11, [[2026, 11], [2026, 7], [2025, 13]]))
+  assert.deepEqual(options.map(o => o.key), ['2026-11', '2026-7', '2025-13'])
+  assert.deepEqual(options.map(o => o.label), ['SE 41–44 · 2026', 'SE 25–28 · 2026', 'SE 49 al cierre del año · 2025'])
+  assert.deepEqual(publishedOptions(null), [])
+  assert.deepEqual(publishedOptions({ period: PERIOD }), [], 'la vista previa no trae published_blocks')
+  assert.equal(periodKey(PERIOD), '2026-11')
+})
+
+test('cambio de período: el bloque elegido se pide con epi_year y block', async () => {
+  const { load, calls } = fakeLoad({ 'epi_year=2026&block=7': { status: 'published', counts: COUNTS(2026, 7) } })
+  const outcome = await resolvePeriodChange('2026-7', load)
+  assert.deepEqual(calls, ['epi_year=2026&block=7'])
+  assert.equal(outcome.kind, 'shown')
+  assert.equal(outcome.counts.period.block, 7)
+  assert.equal(outcome.notice, '')
+  const state = applyPeriodOutcome({ counts: COUNTS(2026, 11), status: 'published', pending: '2026-7', notice: '', failedKey: null, boundaries: 'b' }, outcome, '2026-7')
+  assert.equal(state.counts.period.block, 7)
+  assert.equal(state.pending, null)
+  assert.equal(state.boundaries, 'b')
+})
+
+test('cambio de período: un bloque despublicado (404) vuelve al más reciente y avisa', async () => {
+  const { load, calls } = fakeLoad({ 'epi_year=2026&block=7': { status: 'off' }, '': { status: 'published', counts: COUNTS(2026, 11, [[2026, 11]]) } })
+  const outcome = await resolvePeriodChange('2026-7', load)
+  assert.deepEqual(calls, ['epi_year=2026&block=7', ''])
+  assert.deepEqual([outcome.kind, outcome.notice], ['shown', WITHDRAWN_TEXT])
+  assert.equal(WITHDRAWN_TEXT, 'Ese período ya no está publicado.')
+  const state = applyPeriodOutcome({ counts: COUNTS(2026, 11), status: 'published', pending: '2026-7' }, outcome, '2026-7')
+  assert.equal(state.notice, WITHDRAWN_TEXT)
+  assert.deepEqual(publishedOptions(state.counts).map(o => o.key), ['2026-11'])
+})
+
+test('cambio de período: sin ningún bloque publicado queda sólo la delimitación', async () => {
+  const { load } = fakeLoad({ 'epi_year=2026&block=7': { status: 'off' }, '': { status: 'off' } })
+  const outcome = await resolvePeriodChange('2026-7', load)
+  assert.deepEqual(outcome, { kind: 'empty', notice: WITHDRAWN_TEXT })
+  const state = applyPeriodOutcome({ counts: COUNTS(2026, 11), status: 'published', pending: '2026-7' }, outcome, '2026-7')
+  assert.equal(state.counts, null)
+  assert.equal(state.status, 'off')
+})
+
+test('cambio de período: un error de red conserva el mapa y el período anteriores y permite reintentar', async () => {
+  for (const responses of [{}, { 'epi_year=2026&block=7': { status: 'off' } }]) {
+    const { load } = fakeLoad(responses)
+    const outcome = await resolvePeriodChange('2026-7', load)
+    assert.deepEqual(outcome, { kind: 'error' })
+    const before = { counts: COUNTS(2026, 11), status: 'published', pending: '2026-7', notice: '' }
+    const state = applyPeriodOutcome(before, outcome, '2026-7')
+    assert.equal(state.counts, before.counts, 'mantiene el mapa anterior')
+    assert.equal(periodKey(state.counts.period), '2026-11', 'mantiene el período anterior')
+    assert.equal(state.pending, null)
+    assert.equal(state.failedKey, '2026-7', 'Reintentar vuelve a pedir el período elegido')
+  }
+})
+
+test('cambio de período: una respuesta tardía nunca pisa la última elección', async () => {
+  const run = latestOnly()
+  const resolvers = []
+  const slow = run(() => new Promise(resolve => resolvers.push(resolve)))
+  const fast = run(() => Promise.resolve('última'))
+  resolvers[0]('tardía')
+  assert.equal(await fast, 'última')
+  assert.equal(await slow, null, 'la respuesta tardía se descarta')
+  // Si la última llega después que la anterior, igual gana la última.
+  const run2 = latestOnly()
+  const pending = []
+  const first = run2(() => new Promise(resolve => pending.push(resolve)))
+  const second = run2(() => new Promise(resolve => pending.push(resolve)))
+  pending[0]('primera'); pending[1]('segunda')
+  assert.deepEqual([await first, await second], [null, 'segunda'])
 })
 
 test('delimitación: se lee el recurso estático aprobado; un fallo se informa como error', async () => {

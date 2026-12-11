@@ -131,8 +131,9 @@ test('Mapa loads its data without requesting the removed model evaluation', asyn
   } finally { globalThis.fetch = original }
 })
 
-// Situación actual, Iteración D: NeighborhoodMap con el mismo render SSR. Sólo cambian Leaflet (stubs) y el
-// import.meta.env del componente; las clases, las textos y el HTML son los del componente real. Fixtures ficticias.
+// Mapa por barrio (SPEC publicacion-mapa-barrios): NeighborhoodMap y PublicNeighborhoods con el mismo render SSR.
+// Sólo cambian Leaflet (stubs) y el import.meta.env del componente; las clases, los textos y el HTML son los de los
+// componentes reales. Fixtures ficticias.
 const neighborhoodSource = await readFile(new URL('../src/components/NeighborhoodMap.jsx', import.meta.url), 'utf8')
 const neighborhoodTransformed = await transformWithOxc(neighborhoodSource.replace('import.meta.env.VITE_SIGARD_BASEMAP', 'undefined'), 'NeighborhoodMap.jsx', { jsx: { runtime: 'automatic' } })
 const neighborhoodReplacements = {
@@ -149,7 +150,24 @@ const neighborhoodReplacements = {
   '../services/publicNeighborhoods.mjs': new URL('../src/services/publicNeighborhoods.mjs', import.meta.url).href,
 }
 const neighborhoodCode = neighborhoodTransformed.code.replace(/(['"])([^'"]+)\1/g, (original, quote, value) => neighborhoodReplacements[value] ? JSON.stringify(neighborhoodReplacements[value]) : original)
-const { NeighborhoodMap } = await import(url(neighborhoodCode))
+const neighborhoodUrl = url(neighborhoodCode)
+const { NeighborhoodMap } = await import(neighborhoodUrl)
+
+// PublicNeighborhoods real; su primer useState arranca con el estado indicado (lo que dejaría la carga de la API).
+globalThis.__nbPublicState = null
+const publicReact = url(`import * as React from ${JSON.stringify(reactUrl)};
+  export * from ${JSON.stringify(reactUrl)};
+  export function useState(initial) {
+    const forced = globalThis.__nbPublicState;
+    const real = React.useState(initial);
+    if (forced && !forced.used) { forced.used = true; return [forced.value, real[1]]; }
+    return real;
+  }`)
+const publicSource = await readFile(new URL('../src/components/PublicNeighborhoods.jsx', import.meta.url), 'utf8')
+const publicTransformed = await transformWithOxc(publicSource, 'PublicNeighborhoods.jsx', { jsx: { runtime: 'automatic' } })
+const publicReplacements = { ...neighborhoodReplacements, react: publicReact, './NeighborhoodMap': neighborhoodUrl }
+const publicCode = publicTransformed.code.replace(/(['"])([^'"]+)\1/g, (original, quote, value) => publicReplacements[value] ? JSON.stringify(publicReplacements[value]) : original)
+const { default: PublicNeighborhoods } = await import(url(publicCode))
 
 const NB_CLASSES = threshold => [
   { code: 'sin_casos', label: 'Sin casos' }, { code: 'menos_del_umbral', label: `Menos de ${threshold}` },
@@ -161,44 +179,66 @@ const NB_BOUNDARIES = { type: 'FeatureCollection', features: [
   { type: 'Feature', properties: { code: 'barrio-b', name: 'Barrio B', review_status: 'dudoso' }, geometry: { type: 'Polygon', coordinates: [] } },
   { type: 'Feature', properties: { code: 'barrio-c', name: 'Barrio C', review_status: 'ok' }, geometry: { type: 'Polygon', coordinates: [] } },
 ] }
-// Los campos extra (conteo, coordenadas) simulan una respuesta que no debe mostrarse: el componente sólo lee clases.
-const NB_COUNTS = (threshold = 5) => ({
-  period: { type: 'block', epi_year: 2026, block: 11, start: '2026-10-26', end: '2026-11-22' },
-  updated_at: '2026-11-20T12:00:00+00:00', threshold, classes: NB_CLASSES(threshold), fictitious: true,
-  notice: 'Datos ficticios de demostración',
+// Los campos extra (coordenadas) simulan una respuesta que no debe mostrarse: el componente sólo lee el contrato.
+const NB_COUNTS = (threshold = 5, extra = {}) => ({
+  period: { type: 'block', epi_year: 2026, block: 11, start: '2026-10-26', end: '2026-11-22', through: '2026-11-22', partial: false },
+  updated_at: '2026-11-20T12:00:00+00:00', threshold, classes: NB_CLASSES(threshold), fictitious: true, show_ranking: true,
   items: [
-    { code: 'barrio-a', name: 'Barrio A', class: '21+', rank: 1, count: 37, latitude: -29.4123 },
-    { code: 'barrio-b', name: 'Barrio B', class: 'menos_del_umbral', rank: 2, count: 3, longitude: -66.8567 },
-    { code: 'barrio-c', name: 'Barrio C', class: 'sin_casos', rank: 3, count: 0 },
+    { code: 'barrio-a', name: 'Barrio A', class: '21+', cases: 37, rank: 1, latitude: -29.4123 },
+    { code: 'barrio-b', name: 'Barrio B', class: 'menos_del_umbral', cases: null, rank: 2, longitude: -66.8567 },
+    { code: 'barrio-c', name: 'Barrio C', class: 'sin_casos', cases: 0, rank: 3 },
   ],
+  published_blocks: [{ epi_year: 2026, block: 11 }],
+  ...extra,
 })
 const renderNeighborhoods = props => renderToStaticMarkup(React.createElement(NeighborhoodMap, { boundaries: NB_BOUNDARIES, ...props }))
+const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
-test('mapa por barrio con U=5: clases, ranking, tabla accesible y aviso de período; sin conteos ni coordenadas', () => {
-  const html = renderNeighborhoods({ counts: NB_COUNTS(5), fictitious: true })
-  assert.ok(html.includes('Menos de 5') && html.includes('5–10') && html.includes('21+') && html.includes('Sin casos'))
-  assert.ok(html.includes('Calor por barrio (casos)') && html.includes('role="switch"'))
-  assert.ok(html.includes('Barrios con más casos registrados') && html.includes('ordenados por clase'))
-  assert.ok(html.includes('Ver como tabla') && html.includes('<table') && html.includes('scope="col"') && html.includes('scope="row"'))
-  assert.ok(html.includes('Barrio A') && html.includes('Casos registrados'))
-  assert.ok(html.includes('Período SE 41–44 · 2026 (26/10/2026 – 22/11/2026)') && html.includes('DGEyC 2025 · límites aproximados'))
-  assert.ok(html.includes('Datos ficticios de demostración'))
-  assert.ok(html.includes('<pattern') && html.includes('nb-swatch-hatch') && html.includes('nb-swatch-dots'))
-  // Ni conteos exactos, ni coordenadas, ni campos ajenos al contrato en el HTML.
-  assert.ok(!/>37</.test(html) && !/>3</.test(html) && !html.includes('count') && !html.includes('latitude'))
-  assert.ok(!/-29\.\d|-66\.\d/.test(html), 'sin coordenadas en el HTML')
-  assert.ok(!html.includes('Menos de 8'))
-  // Un solo límite «dudoso» en la fixture: la nota aparece una vez, en la tabla (en el tooltip, que va por Leaflet).
-  assert.equal(html.split('Límite aproximado en revisión').length - 1, 1)
+for (const threshold of [5, 8]) {
+  test(`mapa por barrio con U=${threshold}: cantidad desde el umbral y «Menos de ${threshold}» por debajo en tabla y ranking`, () => {
+    const html = renderNeighborhoods({ counts: NB_COUNTS(threshold), fictitious: true })
+    const plain = text(html)
+    assert.ok(html.includes(`Menos de ${threshold}`) && html.includes('21+') && html.includes('Sin casos'), 'la leyenda sigue por clase')
+    assert.ok(html.includes('Calor por barrio (casos)') && html.includes('role="switch"'))
+    assert.ok(html.includes('Barrios con más casos registrados') && html.includes('ordenados por cantidad de casos'))
+    assert.ok(html.includes('Ver como tabla') && html.includes('<table') && html.includes('scope="col"') && html.includes('scope="row"'))
+    assert.ok(plain.includes('Barrio A 37 casos registrados'), 'la tabla muestra la cantidad')
+    assert.ok(plain.includes(`Barrio B · Límite aproximado en revisión Menos de ${threshold} casos registrados`), 'por debajo del umbral, el rótulo')
+    assert.ok(plain.includes('Barrio C Sin casos registrados'))
+    assert.ok(plain.includes('1. Barrio A 37 casos'), 'el ranking numera y muestra la cantidad')
+    assert.match(html, /<span style="width:100%"><\/span>/, 'el mayor ocupa toda la barra')
+    assert.ok(plain.includes(`Barrio B Menos de ${threshold}`) && !/\d+\.\s*Barrio B/.test(plain), '«Menos de N» sin posición')
+    assert.ok(html.includes(`Los barrios con menos de ${threshold} casos van al final, por orden alfabético.`))
+    assert.ok(html.includes('Período SE 41–44 · 2026 (26/10/2026 – 22/11/2026)') && html.includes('DGEyC 2025 · límites aproximados'))
+    assert.ok(html.includes('Datos ficticios de demostración'))
+    assert.ok(html.includes('<pattern') && html.includes('nb-swatch-hatch') && html.includes('nb-swatch-dots'))
+    assert.ok(!html.includes('latitude') && !/-29\.\d|-66\.\d/.test(html), 'sin coordenadas en el HTML')
+    assert.ok(!html.includes(`Menos de ${threshold === 5 ? 8 : 5}`))
+    assert.ok(!html.includes('Datos parciales'), 'sin aviso parcial en un bloque completo')
+    assert.ok(!/total/i.test(plain), 'nunca muestra el total de la ciudad')
+    assert.equal(html.split('Límite aproximado en revisión').length - 1, 1)
+  })
+}
+
+test('ranking: los primeros 10 y un botón accesible para ver el ranking completo', () => {
+  const items = Array.from({ length: 13 }, (_, i) => ({ code: `b${i}`, name: `Barrio ${String(i).padStart(2, '0')}`, class: '11-20', cases: 20 - i, rank: i + 1 }))
+  const boundaries = { type: 'FeatureCollection', features: items.map(item => ({ type: 'Feature', properties: { code: item.code, name: item.name }, geometry: { type: 'Polygon', coordinates: [] } })) }
+  const html = renderToStaticMarkup(React.createElement(NeighborhoodMap, { boundaries, counts: NB_COUNTS(5, { items }) }))
+  const ranking = html.slice(html.indexOf('nb-ranking-list'))
+  assert.equal((ranking.match(/class="nb-rank-name"/g) || []).length, 10)
+  const controlled = html.match(/<button type="button" class="nb-ranking-toggle" aria-expanded="false" aria-controls="(nb-ranking-list-[^"]+)">Ver ranking completo<\/button>/)[1]
+  assert.ok(html.includes(`id="${controlled}"`))
+  assert.ok(html.includes('Mostrando 10 de 13 barrios con casos registrados.'))
+  assert.ok(!renderNeighborhoods({ counts: NB_COUNTS(5) }).includes('Ver ranking completo'), 'con 10 o menos no hay botón')
 })
 
-test('mapa por barrio con U=8: las clases vienen de la API, sin cifras fijas de U=5', () => {
-  const html = renderNeighborhoods({ counts: NB_COUNTS(8) })
-  assert.ok(html.includes('Menos de 8') && html.includes('8–10'))
-  assert.ok(!html.includes('Menos de 5') && !html.includes('5–10'))
+test('aviso de datos parciales con la fecha de corte, también en la vista previa del admin', () => {
+  const partial = NB_COUNTS(5, { period: { ...NB_COUNTS().period, through: '2026-11-18', partial: true } })
+  for (const props of [{ counts: partial }, { counts: { ...partial, published_blocks: undefined }, preview: true }])
+    assert.ok(renderNeighborhoods(props).includes('Datos parciales hasta 18/11/2026'))
 })
 
-test('flag apagado (sin conteos): sólo delimitación, con texto neutro y sin calor, ranking ni tabla', () => {
+test('sin publicación (sin conteos): sólo delimitación, con texto neutro y sin calor, ranking ni tabla', () => {
   const html = renderNeighborhoods({ counts: null })
   assert.ok(html.includes('La capa de casos por barrio no está publicada.'))
   assert.ok(html.includes('Barrio A') && html.includes('DGEyC 2025 · límites aproximados'))
@@ -218,4 +258,82 @@ test('vista previa del admin: sin conmutadores públicos, ranking opcional y ley
 test('sin delimitación todavía, el componente informa la carga en vez de fallar', () => {
   const html = renderToStaticMarkup(React.createElement(NeighborhoodMap, { boundaries: null, counts: null }))
   assert.ok(html.includes('Cargando delimitación de barrios') && !html.includes('role="alert"'))
+})
+
+// ---------------------------------------------------------------- /mapa · «Barrios»: PublicNeighborhoods
+
+const TWO_BLOCKS = [{ epi_year: 2026, block: 11 }, { epi_year: 2026, block: 7 }]
+const publicState = (counts, extra = {}) => ({ boundaries: NB_BOUNDARIES, boundaryError: false, status: counts ? 'published' : 'off', counts, pending: null, notice: '', failedKey: null, ...extra })
+function renderPublic(value) {
+  globalThis.__nbPublicState = { value, used: false }
+  try { return renderToStaticMarkup(React.createElement(PublicNeighborhoods)) } finally { globalThis.__nbPublicState = null }
+}
+
+test('/mapa · Barrios: selector «Período» nativo con etiqueta y los bloques publicados, en el orden de la API', () => {
+  const counts = NB_COUNTS(5, { published_blocks: [...TWO_BLOCKS, { epi_year: 2025, block: 13 }] })
+  const html = renderPublic(publicState(counts))
+  const id = html.match(/<label for="([^"]+)">Período<\/label>/)[1]
+  assert.ok(html.includes(`<select id="${id}">`))
+  const options = [...html.matchAll(/<option value="(\d{4}-\d+)"[^>]*>([^<]+)<\/option>/g)].map(m => [m[1], m[2]])
+  assert.deepEqual(options, [['2026-11', 'SE 41–44 · 2026'], ['2026-7', 'SE 25–28 · 2026'], ['2025-13', 'SE 49 al cierre del año · 2025']])
+  assert.match(html, /<option value="2026-11" selected="">/)
+  assert.ok(html.indexOf('nb-period') >= 0 && html.indexOf('nb-period') < html.indexOf('<section class="nb"'), 'el selector va arriba del mapa')
+})
+
+test('/mapa · Barrios: con un solo bloque publicado el período se muestra como texto', () => {
+  const html = renderPublic(publicState(NB_COUNTS(5)))
+  assert.ok(text(html).includes('Período: SE 41–44 · 2026'))
+  assert.ok(!html.includes('>Período</label>'))
+})
+
+test('/mapa · Barrios: show_ranking de la foto decide el ranking; ficticio mantiene su aviso', () => {
+  assert.ok(renderPublic(publicState(NB_COUNTS(5))).includes('Barrios con más casos registrados'))
+  const hidden = renderPublic(publicState(NB_COUNTS(5, { show_ranking: false })))
+  assert.ok(!hidden.includes('Barrios con más casos registrados') && hidden.includes('Ver como tabla'))
+  assert.ok(hidden.includes('Datos ficticios de demostración'))
+  assert.ok(!renderPublic(publicState(NB_COUNTS(5, { fictitious: false }))).includes('Datos ficticios de demostración'))
+})
+
+test('/mapa · Barrios: datos parciales muestran su aviso con la fecha de corte', () => {
+  const html = renderPublic(publicState(NB_COUNTS(5, { period: { ...NB_COUNTS().period, through: '2026-11-18', partial: true } })))
+  assert.ok(html.includes('Datos parciales hasta 18/11/2026'))
+})
+
+test('/mapa · Barrios: mientras carga otro período se mantiene el mapa anterior y se anuncia la carga', () => {
+  const html = renderPublic(publicState(NB_COUNTS(5, { published_blocks: TWO_BLOCKS }), { pending: '2026-7' }))
+  assert.match(html, /<option value="2026-7" selected="">/)
+  assert.ok(html.includes('Cargando el período elegido…') && html.includes('Período SE 41–44 · 2026'))
+})
+
+test('/mapa · Barrios: período despublicado avisa; sin ninguno queda sólo la delimitación', () => {
+  const withdrawn = renderPublic(publicState(NB_COUNTS(5), { notice: 'Ese período ya no está publicado.' }))
+  assert.ok(withdrawn.includes('Ese período ya no está publicado.') && withdrawn.includes('Período SE 41–44 · 2026'))
+  const empty = renderPublic(publicState(null, { notice: 'Ese período ya no está publicado.' }))
+  assert.ok(empty.includes('Ese período ya no está publicado.') && empty.includes('La capa de casos por barrio no está publicada.'))
+  assert.ok(!empty.includes('<select id="nb-period') && !empty.includes('Barrios con más casos'))
+})
+
+test('/mapa · Barrios: un error de red conserva el período anterior con aviso y «Reintentar»', () => {
+  const html = renderPublic(publicState(NB_COUNTS(5, { published_blocks: TWO_BLOCKS }), { failedKey: '2026-7' }))
+  assert.ok(html.includes('<div class="nb-period-error" role="alert"><span>No fue posible cargar ese período. Se mantiene el anterior.</span><button type="button">Reintentar</button></div>'))
+  assert.match(html, /<option value="2026-11" selected="">/)
+})
+
+test('/mapa · Barrios: sin publicaciones, apagada o sin API no hay selector; sólo la delimitación', () => {
+  for (const status of ['off', 'unavailable']) {
+    const html = renderPublic(publicState(null, { status }))
+    assert.ok(!html.includes('nb-period') && html.includes('La capa de casos por barrio no está publicada.'))
+  }
+})
+
+test('controles de la capa «Barrios»: 44 px como mínimo, foco visible y sin desborde a 375 px', async () => {
+  const css = await readFile(new URL('../src/components/NeighborhoodMap.css', import.meta.url), 'utf8')
+  const rule = selector => css.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? ''
+  for (const selector of ['.nb-ranking-toggle', '.nb-period select', '.nb-period-error button', '.nb-select select', '.nb-table-toggle'])
+    assert.match(rule(selector), /min-height: 44px/, selector)
+  for (const selector of ['.nb-ranking-toggle:focus-visible', '.nb-period select:focus-visible', '.nb-period button:focus-visible'])
+    assert.ok(css.includes(selector), selector)
+  assert.match(rule('.nb-period select'), /width: 100%; max-width: 22rem/)
+  assert.match(rule('.nb-period'), /min-width: 0/)
+  assert.match(rule('.nb-period-error'), /flex-wrap: wrap/)
 })
