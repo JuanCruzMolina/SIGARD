@@ -123,7 +123,7 @@ test('research map uses the city view, retains all radios and stays mounted whil
     `),
     leaflet: moduleUrl('export default {geoJSON:()=>({getBounds:()=>({isValid:()=>true})})}'),
     'leaflet/dist/leaflet.css': moduleUrl('export {}'),
-    '../services/sigardData': moduleUrl('export const formatDate=String,formatDateRange=String,formatNumber=String,levelColors={},levelLabel=String'),
+    '../services/sigardData': moduleUrl('export const formatNumber=String'),
     '../services/experimentalContract.mjs': new URL('../src/services/experimentalContract.mjs', import.meta.url).href,
     '../services/predictivePresentation.mjs': new URL('../src/services/predictivePresentation.mjs', import.meta.url).href,
   }

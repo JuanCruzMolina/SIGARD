@@ -271,11 +271,9 @@ test('home source writes no health advice, phone numbers or MVP layers', async (
   }
 })
 
-test('home footer omits the MVP cutoff and technical source; /mapa keeps them', async () => {
+test('no footer shows the MVP cutoff or technical source (they belonged to the removed /mapa views)', async () => {
   const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8')
-  assert.match(app, /const homeRoute = pathname === '\/' \|\| \(localResearch && pathname === '\/dashboard'\)/)
-  assert.match(app, /homeRoute \? null : <>\{selectedCutoffDate && <span>Último corte epidemiológico disponible/)
-  assert.match(app, /Fuente técnica: \{data\.dataSource === 'api'.*'respaldo estático local'/)
+  assert.doesNotMatch(app, /Último corte epidemiológico|Fuente técnica|selectedCutoffDate|loadSigardData/)
 })
 
 // --- Photos: the strip and the protection card only illustrate published text.

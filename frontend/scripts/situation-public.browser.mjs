@@ -59,7 +59,9 @@ function startFixture(counts) {
   }
 }
 
-const errors = [], external = [], checks = [], expectedMisses = []
+const errors = [], external = [], checks = [], expectedMisses = [], radioRequests = []
+// /mapa sólo muestra barrios: ninguna página de esta prueba debe pedir las capas por radio retiradas.
+const RADIO_DATA = /territorial_context\.geojson|experimental_spatial_history\.geojson|\/api\/v1\/public\/weeks/
 const checkpoint = text => { checks.push(text); console.log(`✔ ${text}`) }
 // El paso 8 revoca la sesión: desde entonces los 401 de /api/v1/admin/ son esperados.
 let sessionRevoked = false
@@ -106,8 +108,8 @@ try {
     page.on('pageerror', e => errors.push(e.message))
     page.on('console', message => {
       if (message.type() !== 'error') return
-      // Esperados: los 404 de /api/v1/public/* (sin publicaciones o publicación apagada; /mapa además prueba rutas
-      // públicas que la fixture no sirve) y, tras revocar la sesión, los 401 de /api/v1/admin/.
+      // Esperados: los 404 de /api/v1/public/* (sin publicaciones o publicación apagada) y, tras revocar la sesión,
+      // los 401 de /api/v1/admin/.
       const url = message.location().url ?? ''
       if (/Failed to load resource/.test(message.text()) && /\/api\/v1\/public\//.test(url)) { expectedMisses.push(url); return }
       if (sessionRevoked && /Failed to load resource/.test(message.text()) && /\/api\/v1\/admin\//.test(url)) { expectedMisses.push(url); return }
@@ -116,6 +118,7 @@ try {
     await page.setRequestInterception(true)
     page.on('request', request => {
       const url = new URL(request.url())
+      if (RADIO_DATA.test(url.pathname)) radioRequests.push(url.pathname)
       try {
         if (!['http:', 'https:'].includes(url.protocol)) return request.continue()
         if (ADMIN_API_PORTS.includes(url.port) && url.pathname.startsWith('/api/v1/')) return proxyRequest(request, `http://127.0.0.1:${port}${url.pathname}${url.search}`)
@@ -224,11 +227,14 @@ try {
     await waitForText(page, '.nb-notice', periodText(row))
   }
 
-  // ---- 1 · Sin publicaciones, /mapa → «Barrios»: sólo la delimitación.
+  // ---- 1 · Sin publicaciones, /mapa: sólo la delimitación, sin botones de vista, semana de corte ni datos del pie.
   const d2 = await openPage(on.port)
   await d2.goto(`${origin}/mapa`, { waitUntil: 'domcontentloaded' })
-  await d2.waitForSelector('.view-control .segmented')
-  await clickButton(d2, 'Barrios', '.view-control')
+  await d2.waitForSelector('.nb-map')
+  assert.equal(await d2.$eval('.page-intro h1', e => e.textContent), 'Casos de dengue por barrio')
+  assert.equal(await d2.$$eval('.view-control, .data-controls, #cutoff-week, .public-radio-control, .predictive-moved', n => n.length), 0)
+  for (const gone of ['Contexto territorial', 'Simulación espacial', 'Semana de corte', 'Último corte epidemiológico', 'Fuente técnica'])
+    assert.ok(!(await d2.$eval('body', e => e.textContent)).includes(gone), `/mapa no muestra «${gone}»`)
   const features = await boundariesCount(d2)
   const boundaryReview = await reviewCodes(d2)
   assert.ok(boundaryReview.length > 0, 'la capa tiene límites en revisión (dudoso)')
@@ -291,7 +297,7 @@ try {
   await waitBadge(d3, 'Publicado el ')
   assert.equal(await d3.$eval('.publico-result', e => e.getAttribute('role')), 'status')
   assert.equal(await d3.$eval('.publico-publish', b => b.textContent), 'Actualizar publicación')
-  assert.equal(await d3.$eval('.publico-link', a => a.getAttribute('href')), '/mapa?ver=barrios')
+  assert.equal(await d3.$eval('.publico-link', a => a.getAttribute('href')), '/mapa')
   assert.ok((await d3.$eval('.publico-field select option[value="2026-3"]', o => o.textContent)).endsWith('· publicado'))
   await chooseAdminBlock(d3, block12)
   assert.equal(await badge(d3), 'No publicado')
@@ -520,6 +526,8 @@ try {
 
   assert.deepEqual(errors, [], 'sin errores de consola ni de página')
   assert.deepEqual([...new Set(external)], [], 'sin peticiones externas')
+  assert.deepEqual(radioRequests, [], '/mapa no pide datos por radio')
+  checkpoint('/mapa no pidió territorial_context.geojson, experimental_spatial_history.geojson ni /api/v1/public/weeks')
   const receipt = {
     status: 'passed', label, source: 'generated_fictional_only', sqlite: true, postgis: false,
     modes: { publication: 'on', disabled: 'off' }, checks, expected_misses: expectedMisses.length, browser_errors: errors,

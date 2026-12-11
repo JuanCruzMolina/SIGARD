@@ -20,7 +20,7 @@ const EXPIRED = 'La sesión venció. Ingresá nuevamente.'
 const REVOKED = 'La sesión venció, fue revocada o ya no tiene permisos. Ingresá nuevamente.'
 const DISABLED_TEXT = 'La publicación está desactivada en este entorno'
 const PREVIEW_CAPTION = 'Vista previa: así se verá este bloque en el mapa público al publicarlo o actualizarlo.'
-const PUBLIC_MAP = '/mapa?ver=barrios'
+const PUBLIC_MAP = '/mapa'
 
 export default function AdminSituacionPublico() {
   const [token, setToken] = useState(() => { const stored = readSession(); return stored && !sessionExpired(stored) ? stored : '' })

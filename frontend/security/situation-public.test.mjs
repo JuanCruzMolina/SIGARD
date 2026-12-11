@@ -222,7 +222,7 @@ test('pantalla admin: publica, actualiza y despublica; sin pendientes, Ministeri
   for (const gone of ['Pendiente antes de publicar', 'EXTRA_PENDING', 'FLAG_TEXT', 'Se habilita cuando', 'no publica', 'Ministerio', 'window.confirm', 'capa=', 'blockOptions'])
     assert.ok(!source.includes(gone), `no queda «${gone}»`)
   for (const text of ['Publicar en el mapa público', 'Actualizar publicación', 'Despublicar', 'Sí, despublicar', 'Cancelar', 'Ver en el mapa público',
-    "'/mapa?ver=barrios'", 'Sólo para el equipo', 'La publicación está desactivada en este entorno', 'Mostrar ranking de barrios', 'Reintentar', 'role="status"'])
+    "const PUBLIC_MAP = '/mapa'", 'Sólo para el equipo', 'La publicación está desactivada en este entorno', 'Mostrar ranking de barrios', 'Reintentar', 'role="status"'])
     assert.ok(source.includes(text), `incluye «${text}»`)
   assert.match(source, /useLoad\(/, 'reutiliza useLoad')
   assert.match(source, /<NeighborhoodMap [^>]*preview/, 'la vista previa usa el mismo NeighborhoodMap de /mapa')

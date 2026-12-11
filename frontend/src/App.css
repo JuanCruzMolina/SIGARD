@@ -107,9 +107,8 @@
 .privacy-seal::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #66cda4; }
 .map-stage .text-link { color: #fff; }
 
-.data-controls { margin: 0 0 14px; padding: 14px 16px; display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; background: #f7faf7; border-radius: 10px; }
-.week-control, .view-control { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
-.week-control label, .view-control > span { color: var(--navy); font-size: .71rem; font-weight: 700; }
+.week-control { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.week-control label { color: var(--navy); font-size: .71rem; font-weight: 700; }
 .week-control select { min-width: 190px; padding: 9px 34px 9px 11px; border: 1px solid var(--line-strong); border-radius: 7px; color: var(--navy); background: #fff; cursor: pointer; }
 .week-control small { color: var(--muted); font-size: .65rem; }
 .segmented { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas-deep); }
@@ -140,10 +139,8 @@
 .method-notice { margin: 18px 0 0; padding: 14px 16px; display: flex; align-items: flex-start; gap: 12px; color: var(--ink-soft); background: #edf5f0; border-radius: 9px; font-size: .76rem; line-height: 1.55; }
 .method-notice strong { color: var(--navy); font-size: .75rem; }
 .method-notice p { margin: 3px 0 0; }
-.notice-icon { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--teal); stroke-width: 1.8; stroke-linecap: round; }
 .map-stage .method-notice { color: #c7ddda; background: rgba(255,255,255,.08); }
 .map-stage .method-notice strong { color: #fff; }
-.map-stage .notice-icon { stroke: #75d1ad; }
 
 
 
@@ -161,7 +158,6 @@
 .empty-panel p { margin: 7px 0 0; color: var(--muted); font-size: .74rem; line-height: 1.5; }
 .radio-details { padding: 28px 23px; }
 .radio-details h2 { margin: 0 0 11px; color: var(--navy); font-size: 1.3rem; }
-.risk-pill { display: inline-block; padding: 5px 9px; border-radius: 999px; color: #000; font-size: .65rem; font-weight: 700; }
 .radio-details dl { margin: 24px 0 0; }
 .radio-details dl div { padding: 11px 0; display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); }
 .radio-details dt { color: var(--muted); font-size: .68rem; }
@@ -233,8 +229,7 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
   .page-intro h1 { font-size: 2rem; }
   .map-stage { margin-right: -8px; margin-left: -8px; padding: 16px; border-radius: 12px; }
   .map-stage-header { align-items: flex-start; flex-direction: column; gap: 12px; }
-  .data-controls { flex-direction: column; }
-  .week-control, .view-control, .week-control select, .segmented { width: 100%; max-width: 100%; }
+  .week-control, .week-control select, .segmented { width: 100%; max-width: 100%; }
   .segmented button { flex: 1; }
   .map-layout, .map-layout.compact, .leaflet-map { min-height: 440px; }
   .risk-legend { right: 10px; left: 10px; gap: 6px 10px; }

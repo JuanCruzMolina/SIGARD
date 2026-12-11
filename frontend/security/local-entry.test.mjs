@@ -40,9 +40,7 @@ const replacements = {
   `),
   './services/localResearch': url('export const localResearchEnabled=()=>globalThis.__sigardLocalEntry.enabled;'),
   './services/demoMode': url('export const demoMode=false;'),
-  './services/sigardData': url('export const DATA_ERROR_MESSAGE="fixture error",formatDate=String,loadSigardData=()=>{};'),
-  '../services/sigardData': url('export const getSelectedWeek=()=>({}),getSelectedPrediction=()=>({}),getExperimentalCollection=()=>({}),getDisclaimer=()=>"fictional";'),
-  '../components/SigardComponents': url('export const MethodNotice=({children})=>children,PageIntro=({title})=>title,TemporalControls=()=>"simulation controls",TerritorialMap=()=>"simulation map";'),
+  '../components/SigardComponents': url(`import React from ${JSON.stringify(new URL('../node_modules/react/index.js', import.meta.url).href)}; export const PageIntro=({title,children})=>React.createElement('div',{},React.createElement('h1',{},title),children);`),
   '../components/HistoricalBacktest': url('export default function Backtest(){return "backtest fixture"}'),
   '../components/PublicNeighborhoods': url('export default function PublicNeighborhoods(){return "neighborhoods fixture"}'),
   './App.css': url(''),
@@ -53,9 +51,11 @@ const replacements = {
 replacements['../services/localResearch'] = replacements['./services/localResearch']
 // The activity probe is disabled here (404 contract): the link must not appear.
 replacements['./services/publicActivity.mjs'] = url('export const loadActivity=()=>Promise.resolve({enabled:false});')
-for (const page of ['Dashboard', 'Mapa', 'Prevencion', 'AdminArea', 'Actividad']) {
+for (const page of ['Dashboard', 'Prevencion', 'AdminArea', 'Actividad']) {
   replacements[`./pages/${page}`] = url(`export default function Page(){return ${JSON.stringify(page)}}`)
 }
+// The Mapa fixture shows the predictive link App gives it, if any.
+replacements['./pages/Mapa'] = url('export default function Page({predictiveLink}){return predictiveLink ? "Mapa link:" + predictiveLink : "Mapa"}')
 async function component(path) {
   const source = await readFile(new URL(path, import.meta.url), 'utf8')
   const transformed = await transformWithOxc(source, path, { jsx: { runtime: 'automatic' } })
@@ -81,13 +81,11 @@ test('root is the public home in every context (no redirect in dev); /dashboard 
   for (const [dev, origin] of [[true, 'http://127.0.0.1:5173'], [false, 'http://127.0.0.1:5173'], [true, 'http://localhost:5173'], [true, 'https://public.example']]) {
     state.enabled = isLocalResearchContext({ DEV: dev }, origin)
     state.path = '/'
-    const slots = [{ availableWeeks: {} }, '2030-01-06', null]
+    const slots = []
     const html = render(App, slots)
     assert.doesNotMatch(html, /data-redirect|href="\/dashboard"/)
     assert.match(html, /<main>Dashboard<\/main>/)
     assert.match(html, /<a[^>]*href="\/"[^>]*>Inicio<\/a>/)
-    // The home page no longer waits for the MVP publication (only /mapa uses it).
-    assert.match(render(App, [null, '', null]), /<main>Dashboard<\/main>/)
     if (state.enabled) {
       state.path = '/dashboard'
       assert.match(render(App, slots), /<main>Dashboard<\/main>/)
@@ -96,30 +94,26 @@ test('root is the public home in every context (no redirect in dev); /dashboard 
 })
 
 test('/mapa is always the public map; locally it only links to the viewer in Administración', () => {
-  const props = { data: { availableWeeks: { weeks: [] }, territorialContext: {} }, selectedCutoffDate: '2030-01-06' }
   for (const predictiveLink of ['/admin/predictivo?anio=2024&se=12', null]) {
-    const html = routed(Mapa, { ...props, predictiveLink })
-    assert.match(html, /Mapa público agregado/)
+    const html = routed(Mapa, { predictiveLink })
+    assert.match(html, /<h1>Casos de dengue por barrio<\/h1><p>Casos registrados por el equipo de salud, sumados por barrio\. No se muestran domicilios ni datos de personas\.<\/p>/)
+    assert.match(html, /neighborhoods fixture/)
     assert.doesNotMatch(html, /backtest fixture|Predicción semanal de dengue por radio censal|research fixture/)
     if (predictiveLink) assert.match(html, /<a href="\/admin\/predictivo\?anio=2024&amp;se=12"[^>]*>El módulo predictivo está en Administración<\/a>/)
     else assert.doesNotMatch(html, /módulo predictivo/i)
   }
 })
 
-test('/mapa?ver=barrios opens the «Barrios» layer; any other value of ver opens the default layer', () => {
-  const props = { data: { availableWeeks: { weeks: [] }, territorialContext: {} }, selectedCutoffDate: '2030-01-06' }
-  const at = path => render(() => React.createElement(MemoryRouter, { initialEntries: [path] }, React.createElement(Mapa, props)))
-  assert.match(at('/mapa?ver=barrios'), /neighborhoods fixture/)
-  assert.doesNotMatch(at('/mapa?ver=barrios'), /simulation map/)
-  for (const path of ['/mapa', '/mapa?ver=radios', '/mapa?ver=BARRIOS', '/mapa?capa=barrios']) {
-    const html = at(path)
-    assert.match(html, /simulation map/, path)
-    assert.doesNotMatch(html, /neighborhoods fixture/, path)
-  }
+test('/mapa, /mapa?ver=barrios and any other value of ver open the same neighborhoods screen', () => {
+  const at = path => render(() => React.createElement(MemoryRouter, { initialEntries: [path] }, React.createElement(Mapa, { predictiveLink: null })))
+  const expected = at('/mapa')
+  for (const path of ['/mapa?ver=barrios', '/mapa?ver=radios', '/mapa?ver=BARRIOS', '/mapa?ver=simulacion']) assert.equal(at(path), expected, path)
+  assert.match(expected, /neighborhoods fixture/)
+  assert.doesNotMatch(expected, /<button|Contexto territorial|Simulación espacial|Semana de corte|simulación|sintétic/i)
 })
 
 test('/mapa?ver=barrios never redirects to the predictive viewer, even with an administrator session', () => {
-  const slots = [{ availableWeeks: {} }, '2030-01-06', null]
+  const slots = []
   const future = Math.floor(Date.now() / 1000) + 600
   state.enabled = true; state.path = '/mapa?ver=barrios'
   const html = withSession(jwt({ role: 'admin', exp: future }), () => render(App, slots))
@@ -129,25 +123,37 @@ test('/mapa?ver=barrios never redirects to the predictive viewer, even with an a
 })
 
 test('public menu has no predictive module; old /mapa viewer links redirect only with an administrator session', () => {
-  const slots = [{ availableWeeks: {} }, '2030-01-06', null]
+  const slots = []
   const future = Math.floor(Date.now() / 1000) + 600
   for (const enabled of [true, false]) {
     state.enabled = enabled; state.path = '/mapa'
     const html = withSession('', () => render(App, slots))
     assert.match(html, /href="\/mapa"[^>]*>Mapa público</); assert.doesNotMatch(html, />Módulo predictivo</)
     assert.match(html, /<main>Mapa<\/main>/); assert.doesNotMatch(html, /data-redirect/)
+    // The footer no longer shows the cutoff or technical source of the removed radio views.
+    assert.doesNotMatch(html, /Último corte epidemiológico|Fuente técnica/)
   }
   state.enabled = true
   const link = '/mapa?anio=2024&se=12&vista=cuantos&metodo=comparar&capa=observados&radio=123456789&modelo=residual_v2'
   state.path = link
   const redirected = withSession(jwt({ role: 'admin', exp: future }), () => render(App, slots))
   assert.match(redirected, /data-redirect="\/admin\/predictivo\?anio=2024&amp;se=12&amp;vista=cuantos&amp;metodo=comparar&amp;capa=observados&amp;radio=123456789&amp;modelo=residual_v2" data-replace="true"/)
-  // No session, an expired one or a non-admin role: the public map stays (with the link to Administración).
-  for (const token of ['', jwt({ role: 'admin', exp: future - 1200 }), jwt({ role: 'operador', exp: future })])
-    assert.doesNotMatch(withSession(token, () => render(App, slots)), /data-redirect/)
+  // No session, an expired one or a non-admin role: the public map stays, with the link to Administración.
+  for (const token of ['', jwt({ role: 'admin', exp: future - 1200 }), jwt({ role: 'operador', exp: future })]) {
+    const html = withSession(token, () => render(App, slots))
+    assert.doesNotMatch(html, /data-redirect/)
+    assert.match(html, /<main>Mapa link:\/admin\/predictivo\?anio=2024&amp;se=12&amp;vista=cuantos/)
+  }
+  // Without viewer state (or with ver=barrios) /mapa gets no link to the viewer.
+  for (const path of ['/mapa', '/mapa?ver=barrios']) {
+    state.path = path
+    assert.match(withSession('', () => render(App, slots)), /<main>Mapa<\/main>/, path)
+  }
   // A plain /mapa (no viewer state) never redirects, even with a session; production never does.
   state.path = '/mapa'; assert.doesNotMatch(withSession(jwt({ role: 'admin', exp: future }), () => render(App, slots)), /data-redirect/)
-  state.enabled = false; state.path = link; assert.doesNotMatch(withSession(jwt({ role: 'admin', exp: future }), () => render(App, slots)), /data-redirect/)
+  state.enabled = false; state.path = link
+  // Production: no redirect and no link.
+  assert.match(withSession(jwt({ role: 'admin', exp: future }), () => render(App, slots)), /<main>Mapa<\/main>/)
 })
 
 test('F7b: no source file calls the retired research API on 8765 or imports the removed A/B pages', async () => {
@@ -163,7 +169,7 @@ test('F7b: no source file calls the retired research API on 8765 or imports the 
 
 
 test('the Validación and Cómo funciona pages are gone: not in the menu, old URLs go to the home page', async () => {
-  const slots = [{ availableWeeks: {} }, '2030-01-06', null]
+  const slots = []
   for (const enabled of [true, false]) {
     state.enabled = enabled; state.path = '/'
     const html = render(App, slots)
@@ -181,13 +187,13 @@ test('the Validación and Cómo funciona pages are gone: not in the menu, old UR
 })
 
 test('public header: no demo strip or prototype badge; phone menu button controls the navigation', () => {
-  const slots = [{ availableWeeks: {} }, '2030-01-06', null]
+  const slots = []
   state.enabled = false; state.path = '/'
   const html = render(App, [...slots])
   assert.doesNotMatch(html, /privacy-bar|Demostración local|Vista pública|Prototipo académico|status-badge/)
   assert.match(html, /<button type="button" id="menu-toggle" class="menu-toggle" aria-expanded="false" aria-controls="main-nav">.*?Menú<\/button><nav class="main-nav" id="main-nav"/)
   assert.match(html, /<a class="header-report" href="\/prevencion#reportar"[^>]*>Reportar criadero<\/a>/)
-  // Open state (hook order: data, cutoff, error, activity link, admin frame, menu).
+  // Open state (hook order: activity link, admin frame, menu).
   const open = render(App, [...slots, false, false, true])
   assert.match(open, /<header class="site-header menu-open"/)
   assert.match(open, /aria-expanded="true" aria-controls="main-nav">.*?Cerrar<\/button>/)
@@ -200,11 +206,4 @@ test('public header: no demo strip or prototype badge; phone menu button control
   assert.match(staff, /<header class="staff-header">/)
   assert.doesNotMatch(staff, /privacy-bar|class="main-nav"|header-report/)
   assert.match(staff, /<footer class="site-footer footer-staff">/)
-})
-
-test('/mapa synthetic layer warning: always the fixed wording, never "prototipo", even with older metadata', () => {
-  const metadata = { disclaimers: { experimental_spatial: 'Texto publicado antiguo del prototipo.' } }
-  const html = routed(Mapa, { data: { availableWeeks: { weeks: [] }, territorialContext: {}, metadata }, selectedCutoffDate: '2030-01-06' })
-  assert.match(html, /Distribución territorial sintética, construida sólo para ilustrar cómo se vería una estimación repartida en el territorio\. No representa casos observados, ubicaciones reales ni una predicción espacial validada\./)
-  assert.doesNotMatch(html, /prototipo/i)
 })

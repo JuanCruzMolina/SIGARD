@@ -7,7 +7,7 @@ Aprobado por el responsable el 11/12/2026. Roles y ciclo de trabajo: `.claude/sk
 | # | Tarea | Modelo | Estado |
 |---|---|---|---|
 | D | Diseño en FigCraft | Opus | aprobado (11/12/2026) |
-| 1 | Retirar las dos vistas | Sonnet medio | pendiente |
+| 1 | Retirar las dos vistas | Sonnet medio | validada (11/12/2026) |
 | 2 | Diseño nuevo del módulo | Haiku alto | pendiente |
 | 3 | Buscador, ranking conectado y enlace compartible | Sonnet medio | pendiente |
 | 4 | Documentación y regresión | Haiku alto | pendiente |
@@ -91,10 +91,11 @@ Aprobado por el responsable el 11/12/2026, con el botón «Copiar enlace a este 
   - `SigardComponents.jsx` pierde `TemporalControls`, `MethodNotice` y las ramas `context` y `simulation`. `TerritorialMap` sigue igual para el visor predictivo.
   - `predictiveLink` se pasa sólo si la dirección trae parámetros del visor (`hasViewerParams`).
 - **Aceptación:**
-  - [ ] `/mapa`, `/mapa?ver=barrios` y cualquier otro valor de `ver` abren Barrios. No quedan botones de vista, semana de corte ni textos de simulación.
-  - [ ] `/mapa` no pide `/data/territorial_context.geojson`, `experimental_spatial_history.geojson` ni `/api/v1/public/weeks`.
-  - [ ] El mapa de un reporte y el visor predictivo funcionan igual. Los enlaces viejos con sesión siguen redirigiendo.
+  - [x] `/mapa`, `/mapa?ver=barrios` y cualquier otro valor de `ver` abren Barrios. No quedan botones de vista, semana de corte ni textos de simulación.
+  - [x] `/mapa` no pide `/data/territorial_context.geojson`, `experimental_spatial_history.geojson` ni `/api/v1/public/weeks`.
+  - [x] El mapa de un reporte y el visor predictivo funcionan igual. Los enlaces viejos con sesión siguen redirigiendo.
 - **Verificación:** `npm.cmd --prefix frontend run` con `test:public-map`, `test:research`, `test:public-home`, `test:situation`, `test:security`, `lint`, `build` y `test:situation:public:browser` (con Edge).
+- **Validación:** pruebas, `lint`, `build` y los navegadores `situation-public` y `public-home` (Edge) pasan. `admin-accounts`, `demo-flow` y `predictive` `.browser.mjs` se adaptaron pero no se ejecutaron.
 
 ### 2. Diseño nuevo del módulo · Haiku alto
 - **Archivos:** `components/NeighborhoodMap.jsx` y `.css`, `PublicNeighborhoods.jsx`, `pages/Mapa.jsx`, `services/publicNeighborhoods.mjs`, `App.css`; pruebas `public-map` y `situation-public`, y `situation-public.browser.mjs`.
@@ -107,7 +108,7 @@ Aprobado por el responsable el 11/12/2026, con el botón «Copiar enlace a este 
 - **Verificación:** `test:public-map`, `test:situation`, `lint`, `build` y `test:situation:public:browser`.
 
 ### 3. Buscador, ranking conectado y enlace compartible · Sonnet medio
-- **Archivos:** los de la tarea 2 más `NeighborhoodSearch.jsx` (nuevo) y `AdminSituacionPublico.jsx`.
+- **Archivos:** los de la tarea 2 más `NeighborhoodSearch.jsx` (nuevo), `AdminSituacionPublico.jsx` y los selectores `.nb-select` de `admin-accounts` y `demo-flow` `.browser.mjs`.
 - **Contrato:**
   - Funciones puras en `publicNeighborhoods.mjs`: `searchNeighborhoods(names, text, limit)`, `readMapParams(search)` y `writeMapParams(search, {periodo, barrio})`.
   - Buscador con patrón ARIA combobox (flechas, Enter, Escape).

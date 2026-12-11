@@ -114,7 +114,7 @@ try {
       const luminance=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0)
       const ratio=(a,b)=>{const x=luminance(a),y=luminance(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
       const result=[]
-      for(const selector of ['.main-nav a','.public-radio-control small','.method-notice p','.risk-pill','.primary-button','.privacy-check span','.status-section form label','.admin-login label','.account-list tbody th']) {
+      for(const selector of ['.main-nav a','.nb-select label','.method-notice p','.primary-button','.privacy-check span','.status-section form label','.admin-login label','.account-list tbody th']) {
         const e=document.querySelector(selector)
         if(!e || !e.getBoundingClientRect().width) continue
         let bg=[255,255,255]
@@ -125,8 +125,8 @@ try {
         const minimum=parseFloat(style.fontSize)>=24 || (parseFloat(style.fontSize)>=18.66 && parseInt(style.fontWeight)>=700)?3:4.5
         result.push({selector,ratio:Number(ratio(fg,bg).toFixed(2)),minimum})
       }
-      const focus=document.querySelector('.public-radio-control select')
-      if(focus && focus.matches(':focus-visible')) result.push({selector:'public-radio-focus',ratio:Number(ratio(rgba(getComputedStyle(focus).outlineColor),rgba(getComputedStyle(focus.parentElement).backgroundColor)[3]===1?rgba(getComputedStyle(focus.parentElement).backgroundColor):[251,252,248]).toFixed(2)),minimum:3})
+      const focus=document.querySelector('.nb-select select')
+      if(focus && focus.matches(':focus-visible')) result.push({selector:'public-neighborhood-focus',ratio:Number(ratio(rgba(getComputedStyle(focus).outlineColor),rgba(getComputedStyle(focus.parentElement).backgroundColor)[3]===1?rgba(getComputedStyle(focus.parentElement).backgroundColor):[251,252,248]).toFixed(2)),minimum:3})
       return result
     })
     report.accessibility.push({context,unnamed,contrast})
@@ -159,14 +159,16 @@ try {
   if(integral) {
     // F3: /mapa is always the public map (it reads the temporary public API too); the
     // predictive viewer is in Administración and is covered by test:predictive:browser.
-    await check('API pública temporal en el tablero y mapa público también en desarrollo',async()=>{
+    await check('Tablero y mapa público por barrio también en desarrollo',async()=>{
       await page.goto(frontendOrigin+'/dashboard',{waitUntil:'networkidle0'})
       await page.waitForSelector('.page-intro h1')
-      assert.match(await page.$eval('.site-footer',e=>e.textContent),/API stage15-test-publication/)
+      // The footer no longer shows the cutoff or technical source of the removed radio views.
+      assert.doesNotMatch(await page.$eval('.site-footer',e=>e.textContent),/Último corte|Fuente técnica/)
       await page.goto(frontendOrigin+'/mapa',{waitUntil:'domcontentloaded'})
-      await page.waitForFunction(()=>document.querySelector('.page-intro h1')?.textContent==='Mapa público agregado')
+      await page.waitForFunction(()=>document.querySelector('.page-intro h1')?.textContent==='Casos de dengue por barrio')
       assert.equal(await page.$('.pv'),null)
-      assert.equal(await page.$eval('.predictive-moved a',e=>e.getAttribute('href')),'/admin/predictivo')
+      // A plain /mapa (no viewer state) has no notice about the predictive module.
+      assert.equal(await page.$('.predictive-moved'),null)
       await accessibility('public-map-dev')
       await mkdir(output,{recursive:true})
       for(const width of [1440,390]) {
@@ -246,7 +248,7 @@ try {
     // The staff login has a reduced header: no public menu at all.
     assert.equal(await page.$('.main-nav'),null)
     await page.goto(frontendOrigin+'/mapa?anio=2024&se=12',{waitUntil:'domcontentloaded'})
-    await page.waitForFunction(()=>document.querySelector('.page-intro h1')?.textContent==='Mapa público agregado')
+    await page.waitForFunction(()=>document.querySelector('.page-intro h1')?.textContent==='Casos de dengue por barrio')
     assert.equal(await page.$eval('.predictive-moved a',e=>e.getAttribute('href')),'/admin/predictivo?anio=2024&se=12')
     assert.equal(await page.$('.pv'),null)
   })

@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { GeoJSON, MapContainer, useMap } from 'react-leaflet'
 import L from 'leaflet'
-import { formatDate, formatDateRange, formatNumber, levelColors, levelLabel } from '../services/sigardData'
+import { formatNumber } from '../services/sigardData'
 import 'leaflet/dist/leaflet.css'
 import { differenceColor, experimentalColor } from '../services/experimentalContract.mjs'
 import { countBins, countColor, countTooltip } from '../services/predictivePresentation.mjs'
@@ -10,16 +10,7 @@ import { countBins, countColor, countTooltip } from '../services/predictivePrese
 const researchInitialView = { center: [-29.418, -66.856], zoom: 13 }
 
 export function PageIntro({ title, children }) { return <div className="page-intro"><div><h1>{title}</h1>{children}</div></div> }
-export function MethodNotice({ children, title = 'Nota metodológica' }) { return <aside className="method-notice"><svg className="notice-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 10.5v6M12 7.5h.01" /></svg><div><strong>{title}</strong><p>{children}</p></div></aside> }
 
-const TERRITORIAL_VIEWS = [{ key: 'context', label: 'Contexto territorial' }, { key: 'simulation', label: 'Simulación espacial' }]
-
-// `views` agrega capas (p. ej. «Barrios» en /mapa) y `showWeek=false` oculta el selector de semana cuando la capa no la usa.
-export function TemporalControls({ weeks, selectedCutoffDate, onCutoffChange, selectedWeek, territorialView, onViewChange, showView = true, views = TERRITORIAL_VIEWS, showWeek = true }) {
-  return <section className="data-controls" aria-label="Controles de visualización">{showWeek && <div className="week-control"><label htmlFor="cutoff-week">Semana de corte</label><select id="cutoff-week" value={selectedCutoffDate} onChange={(event) => onCutoffChange(event.target.value)}>{weeks.map((week) => <option key={week.cutoff_date} value={week.cutoff_date}>{formatDate(week.cutoff_date)}</option>)}</select><small>Semana objetivo: {formatDateRange(selectedWeek.target_week_start, selectedWeek.target_week_end)}</small></div>}{showView && <div className="view-control"><span>Vista territorial</span><div className="segmented">{views.map((view) => <button key={view.key} type="button" aria-pressed={territorialView === view.key} onClick={() => onViewChange(view.key)}>{view.label}</button>)}</div></div>}</section>
-}
-
-export function LevelLegend({ view }) { const title = view === 'context' ? 'Contexto territorial relativo' : 'Nivel relativo experimental'; const note = view === 'context' ? 'Clasificación relativa por percentil. No corresponde a un umbral sanitario oficial.' : 'Mayor nivel = mayor señal relativa de aparición dentro de la simulación espacial. No representa una probabilidad epidemiológica validada.'; return <div className="risk-legend" aria-label={title}><strong>{title}</strong>{Object.entries(levelColors).map(([key, color]) => <span key={key}><i style={{ backgroundColor: color }} />{levelLabel(key)}</span>)}<small>{note}</small></div> }
 function FitBounds({ bounds }) { const map = useMap(); useEffect(() => { if (bounds?.isValid()) map.fitBounds(bounds, { padding: [16, 16] }) }, [bounds, map]); return null }
 function ResetView({ bounds, initialView }) {
   const map = useMap()
@@ -30,8 +21,6 @@ function ResetView({ bounds, initialView }) {
   return <button className="map-reset" type="button" onClick={reset}>Restablecer vista</button>
 }
 
-function tooltipHtml(props, view) { const value = view === 'context' ? `Percentil territorial: ${formatNumber(props.percentile, 1)}` : `Índice espacial experimental: ${formatNumber(props.experimental_spatial_score, 6)}<br/>Percentil relativo: ${formatNumber(props.percentile, 2)}`; return `<strong>Radio ${props.radio_id}</strong><br/>${value}<br/>Nivel relativo: ${levelLabel(props.relative_level)}` }
-
 function PublicRadioFocus({ geometry }) {
   const map = useMap()
   useEffect(() => {
@@ -40,7 +29,8 @@ function PublicRadioFocus({ geometry }) {
   return null
 }
 
-export function TerritorialMap({ geojson, view, disclaimer, compact = false, collectionKey = '', selectedRadio, onRadioSelect, researchDetails, snapshotDetails, researchMode = 'A', showData = true, statusMessage = 'Consultando scores experimentales…' }) {
+// Views: `snapshot_counts` (predictive viewer, demo) and `research` (A/B results).
+export function TerritorialMap({ geojson, view, compact = false, collectionKey = '', selectedRadio, onRadioSelect, researchDetails, snapshotDetails, researchMode = 'A', showData = true, statusMessage = 'Consultando scores experimentales…' }) {
   const [selected, setSelected] = useState(null)
   const controlId = useId()
   const bounds = useMemo(() => geojson ? L.geoJSON(geojson).getBounds() : null, [geojson])
@@ -60,8 +50,8 @@ export function TerritorialMap({ geojson, view, disclaimer, compact = false, col
       <MapContainer {...(initialView || { bounds })} attributionControl={view !== 'snapshot_counts'} zoomAnimation={false} scrollWheelZoom={false} className="leaflet-map">
         {!initialView && <FitBounds bounds={bounds} />}
         <ResetView bounds={bounds} initialView={initialView} />
-        {showData && <GeoJSON key={selectionKey} data={geojson} style={(feature) => ({ color: view === 'research' && feature.properties.score_status === 'error' ? '#543583' : '#fff', weight: 1, dashArray: (view === 'snapshot_counts' && feature.properties.estimate_status !== 'available') || (view === 'research' && feature.properties.score_status === 'error') ? '4 3' : undefined, fillColor: view === 'snapshot_counts' ? countColor(feature.properties.expected_count) : view === 'research' ? researchMode === 'difference' ? differenceColor(feature.properties.difference) : experimentalColor(feature.properties.experimental_score) : levelColors[feature.properties.relative_level] || levelColors.very_low, fillOpacity: .82 })} onEachFeature={(feature, layer) => {
-          layer.bindTooltip(view === 'snapshot_counts' ? countTooltip(feature.properties) : view === 'research' ? researchTooltip(feature.properties, researchMode) : tooltipHtml(feature.properties, view), { sticky: true, direction: 'top' })
+        {showData && <GeoJSON key={selectionKey} data={geojson} style={(feature) => ({ color: view === 'research' && feature.properties.score_status === 'error' ? '#543583' : '#fff', weight: 1, dashArray: (view === 'snapshot_counts' && feature.properties.estimate_status !== 'available') || (view === 'research' && feature.properties.score_status === 'error') ? '4 3' : undefined, fillColor: view === 'snapshot_counts' ? countColor(feature.properties.expected_count) : researchMode === 'difference' ? differenceColor(feature.properties.difference) : experimentalColor(feature.properties.experimental_score), fillOpacity: .82 })} onEachFeature={(feature, layer) => {
+          layer.bindTooltip(view === 'snapshot_counts' ? countTooltip(feature.properties) : researchTooltip(feature.properties, researchMode), { sticky: true, direction: 'top' })
           // These views have a textual selector; avoid 263 tooltip-only tab stops.
           if (!compact) layer.on('add', () => layer.getElement()?.setAttribute('tabindex', '-1'))
           layer.on({ mouseover: (e) => e.target.setStyle({ weight: 2.5, fillOpacity: .96 }), mouseout: (e) => e.target.setStyle({ weight: 1, fillOpacity: .82 }), click: () => selectRadio(feature.properties.radio_id) })
@@ -71,7 +61,7 @@ export function TerritorialMap({ geojson, view, disclaimer, compact = false, col
           <GeoJSON key={`selection-${selectionKey}-${selectedProps.radio_id}`} data={selectedFeature} interactive={false} style={{ color: '#123a3d', weight: 3, dashArray: '6 4', fill: false }} />
         </>}
       </MapContainer>
-      {view === 'snapshot_counts' ? <div className="research-legend count-legend"><strong>Registros estimados por radio</strong>{countBins.map(bin => <span key={bin.label}><i style={{ background: bin.color }} />{bin.label}</span>)}<span><i style={{ background: '#9aabad' }} />Datos insuficientes</span><small>Borde discontinuo: falta información reciente o no hay estimación. Las bandas representan cantidades, no niveles de riesgo.</small></div> : view === 'research' ? <ResearchLegend mode={researchMode} /> : <LevelLegend view={view} />}
+      {view === 'snapshot_counts' ? <div className="research-legend count-legend"><strong>Registros estimados por radio</strong>{countBins.map(bin => <span key={bin.label}><i style={{ background: bin.color }} />{bin.label}</span>)}<span><i style={{ background: '#9aabad' }} />Datos insuficientes</span><small>Borde discontinuo: falta información reciente o no hay estimación. Las bandas representan cantidades, no niveles de riesgo.</small></div> : <ResearchLegend mode={researchMode} />}
     </div>
     {!compact && <aside className="map-side-panel">
       {publicSelection && <div className="public-radio-control week-control">
@@ -83,16 +73,11 @@ export function TerritorialMap({ geojson, view, disclaimer, compact = false, col
         <small id={`${controlId}-help`}>{radios.length} radios disponibles. Podés elegir un código con el teclado o seleccionar su polígono en el mapa.</small>
       </div>}
       <div id={`${controlId}-details`} aria-live="polite" aria-atomic="true">
-        {!showData ? <p role="status" className="empty-panel">{statusMessage}</p> : selectedProps ? view === 'snapshot_counts' ? <div className="radio-details"><h2>Radio {selectedProps.radio_id}</h2>{snapshotDetails}</div> : view === 'research' ? <div className="radio-details"><h2>Radio {selectedProps.radio_id}</h2>{researchDetails}</div> : <RadioDetails props={selectedProps} view={view} disclaimer={disclaimer} /> : <div className="empty-panel"><svg className="empty-map-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="m3 7 8-3 10 3 8-3v21l-8 3-10-3-8 3Z" /><path d="M11 4v21M21 7v21" /></svg><strong>Seleccioná un radio</strong><p>{publicSelection ? 'Elegí un código en el selector o un polígono en el mapa para consultar los datos agregados de esta capa.' : 'Elegí un radio en el selector o hacé clic en el mapa para comparar A/B y consultar su historial.'}</p></div>}
+        {!showData ? <p role="status" className="empty-panel">{statusMessage}</p> : selectedProps ? view === 'snapshot_counts' ? <div className="radio-details"><h2>Radio {selectedProps.radio_id}</h2>{snapshotDetails}</div> : <div className="radio-details"><h2>Radio {selectedProps.radio_id}</h2>{researchDetails}</div> : <div className="empty-panel"><svg className="empty-map-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="m3 7 8-3 10 3 8-3v21l-8 3-10-3-8 3Z" /><path d="M11 4v21M21 7v21" /></svg><strong>Seleccioná un radio</strong><p>{publicSelection ? 'Elegí un código en el selector o un polígono en el mapa para consultar los datos agregados de esta capa.' : 'Elegí un radio en el selector o hacé clic en el mapa para comparar A/B y consultar su historial.'}</p></div>}
       </div>
     </aside>}
   </div>
 }
-
-function Detail({ label, children }) { return <div><dt>{label}</dt><dd>{children}</dd></div> }
-function scenarioLabel(value) { return value === 'spatial_clusters' ? 'Escenario espacial agrupado' : value }
-export function RadioDetails({ props, view, disclaimer }) { return <div className="radio-details"><h2>Radio {props.radio_id}</h2><div className="risk-pill" style={{ backgroundColor: levelColors[props.relative_level] }}>Nivel relativo: {levelLabel(props.relative_level)}</div><dl>{view === 'context' ? <><Detail label="Código del radio">{props.radio_id}</Detail><Detail label="Población">{formatNumber(props.population, 0)}</Detail><Detail label="Densidad poblacional">{formatNumber(props.population_density, 2)}</Detail><Detail label="Hogares">{formatNumber(props.households, 0)}</Detail><Detail label="Viviendas">{formatNumber(props.dwellings, 0)}</Detail><Detail label="Superficie">{formatNumber(props.area_km2, 2)} km²</Detail><Detail label="Percentil territorial">{formatNumber(props.percentile, 1)}</Detail><Detail label="Nivel relativo">{levelLabel(props.relative_level)}</Detail>{props.territorial_context_score !== undefined && <Detail label="Índice de contexto territorial">{formatNumber(props.territorial_context_score, 3)}</Detail>}</> : <><Detail label="Código del radio">{props.radio_id}</Detail><Detail label="Semana objetivo">{formatDateRange(props.target_week_start, props.target_week_end)}</Detail><Detail label="Índice espacial experimental">{formatNumber(props.experimental_spatial_score, 6)}</Detail><Detail label="Percentil">{formatNumber(props.percentile, 1)}</Detail><Detail label="Nivel relativo">{levelLabel(props.relative_level)}</Detail><Detail label="Escenario sintético">{scenarioLabel(props.synthetic_scenario)}</Detail></>}</dl><p className="muted">{disclaimer}</p></div> }
-
 
 function researchTooltip(props, mode) {
   const element = document.createElement('span')

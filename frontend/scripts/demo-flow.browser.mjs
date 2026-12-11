@@ -66,21 +66,22 @@ try {
   await page.setViewport({ width: 1440, height: 1000 })
   await measure('public_map_first_navigation', async () => {
     await page.goto(origin + '/mapa', { waitUntil: 'domcontentloaded' })
-    await page.waitForSelector('.public-radio-control select option:nth-child(264)')
-    await page.waitForSelector('.leaflet-overlay-pane path')
+    // /mapa shows only neighborhoods: the boundaries load even without published counts.
+    await page.waitForSelector('.nb-select select option:nth-child(2)')
+    await page.waitForSelector('.nb-map .leaflet-overlay-pane path')
   })
   assert.ok(await page.$('.demo-notice'))
-  assert.equal(await page.$('.research-spatial'), null)
-  const publicRadios = await page.$$eval('.public-radio-control select option', nodes => nodes.slice(1, 6).map(node => node.value))
-  for (const radio of publicRadios) await measure('public_map_radio_selection', async () => {
-    await page.select('.public-radio-control select', radio)
-    await page.waitForFunction(radio => document.querySelector('.radio-details h2')?.textContent.includes(radio), {}, radio)
+  assert.equal(await page.$('.research-spatial, .public-radio-control'), null)
+  const publicNeighborhoods = await page.$$eval('.nb-select select option', nodes => nodes.slice(1, 6).map(node => [node.value, node.textContent]))
+  for (const [code, name] of publicNeighborhoods) await measure('public_map_neighborhood_selection', async () => {
+    await page.select('.nb-select select', code)
+    await page.waitForFunction(name => document.querySelector('.nb-detail')?.textContent.includes(name), {}, name)
   })
   for (const [route, selector] of [['/', '.public-home']]) {
     await page.click(`.main-nav a[href="${route}"]`); await page.waitForSelector(selector)
   }
   assert.equal((await fetch(`${api}/api/v1/admin/demo/catalog`)).status, 401)
-  checkpoint('Public map with 263 approved radios, keyboard selection and module navigation; private A/B is excluded')
+  checkpoint('Public map with neighborhood boundaries, keyboard selection and module navigation; private A/B is excluded')
 
   await page.click('.main-nav a[href="/prevencion"]')
   await page.waitForSelector('.report-form')

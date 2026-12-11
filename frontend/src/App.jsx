@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, Link, useLocation } from 'react-router-dom'
-import { DATA_ERROR_MESSAGE, formatDate, loadSigardData } from './services/sigardData'
 import { localResearchEnabled } from './services/localResearch'
 import { demoMode } from './services/demoMode'
 import Dashboard from './pages/Dashboard'
@@ -14,40 +13,21 @@ import StaffHeader from './components/StaffHeader'
 import { loadActivity } from './services/publicActivity.mjs'
 import './App.css'
 
-function EpidemiologicalRoute({ data, error, selectedCutoffDate, children }) {
-  if (error) return <main><div className="error-state" role="alert"><h2>{DATA_ERROR_MESSAGE}</h2></div></main>
-  if (!data || !selectedCutoffDate) return <main><div className="loading-state"><span className="spinner" />Cargando datos SIGARD…</div></main>
-  return <main>{children}</main>
-}
-
 function AppContent() {
-  const [data, setData] = useState(null)
-  const [selectedCutoffDate, setSelectedCutoffDate] = useState('')
-  const [error, setError] = useState(null)
   const { pathname, search } = useLocation()
   const localResearch = localResearchEnabled()
   // F3: the predictive viewer lives in Administración; /mapa is always the public map. An old
   // /mapa link with viewer state, opened with an administrator session, goes to the viewer.
-  const legacyViewerRedirect = localResearch && pathname === '/mapa' && hasViewerParams(new URLSearchParams(search)) && adminSessionActive(readSession())
+  // Without a session the link opens /mapa with a notice pointing to the viewer.
+  const viewerLink = localResearch && hasViewerParams(new URLSearchParams(search))
+  const legacyViewerRedirect = viewerLink && pathname === '/mapa' && adminSessionActive(readSession())
   const adminRoute = pathname === '/admin' || pathname.startsWith('/admin/')
-  // The home page footer omits the MVP cutoff and technical source (they belong to /mapa).
-  const homeRoute = pathname === '/' || (localResearch && pathname === '/dashboard')
-  // Only the public map uses the MVP publication; the home page reads prevention content and the activity package.
-  const needsEpidemiologicalData = pathname === '/mapa' && !legacyViewerRedirect
   // The activity link appears only when the API serves an authorized (or fictional fixture) package.
   const [activityEnabled, setActivityEnabled] = useState(false)
   useEffect(() => { if (!demoMode) loadActivity().then(result => setActivityEnabled(result.enabled)) }, [])
   // F4: inside the Administración frame (side menu + top bar) the public header and footer are hidden.
   const [adminFrame, setAdminFrame] = useState(false)
   const framed = adminRoute && adminFrame
-
-  useEffect(() => {
-    if (!needsEpidemiologicalData || data || error) return
-    loadSigardData().then((loaded) => {
-      setData(loaded)
-      setSelectedCutoffDate(loaded.availableWeeks.default_cutoff_date)
-    }).catch(() => setError(DATA_ERROR_MESSAGE))
-  }, [data, error, needsEpidemiologicalData])
 
   // Phone menu (up to 640 px): logo, Emergencias and a "Menú" button stay visible; the links and
   // "Reportar criadero" fold. Escape closes it and returns the focus to the button; any link closes it.
@@ -60,7 +40,6 @@ function AppContent() {
   }, [menuOpen])
   const closeOnLink = event => { if (event.target.closest('a')) setMenuOpen(false) }
 
-  const shared = data ? { data, selectedCutoffDate, onCutoffChange: setSelectedCutoffDate } : null
   return <div className="app-shell">
     {demoMode && <aside className="demo-notice" aria-label="Demostración ficticia y temporal"><strong>Demo integral · entorno ficticio y temporal</strong><p>Reportes, consulta por radio, ingestión y alertas usan ejemplos inventados. Se eliminan al cerrar. Los resultados privados A/B y V1/V2/V3 no se cargan aquí. Prevención y cartografía pública conservan su procedencia; mapas sin fondo externo.</p><Link to="/prevencion#reportar">Crear reporte ficticio</Link>{' · '}<Link to="/prevencion#seguimiento">Seguimiento</Link>{' · '}<Link to="/admin/reportes">Administración demo</Link></aside>}
     {/* Staff access (/admin without a session): reduced header, no menu. */}
@@ -72,7 +51,7 @@ function AppContent() {
       <Route path="/actividad" element={<Actividad />} />
       <Route path="/" element={<main><Dashboard /></main>} />
       {localResearch && <Route path="/dashboard" element={<main><Dashboard /></main>} />}
-      <Route path="/mapa" element={legacyViewerRedirect ? <Navigate to={`${PREDICTIVE_ROUTE}${search}`} replace /> : <EpidemiologicalRoute data={data} error={error} selectedCutoffDate={selectedCutoffDate}>{shared && <Mapa {...shared} predictiveLink={localResearch ? `${PREDICTIVE_ROUTE}${search}` : null} />}</EpidemiologicalRoute>} />
+      <Route path="/mapa" element={legacyViewerRedirect ? <Navigate to={`${PREDICTIVE_ROUTE}${search}`} replace /> : <main><Mapa predictiveLink={viewerLink ? `${PREDICTIVE_ROUTE}${search}` : null} /></main>} />
       {/* The Validación and Cómo funciona pages were removed; their old URLs go to the home page. */}
       <Route path="/validacion" element={<Navigate to="/" replace />} />
       <Route path="/metodologia" element={<Navigate to="/" replace />} />
@@ -90,7 +69,7 @@ function AppContent() {
           <p>Los registros se muestran sumados para toda la ciudad o por barrio, nunca por persona ni por domicilio. Los reportes ciudadanos son anónimos y su ubicación no se publica.</p>
         </div>
       </div>
-      <div className="footer-legal"><span><strong>SIGARD</strong> · La Rioja Capital</span>{adminRoute || homeRoute ? null : <>{selectedCutoffDate && <span>Último corte epidemiológico disponible: {formatDate(selectedCutoffDate)}</span>}{data && <span>Fuente técnica: {data.dataSource === 'api' ? `API ${data.availableWeeks.publication?.version || 'versionada'}` : 'respaldo estático local'}</span>}</>}<span className="footer-legal-end"><span>Información orientativa · No reemplaza indicaciones sanitarias oficiales</span><Link className="footer-staff-link" to="/admin">Acceso para personal</Link></span></div>
+      <div className="footer-legal"><span><strong>SIGARD</strong> · La Rioja Capital</span><span className="footer-legal-end"><span>Información orientativa · No reemplaza indicaciones sanitarias oficiales</span><Link className="footer-staff-link" to="/admin">Acceso para personal</Link></span></div>
     </footer>}
   </div>
 }

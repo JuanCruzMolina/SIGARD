@@ -427,11 +427,10 @@ try {
     assert.ok(await inViewport(page, '#reportar'), '#reportar visible')
     await page.goto(`${origin}/`, { waitUntil: 'networkidle0' })
     await page.click('nav[aria-label="Accesos principales"] a[href="/mapa"]')
-    await page.waitForFunction(() => location.pathname === '/mapa' && document.querySelector('.page-intro h1')?.textContent === 'Mapa público agregado')
-    // /mapa keeps the MVP cutoff and technical source in its footer.
-    await page.waitForFunction(() => /Último corte epidemiológico disponible/.test(document.querySelector('.site-footer')?.textContent))
-    assert.match(await page.$eval('.site-footer', e => e.textContent), /Fuente técnica:/)
-    // Going back home (data already loaded) hides them again; on a phone the links sit in the menu.
+    await page.waitForFunction(() => location.pathname === '/mapa' && document.querySelector('.page-intro h1')?.textContent === 'Casos de dengue por barrio')
+    // No footer shows the cutoff or technical source of the removed radio views, /mapa included.
+    assert.doesNotMatch(await page.$eval('.site-footer', e => e.textContent), /Último corte|Fuente técnica/)
+    // Going back home; on a phone the links sit in the menu.
     await page.click('#menu-toggle')
     assert.equal(await page.$eval('#menu-toggle', e => e.getAttribute('aria-expanded')), 'true')
     await page.click('.main-nav a[href="/"]')

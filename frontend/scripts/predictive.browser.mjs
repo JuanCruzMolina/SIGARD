@@ -355,7 +355,7 @@ try {
   // Without a session: /mapa is the public map, with a link to Administración that keeps the state.
   await clearSession(); const beforePublic = requests.length
   await page.goto(`${origin}/mapa${legacy}`, { waitUntil: 'domcontentloaded' })
-  await page.waitForFunction(() => document.querySelector('.page-intro h1')?.textContent === 'Mapa público agregado')
+  await page.waitForFunction(() => document.querySelector('.page-intro h1')?.textContent === 'Casos de dengue por barrio')
   assert.equal(new URL(page.url()).pathname, '/mapa'); assert.equal(await page.$('.pv'), null); assert.equal(requests.length, beforePublic)
   assert.equal(await page.$eval('.predictive-moved a', e => e.textContent), 'El módulo predictivo está en Administración')
   await shot('desktop-mapa-publico-enlace')
@@ -366,7 +366,7 @@ try {
   await loginForm(); await ready()
   await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' })
   await page.click('.main-nav a[href="/mapa"]')
-  await page.waitForFunction(() => document.querySelector('.page-intro h1')?.textContent === 'Mapa público agregado')
+  await page.waitForFunction(() => document.querySelector('.page-intro h1')?.textContent === 'Casos de dengue por barrio')
   assert.equal(await page.$('.pv'), null)
   // Access from Administración (same session).
   await page.goto(`${origin}/admin/reportes`, { waitUntil: 'domcontentloaded' })

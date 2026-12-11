@@ -4,7 +4,7 @@ import {
   PERIOD_ERROR_TEXT, applyPeriodOutcome, latestOnly, loadBoundaries, loadNeighborhoodCounts, periodKey, publishedOptions, resolvePeriodChange,
 } from '../services/publicNeighborhoods.mjs'
 
-// /mapa · capa «Barrios». La delimitación es estática y siempre se intenta; el calor, la cantidad por barrio y el
+// /mapa (casos por barrio). La delimitación es estática y siempre se intenta; el calor, la cantidad por barrio y el
 // ranking aparecen sólo si la API sirve un bloque publicado (SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS=on y una publicación).
 // Sin API, con la publicación apagada o sin bloques publicados, queda sólo la delimitación.
 // El selector «Período» lista los bloques publicados; cambiar de período no recarga la página, conserva el barrio
