@@ -5,10 +5,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import {
-  BELOW_THRESHOLD_FILL, NO_CASE_FILL, RAMP, WITHDRAWN_TEXT, applyPeriodOutcome, blockOptions, blockQuery, casesText, casesWithCount, classStyle,
+  BELOW_THRESHOLD_FILL, NO_CASE_FILL, RAMP, WITHDRAWN_TEXT, applyPeriodOutcome, blockQuery, casesText, casesWithCount, classStyle,
   escapeHtml, formatDay, hasBelowThreshold, itemCasesText, latestOnly, legendEntries, partialText, periodKey, publishedOptions, resolvePeriodChange,
   REVIEW_NOTE, loadBoundaries, loadNeighborhoodCounts, periodLabel, periodText, rankingEntries, tableRows, tooltipHtml, updatedText, validateBoundaries, validateCounts,
 } from '../src/services/publicNeighborhoods.mjs'
+import {
+  blockKey, createSituationApi, initialBlockKey, isSessionError, publicationBlockLabel, publicationState, replaceBlock,
+} from '../src/services/situation.mjs'
 
 // Clases tal como las devuelve la API con umbral U (count_classes en backend/app/neighborhood_counts.py).
 const classesFor = threshold => {
@@ -136,11 +139,96 @@ test('tooltip escapa el nombre, muestra la cantidad y no muestra cifras por deba
   assert.equal(tooltipHtml('Barrio J', undefined, classes, PERIOD), '<strong>Barrio J</strong>')
 })
 
-test('query de bloque (sólo epi_year y block) y selector del admin: bloques hacia atrás, cruzando el año', () => {
+test('query de bloque: sólo epi_year y block; blockOptions ya no existe (el admin usa GET /publications)', async () => {
   assert.equal(blockQuery(2026, 11), 'epi_year=2026&block=11')
-  const options = blockOptions({ epi_year: 2026, block: 2 }, 4)
-  assert.deepEqual(options.map(o => o.key), ['2026-2', '2026-1', '2025-13', '2025-12'])
-  assert.equal(options[2].label, 'SE 49 al cierre del año · 2025')
+  assert.equal('blockOptions' in await import('../src/services/publicNeighborhoods.mjs'), false)
+})
+
+// ---------------------------------------------------------------- pantalla admin: publicar, actualizar y despublicar
+
+const ROW = (block, extra = {}) => ({
+  epi_year: 2026, block, start: '2026-01-01', end: '2026-01-28', in_progress: false, cases: 0, unassigned_cases: 0, publication: null, ...extra,
+})
+const PUBLICATION = (extra = {}) => ({ published_at: '2026-11-22T15:00:00+00:00', through: '2026-11-22', show_ranking: true, outdated: false, ...extra })
+
+test('rótulo del bloque: cada parte sólo si corresponde y «1 caso» en singular', () => {
+  assert.equal(publicationBlockLabel(ROW(12, { in_progress: true, cases: 12, publication: PUBLICATION() })), 'SE 45–48 · 2026 · en curso · 12 casos · publicado')
+  assert.equal(publicationBlockLabel(ROW(3, { cases: 1 })), 'SE 9–12 · 2026 · 1 caso')
+  assert.equal(publicationBlockLabel(ROW(5)), 'SE 17–20 · 2026')
+  assert.equal(publicationBlockLabel(ROW(13, { cases: 1200 })), 'SE 49 al cierre del año · 2026 · 1.200 casos')
+})
+
+test('bloque inicial: el más reciente con casos; si no hay, el actual; sin bloques, ninguno', () => {
+  assert.equal(initialBlockKey([ROW(12, { in_progress: true }), ROW(7, { cases: 3 }), ROW(3, { cases: 30 })]), '2026-7')
+  assert.equal(initialBlockKey([ROW(12, { in_progress: true }), ROW(7, { publication: PUBLICATION() })]), '2026-12')
+  assert.equal(initialBlockKey([ROW(7, { publication: PUBLICATION() })]), '2026-7')
+  assert.equal(initialBlockKey([]), '')
+  assert.equal(blockKey(ROW(4)), '2026-4')
+})
+
+test('estado: no publicado, publicado con fecha y cambios sin publicar (foto vieja o ranking distinto)', () => {
+  assert.deepEqual(publicationState(ROW(3), true), { code: 'unpublished', label: 'No publicado', tone: 'neutral', changes: false })
+  assert.equal(publicationState(null, true).code, 'unpublished')
+  const published = publicationState(ROW(3, { publication: PUBLICATION() }), true)
+  assert.equal(published.code, 'published')
+  assert.equal(published.label, 'Publicado el 22/11/2026')
+  assert.equal(published.changes, false)
+  assert.equal(publicationState(ROW(3, { publication: PUBLICATION({ outdated: true }) }), true).label, 'Hay cambios sin publicar')
+  assert.equal(publicationState(ROW(3, { publication: PUBLICATION() }), false).code, 'outdated', 'el interruptor difiere de lo publicado')
+  assert.equal(publicationState(ROW(3, { publication: PUBLICATION({ show_ranking: false }) }), false).code, 'published')
+})
+
+test('replaceBlock reemplaza sólo la fila del mismo bloque', () => {
+  const blocks = [ROW(12), ROW(3, { cases: 4 })]
+  const updated = replaceBlock(blocks, ROW(3, { cases: 4, publication: PUBLICATION() }))
+  assert.equal(updated[0], blocks[0])
+  assert.deepEqual(updated[1].publication, PUBLICATION())
+  assert.equal(blocks[1].publication, null, 'no muta la lista original')
+})
+
+test('cliente: publications, publishBlock y withdrawBlock con token, método y cuerpo; validan año y bloque antes de pedir', async () => {
+  const calls = []
+  const api = createSituationApi(async (path, options) => { calls.push({ path, options }); return { ok: true } })
+  await api.publications('tok')
+  await api.publishBlock('tok', { epi_year: 2026, block: 3, show_ranking: false })
+  await api.withdrawBlock('tok', 2026, 12)
+  assert.deepEqual(calls.map(c => [c.path, c.options.method]), [
+    ['/api/v1/admin/situation/publications', undefined],
+    ['/api/v1/admin/situation/publications', 'POST'],
+    ['/api/v1/admin/situation/publications/2026/12', 'DELETE'],
+  ])
+  assert.ok(calls.every(c => c.options.headers.Authorization === 'Bearer tok'))
+  assert.deepEqual(JSON.parse(calls[1].options.body), { epi_year: 2026, block: 3, show_ranking: false })
+  calls.length = 0
+  for (const [year, block] of [[2026, 0], [2026, 14], [2026, 1.5], [2019, 3], ['2026', 3]]) {
+    await assert.rejects(api.publishBlock('tok', { epi_year: year, block, show_ranking: true }))
+    await assert.rejects(api.withdrawBlock('tok', year, block))
+  }
+  await assert.rejects(api.publishBlock('tok', { epi_year: 2026, block: 3 }), /ranking/)
+  assert.equal(calls.length, 0, 'nada inválido llega a la red')
+})
+
+test('cliente: los errores de la API (409, 404, 401) llegan con su status a la pantalla', async () => {
+  for (const status of [409, 404, 401]) {
+    const api = createSituationApi(async () => { throw Object.assign(new Error('falló'), { status }) })
+    await assert.rejects(api.withdrawBlock('tok', 2026, 3), error => error.status === status)
+  }
+  assert.equal(isSessionError({ status: 401 }), true)
+  assert.equal(isSessionError({ status: 404 }), false)
+})
+
+test('pantalla admin: publica, actualiza y despublica; sin pendientes, Ministerio, window.confirm ni `capa`', async () => {
+  const source = await readFile(new URL('../src/pages/AdminSituacionPublico.jsx', import.meta.url), 'utf8')
+  for (const gone of ['Pendiente antes de publicar', 'EXTRA_PENDING', 'FLAG_TEXT', 'Se habilita cuando', 'no publica', 'Ministerio', 'window.confirm', 'capa=', 'blockOptions'])
+    assert.ok(!source.includes(gone), `no queda «${gone}»`)
+  for (const text of ['Publicar en el mapa público', 'Actualizar publicación', 'Despublicar', 'Sí, despublicar', 'Cancelar', 'Ver en el mapa público',
+    "'/mapa?ver=barrios'", 'Sólo para el equipo', 'La publicación está desactivada en este entorno', 'Mostrar ranking de barrios', 'Reintentar', 'role="status"'])
+    assert.ok(source.includes(text), `incluye «${text}»`)
+  assert.match(source, /useLoad\(/, 'reutiliza useLoad')
+  assert.match(source, /<NeighborhoodMap [^>]*preview/, 'la vista previa usa el mismo NeighborhoodMap de /mapa')
+  const map = await readFile(new URL('../src/components/NeighborhoodMap.jsx', import.meta.url), 'utf8')
+  assert.ok(map.includes('El período no estaba completo a esa fecha.'))
+  assert.ok(!map.includes('El bloque todavía no había terminado'))
 })
 
 test('validación: rechaza delimitación y conteos mal formados, y acepta los válidos', () => {

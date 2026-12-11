@@ -234,8 +234,11 @@ test('ranking: los primeros 10 y un botón accesible para ver el ranking complet
 
 test('aviso de datos parciales con la fecha de corte, también en la vista previa del admin', () => {
   const partial = NB_COUNTS(5, { period: { ...NB_COUNTS().period, through: '2026-11-18', partial: true } })
-  for (const props of [{ counts: partial }, { counts: { ...partial, published_blocks: undefined }, preview: true }])
-    assert.ok(renderNeighborhoods(props).includes('Datos parciales hasta 18/11/2026'))
+  for (const props of [{ counts: partial }, { counts: { ...partial, published_blocks: undefined }, preview: true }]) {
+    const html = renderNeighborhoods(props)
+    assert.ok(html.includes('Datos parciales hasta 18/11/2026'))
+    assert.ok(html.includes('El período no estaba completo a esa fecha.'), 'el texto vale también para la vista previa')
+  }
 })
 
 test('sin publicación (sin conteos): sólo delimitación, con texto neutro y sin calor, ranking ni tabla', () => {

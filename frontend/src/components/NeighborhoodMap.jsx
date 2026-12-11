@@ -123,7 +123,7 @@ export function NeighborhoodMap({ boundaries, counts, countsLoading = false, pre
       <strong>{published ? 'Casos registrados por barrio' : 'Delimitación de barrios'}</strong>
       {published && <p>Datos agregados por barrio a partir de casos registrados por el equipo de salud, según el barrio asignado a cada caso. No muestran domicilios ni ubicaciones de personas.</p>}
       {published && <p>Período {periodText(period)}. Actualizado el {updatedText(counts.updated_at)}.</p>}
-      {partial && <p className="nb-partial" role="note"><strong>{partial}</strong>. El bloque todavía no había terminado cuando se publicó.</p>}
+      {partial && <p className="nb-partial" role="note"><strong>{partial}</strong>. El período no estaba completo a esa fecha.</p>}
       <p>Los límites de barrio son aproximados ({BOUNDARY_ATTRIBUTION}).</p>
       {caption && <p className="nb-caption">{caption}</p>}
       {fictitious && <p className="nb-fictitious" role="note"><strong>{FICTITIOUS_TEXT}</strong>. Los casos y los conteos de esta capa no son reales.</p>}

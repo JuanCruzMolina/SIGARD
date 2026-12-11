@@ -1,7 +1,9 @@
-// Situación actual · Mapa público por barrio (Iteración D): D1 con flag `fixture`, D2 con flag `off` y D3 (admin).
+// Situación actual · Mapa público por barrio (SPEC publicacion-mapa-barrios): el admin publica, actualiza y
+// despublica bloques desde /admin/situacion/publico y el público los ve en /mapa → «Barrios».
 // Owns its environment: Vite (5175) and two disposable SQLite APIs of backend/tests/situation_browser_fixture.py,
-// one with `--public-counts fixture` and one with `--public-counts off`, plus a fictitious admin. No .env, no
-// PostgreSQL, no Docker, no external requests (VITE_SIGARD_BASEMAP=off). Expected values come from the same APIs
+// one with `--public-counts on` (public neighborhood layer, today fixed at 22/11/2026, fictitious cases in blocks 3
+// and 12 of 2026, nothing published beforehand) and one with `--public-counts off`, plus a fictitious admin. No .env,
+// no PostgreSQL, no Docker, no external requests (VITE_SIGARD_BASEMAP=off). Expected values come from the same APIs
 // the screens use (asked directly, not read from the page). Screenshots (private, ignored by Git):
 // data/interim/situacion_actual/capturas/<label>/*.private.png
 import assert from 'node:assert/strict'
@@ -15,7 +17,8 @@ import { auditAccessibility, tabReaches } from './browser-a11y.mjs'
 import { ADMIN_API_PORTS, proxyRequest } from './browser-proxy.mjs'
 import { portAvailable, spawnOwned } from './dev.mjs'
 import { newRunDirectory, runLabel } from './private-output.mjs'
-import { NOT_PUBLISHED_TEXT, RANKING_TITLE, periodText, rankingEntries, tableRows } from '../src/services/publicNeighborhoods.mjs'
+import { NOT_PUBLISHED_TEXT, RANKING_TITLE, partialText, periodLabel, periodText, rankingEntries, tableRows } from '../src/services/publicNeighborhoods.mjs'
+import { publicationBlockLabel } from '../src/services/situation.mjs'
 
 const require = createRequire(import.meta.url)
 const puppeteer = require(process.env.SIGARD_BROWSER_MODULE || 'puppeteer')
@@ -26,13 +29,14 @@ const outputBase = resolve(root, 'data/interim/situacion_actual/capturas')
 const origin = 'http://127.0.0.1:5175'
 const ADMIN_EMAIL = 'situacion-admin@example.test'
 const ADMIN_PASSWORD = 'fictitious-situation-password'
-const EXTRA_PENDING = 'Redacción no estigmatizante del ranking revisada con el área de comunicación.'
+const DISABLED_TEXT = 'La publicación está desactivada en este entorno'
+const REVOKED = 'La sesión venció, fue revocada o ya no tiene permisos. Ingresá nuevamente.'
 assert.ok(await portAvailable(5175), 'Port 5175 must be free; no existing service will be stopped')
 
 const env = { ...process.env, SIGARD_BROWSER_FRONTEND_URL: origin, VITE_SIGARD_BASEMAP: 'off' }
 for (const key of Object.keys(env)) if (key.startsWith('PG') || key.startsWith('SIGARD_POSTGIS') || key === 'SIGARD_TEST_POSTGRES_URL') delete env[key]
 
-// Una API ficticia por flag: `fixture` (D1 y D3) y `off` (D2). Cada una se cierra al soltar su stdin.
+// Una API ficticia por modo: `on` (recorrido de publicación) y `off` (publicación desactivada). Se cierran al soltar stdin.
 function startFixture(counts) {
   const child = spawn(resolve(root, 'backend/.venv/Scripts/python.exe'), ['-B', 'backend/tests/situation_browser_fixture.py', '--public-counts', counts],
     { cwd: root, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
@@ -57,27 +61,35 @@ function startFixture(counts) {
 
 const errors = [], external = [], checks = [], expectedMisses = []
 const checkpoint = text => { checks.push(text); console.log(`✔ ${text}`) }
+// El paso 8 revoca la sesión: desde entonces los 401 de /api/v1/admin/ son esperados.
+let sessionRevoked = false
 let browser, vite, fixtureOn, fixtureOff
 
 try {
-  fixtureOn = startFixture('fixture')
+  fixtureOn = startFixture('on')
   fixtureOff = startFixture('off')
   const on = await fixtureOn.ready
   const off = await fixtureOff.ready
-  assert.equal(on.public_counts, 'fixture')
+  assert.equal(on.public_counts, 'on')
   assert.equal(off.public_counts, 'off')
   assert.equal(on.postgis, false)
+  const seed = on.public_counts_seed
+  assert.ok(seed?.withdraw_case_id, 'la fixture informa el caso a retirar')
   const apiOn = `http://127.0.0.1:${on.port}`
   const apiOff = `http://127.0.0.1:${off.port}`
+  const publicCounts = async (api, query = '') => {
+    const response = await fetch(`${api}/api/v1/public/neighborhood-counts${query ? `?${query}` : ''}`)
+    return { status: response.status, body: response.ok ? await response.json() : null }
+  }
+  assert.equal((await publicCounts(apiOn)).status, 404, 'sin publicaciones la ruta pública responde 404')
+  assert.equal((await publicCounts(apiOff)).status, 404, 'publicación desactivada: 404')
 
-  // Respuestas esperadas: las mismas rutas que usa la pantalla, pedidas directamente.
-  const publicCounts = await (await fetch(`${apiOn}/api/v1/public/neighborhood-counts`)).json()
-  assert.equal(publicCounts.fictitious, true, 'D1: la fixture sirve sólo conteos ficticios')
-  assert.equal((await fetch(`${apiOff}/api/v1/public/neighborhood-counts`)).status, 404, 'D2: flag apagado responde 404')
   let token = ''
-  const adminCall = async path => {
-    const response = await fetch(`${apiOn}/api/v1/admin/situation${path}`, { headers: { Authorization: `Bearer ${token}` } })
-    return { status: response.status, body: await response.json() }
+  const adminCall = async (api, path, { method = 'GET', body } = {}) => {
+    const response = await fetch(`${api}/api/v1/admin/situation${path}`, {
+      method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body),
+    })
+    return { status: response.status, body: response.status === 204 ? null : await response.json() }
   }
 
   vite = spawnOwned(process.execPath, ['frontend/node_modules/vite/bin/vite.js', 'frontend', '--host', '127.0.0.1', '--port', '5175', '--strictPort'],
@@ -94,10 +106,11 @@ try {
     page.on('pageerror', e => errors.push(e.message))
     page.on('console', message => {
       if (message.type() !== 'error') return
-      // Dos 404 son esperados: el de la ruta de conteos con el flag apagado (D2) y los de /api/v1/public/* que
-      // /mapa prueba antes de leer los datos estáticos (la fixture no los sirve). Cualquier otro error cuenta.
+      // Esperados: los 404 de /api/v1/public/* (sin publicaciones o publicación apagada; /mapa además prueba rutas
+      // públicas que la fixture no sirve) y, tras revocar la sesión, los 401 de /api/v1/admin/.
       const url = message.location().url ?? ''
       if (/Failed to load resource/.test(message.text()) && /\/api\/v1\/public\//.test(url)) { expectedMisses.push(url); return }
+      if (sessionRevoked && /Failed to load resource/.test(message.text()) && /\/api\/v1\/admin\//.test(url)) { expectedMisses.push(url); return }
       errors.push(message.text())
     })
     await page.setRequestInterception(true)
@@ -131,10 +144,16 @@ try {
     }
     await page.setViewport({ width: 1440, height: 1000 }); await delay(200)
   }
+  const audit = async (page, name) => {
+    const result = await auditAccessibility(page, 'main')
+    assert.deepEqual(result.unnamed, [], `${name}: controles con nombre`)
+    assert.deepEqual(result.lowContrast, [], `${name}: contraste AA`)
+  }
   const boundariesCount = page => page.evaluate(async () => (await (await fetch('/data/barrios_la_rioja_2025.geojson')).json()).features.length)
   const reviewCodes = page => page.evaluate(async () => (await (await fetch('/data/barrios_la_rioja_2025.geojson')).json()).features
     .filter(f => f.properties.review_status === 'dudoso').map(f => f.properties.code))
   const waitForMap = (page, count) => page.waitForFunction(n => document.querySelectorAll('.nb-map path.leaflet-interactive').length === n, {}, count)
+  const waitForText = (page, selector, text) => page.waitForFunction((selector, text) => document.querySelector(selector)?.textContent.includes(text), {}, selector, text)
   // Estado de Leaflet (zoom, tamaño del contenedor y extensión de la capa) leído de la instancia del MapContainer.
   const mapFrame = page => page.evaluate(() => {
     const container = document.querySelector('.nb-map')
@@ -166,78 +185,195 @@ try {
   })
   // Interruptores de «Capas del mapa»: 0 = delimitación, 1 = calor.
   const layerSwitch = async (page, index) => (await page.$$('.nb-layers input[role="switch"]'))[index]
+  // Ranking visible: «1. Barrio» en la lista numerada y sólo el nombre en «Menos de U».
+  const rankingShown = page => page.$$eval('.nb-ranking-list .nb-rank-name', nodes => nodes.map(n => n.textContent))
+  const rankingLabels = page => page.$$eval('.nb-ranking-list .nb-rank-class', nodes => nodes.map(n => n.textContent))
+  const expectedRankingNames = (items, classes) => rankingEntries(items, classes).map(entry => (entry.rank ? `${entry.rank}. ${entry.name}` : entry.name))
 
-  // ---- D1 · público, flag fixture: calor, leyenda, ranking, tabla y tooltip por teclado.
-  const d1 = await openPage(on.port)
-  await d1.goto(`${origin}/mapa`, { waitUntil: 'domcontentloaded' })
-  await d1.waitForSelector('.view-control .segmented')
-  await clickButton(d1, 'Barrios', '.view-control')
-  await d1.waitForSelector('.nb-ranking')
-  const features = await boundariesCount(d1)
-  const boundaryReview = await reviewCodes(d1)
+  // ---- Pantalla admin
+  const login = async page => {
+    await page.goto(`${origin}/admin/situacion/publico`, { waitUntil: 'domcontentloaded' })
+    await page.waitForSelector('.admin-login')
+    await page.type('.admin-login input[type="email"]', ADMIN_EMAIL)
+    await page.type('.admin-login input[type="password"]', ADMIN_PASSWORD)
+    await page.click('.admin-login button[type="submit"]')
+    await page.waitForSelector('.publico-layout').catch(async error => {
+      throw new Error(`La pantalla admin no cargó: ${(await page.$eval('body', e => e.innerText)).slice(0, 600)} · ${errors.join(' | ')}`, { cause: error })
+    })
+  }
+  const badge = page => page.$eval('.publico-status .ui-badge', b => b.textContent)
+  const waitBadge = (page, text) => page.waitForFunction(text => document.querySelector('.publico-status .ui-badge')?.textContent.startsWith(text), {}, text)
+  const waitResult = (page, text) => page.waitForFunction(text => document.querySelector('.publico-result')?.textContent === text, {}, text)
+  const adminRow = async (api, key) => (await adminCall(api, '/publications')).body.blocks.find(row => `${row.epi_year}-${row.block}` === key)
+  // Elige un bloque en el selector y espera su vista previa (el aviso del mapa lleva el período).
+  const chooseAdminBlock = async (page, row) => {
+    await page.select('.publico-field select', `${row.epi_year}-${row.block}`)
+    await waitForText(page, '.publico-preview .nb-notice', periodText(row))
+    await page.waitForSelector('.publico-team')
+  }
+
+  // ---- Vista pública
+  const openPublic = async (page, features) => {
+    await page.goto(`${origin}/mapa?ver=barrios`, { waitUntil: 'domcontentloaded' })
+    await page.waitForSelector('.nb-map')
+    await waitForMap(page, features)
+    await page.waitForFunction(() => document.querySelector('.nb-notice strong')?.textContent === 'Casos registrados por barrio' || document.querySelector('.nb-neutral')?.textContent && !document.querySelector('.nb-neutral').textContent.startsWith('Consultando'))
+  }
+  const choosePublicBlock = async (page, row) => {
+    await page.select('.nb-period select', `${row.epi_year}-${row.block}`)
+    await waitForText(page, '.nb-notice', periodText(row))
+  }
+
+  // ---- 1 · Sin publicaciones, /mapa → «Barrios»: sólo la delimitación.
+  const d2 = await openPage(on.port)
+  await d2.goto(`${origin}/mapa`, { waitUntil: 'domcontentloaded' })
+  await d2.waitForSelector('.view-control .segmented')
+  await clickButton(d2, 'Barrios', '.view-control')
+  const features = await boundariesCount(d2)
+  const boundaryReview = await reviewCodes(d2)
   assert.ok(boundaryReview.length > 0, 'la capa tiene límites en revisión (dudoso)')
-  await waitForMap(d1, features)
-  checkpoint(`D1: delimitación con los ${features} barrios de la capa pública`)
-  // Encuadre a 1440 px: la capa debe ocupar al menos el 60 % del ancho o del alto del mapa (no un recuadro chico).
+  await waitForMap(d2, features)
+  await waitForText(d2, '.nb-neutral', NOT_PUBLISHED_TEXT)
+  const d2Text = await d2.$eval('.nb', e => e.textContent)
+  for (const hidden of ['Calor por barrio', RANKING_TITLE, 'Ver como tabla', 'Capas del mapa', 'Período']) assert.ok(!d2Text.includes(hidden), `sin publicaciones no se muestra «${hidden}»`)
+  assert.equal(await d2.$$eval('.nb-swatch-hatch, .nb-swatch-dots', n => n.length), 0)
+  assert.equal(await d2.$$eval('.nb-map path.leaflet-interactive', nodes => nodes.filter(n => (n.getAttribute('fill') || '').startsWith('url(')).length), 0)
+  assert.ok(await d2.$('.nb-select select'), 'conserva el selector de barrio (teclado)')
+  assert.ok(expectedMisses.some(url => url.includes('/neighborhood-counts')), 'el 404 de la ruta pública se produjo y se trató como esperado')
+  checkpoint(`1: sin publicaciones, /mapa → «Barrios» muestra sólo la delimitación de los ${features} barrios`)
+  await shoot(d2, 'd2-public-sin-publicar')
+  await audit(d2, 'Sin publicaciones')
+
+  // ---- 2 · Pantalla admin: publicar el bloque 3 y el bloque 12 en curso.
+  const d3 = await openPage(on.port)
+  await login(d3)
+  token = await d3.evaluate(() => sessionStorage.getItem('sigard_admin_token'))
+  assert.ok(token, 'sesión guardada en sessionStorage')
+  const list = await adminCall(apiOn, '/publications')
+  assert.equal(list.status, 200)
+  assert.equal(list.body.enabled, true)
+  const block3 = list.body.blocks.find(row => row.epi_year === 2026 && row.block === 3)
+  const block12 = list.body.blocks.find(row => row.epi_year === 2026 && row.block === 12)
+  assert.ok(block3 && block12 && block12.in_progress && !block3.in_progress, 'bloques 3 (histórico) y 12 (en curso)')
+  assert.equal(block3.cases, Object.values(seed.cases['2026-3']).reduce((a, b) => a + b, 0))
+  assert.equal(await d3.$eval('.admin-header h1', e => e.textContent), 'Así lo verá el público')
+  assert.deepEqual(await d3.$$eval('.ui-breadcrumb > span', s => s.map(x => x.textContent.replace(/\s*\/\s*/g, '').trim())), ['Operación', 'Situación actual', 'Vista pública'])
+  const options = await d3.$$eval('.publico-field select option', o => o.map(x => ({ value: x.value, label: x.textContent })))
+  assert.deepEqual(options, list.body.blocks.map(row => ({ value: `${row.epi_year}-${row.block}`, label: publicationBlockLabel(row) })), 'selector con las filas de GET /publications')
+  assert.equal(await d3.$eval('.publico-field select', s => s.value), '2026-12', 'abre el más reciente con casos')
+  assert.ok(options[0].label.includes('en curso'))
+  assert.equal(await badge(d3), 'No publicado')
+  assert.equal(await d3.$eval('.publico-publish', b => b.textContent), 'Publicar en el mapa público')
+  assert.equal(await d3.$$eval('.publico-withdraw, .publico-link', n => n.length), 0, 'sin «Despublicar» ni enlace al mapa antes de publicar')
+  const pageText = await d3.$eval('main', e => e.textContent)
+  for (const gone of ['Pendiente antes de publicar', 'Ministerio', 'Se habilita cuando', 'no publica nada']) assert.ok(!pageText.includes(gone), `sin «${gone}»`)
+  checkpoint(`2: selector con ${options.length} bloques de GET /publications; abre el bloque 12 en curso; «No publicado»; sin pendientes ni Ministerio`)
+
+  // Bloque 3: vista previa, «Sólo para el equipo» con los números exactos y «Menos de 5» en lo público.
+  await chooseAdminBlock(d3, block3)
+  const preview3 = (await adminCall(apiOn, '/public-preview?epi_year=2026&block=3')).body
+  const names = Object.fromEntries(preview3.internal_counts.map(item => [item.code, item.name]))
+  assert.deepEqual(preview3.internal_counts.map(item => item.cases), [12, 7, 5, 3, 1])
+  const teamRows = await d3.$$eval('.publico-team tbody tr', rows => rows.map(r => [r.querySelector('th').textContent, r.querySelector('td').textContent]))
+  assert.deepEqual(teamRows, preview3.internal_counts.map(item => [item.name, String(item.cases)]), 'tarjeta del equipo con los números exactos')
+  assert.ok((await d3.$eval('.publico-team', e => e.textContent)).includes('no se publican'))
+  assert.ok((await d3.$eval('.publico-totals', e => e.textContent)).includes(`${preview3.total_cases} casos`))
+  await clickButton(d3, 'Ver como tabla', '.publico-preview')
+  const previewRows = await d3.$$eval('.publico-preview .nb-table tbody tr', nodes => nodes.map(n => [n.querySelector('th').childNodes[0].textContent, n.querySelector('td').textContent]))
+  const belowNames = preview3.internal_counts.filter(item => item.cases < preview3.threshold).map(item => item.name)
+  for (const name of belowNames) assert.equal(previewRows.find(([row]) => row === name)?.[1], `Menos de ${preview3.threshold} casos registrados`, `${name}: «Menos de 5» en la vista previa`)
+  const previewText = await d3.$eval('.publico-preview', e => e.textContent)
+  assert.ok(!/(^|\D)[1-4] casos? registrados?/.test(previewText), 'la vista previa no muestra cantidades de 1 a 4')
+  checkpoint('2: «Sólo para el equipo» con los números exactos (12, 7, 5, 3 y 1); la vista previa muestra «Menos de 5» para 3 y 1')
+
+  await clickButton(d3, 'Publicar en el mapa público', '.publico-status')
+  await waitResult(d3, `${periodLabel(block3)} se publicó en el mapa público.`)
+  await waitBadge(d3, 'Publicado el ')
+  assert.equal(await d3.$eval('.publico-result', e => e.getAttribute('role')), 'status')
+  assert.equal(await d3.$eval('.publico-publish', b => b.textContent), 'Actualizar publicación')
+  assert.equal(await d3.$eval('.publico-link', a => a.getAttribute('href')), '/mapa?ver=barrios')
+  assert.ok((await d3.$eval('.publico-field select option[value="2026-3"]', o => o.textContent)).endsWith('· publicado'))
+  await chooseAdminBlock(d3, block12)
+  assert.equal(await badge(d3), 'No publicado')
+  await clickButton(d3, 'Publicar en el mapa público', '.publico-status')
+  await waitResult(d3, `${periodLabel(block12)} se publicó en el mapa público.`)
+  await waitBadge(d3, 'Publicado el ')
+  const published12 = await adminRow(apiOn, '2026-12')
+  assert.ok(published12.publication && published12.publication.outdated === false)
+  checkpoint('2: publicados el bloque 3 y el bloque 12 en curso desde la pantalla admin (aviso con role="status")')
+  await shoot(d3, 'd3-admin-publicado')
+  await audit(d3, 'Admin')
+  for (const width of [390, 1440]) {
+    await d3.setViewport({ width, height: 900 }); await delay(300)
+    const small = await d3.$$eval('.publico-field select, .publico-switch, .publico-actions .ui-button, .publico-link',
+      nodes => nodes.filter(n => n.getBoundingClientRect().height < 44).map(n => n.className))
+    assert.deepEqual(small, [], `controles del admin de 44 px a ${width} px`)
+  }
+  await d3.setViewport({ width: 1440, height: 1000 }); await delay(200)
+  checkpoint('2: pantalla admin sin scroll horizontal, nombres, contraste AA y controles de 44 px (390 y 1440 px)')
+
+  // ---- 3 · /mapa?ver=barrios con la sesión de admin abierta: no redirige, abre el bloque 12 con «Datos parciales».
+  const latest = await publicCounts(apiOn)
+  assert.equal(latest.status, 200)
+  assert.deepEqual(latest.body.published_blocks, [{ epi_year: 2026, block: 12 }, { epi_year: 2026, block: 3 }])
+  assert.equal(latest.body.period.partial, true)
+  await openPublic(d3, features)
+  assert.equal(new URL(d3.url()).pathname, '/mapa', 'con la sesión de admin abierta no redirige')
+  assert.ok(await d3.evaluate(() => Boolean(sessionStorage.getItem('sigard_admin_token'))), 'la sesión sigue abierta')
+  await waitForText(d3, '.nb-notice', periodText(latest.body.period))
+  assert.ok((await d3.$eval('.nb-partial', e => e.textContent)).startsWith(partialText(latest.body.period)), 'aviso de datos parciales')
+  assert.ok(partialText(latest.body.period).startsWith('Datos parciales hasta 22/11/2026'))
+  assert.deepEqual(await d3.$$eval('.nb-period select option', o => o.map(x => x.value)), ['2026-12', '2026-3'], 'el selector ofrece los dos bloques')
+  checkpoint('3: /mapa?ver=barrios con sesión de admin no redirige; abre el bloque 12 con «Datos parciales hasta 22/11/2026» y el selector ofrece los dos')
+
+  // Comprobaciones vigentes del mapa público sobre el bloque 12: encuadre, leyenda, ranking, trama, tabla, teclado y capas.
+  const d1 = d3
+  const publicNow = latest.body
   const frame = await mapFrame(d1)
   assert.ok(!frame.error, frame.error)
   assert.ok(frame.layer[0] >= 0.6 * frame.containerSize[0] || frame.layer[1] >= 0.6 * frame.containerSize[1],
     `encuadre: la capa ocupa ${JSON.stringify(frame)}`)
-  checkpoint(`D1: encuadre a 1440 px: capa ${frame.layer.join('×')} px en un contenedor de ${frame.containerSize.join('×')} px (zoom ${frame.zoom})`)
-
+  checkpoint(`3: encuadre a 1440 px: capa ${frame.layer.join('×')} px en un contenedor de ${frame.containerSize.join('×')} px (zoom ${frame.zoom})`)
   const legendTexts = await d1.$$eval('.nb-legend > span', spans => spans.map(s => s.textContent.trim()))
-  assert.deepEqual(legendTexts, [...publicCounts.classes.map(c => c.label), 'Límite de barrio (aproximado)'], 'leyenda desde las clases de la API')
-  const rankingNames = await d1.$$eval('.nb-ranking ol .nb-rank-name', nodes => nodes.map(n => n.textContent))
-  const expectedRanking = rankingEntries(publicCounts.items, publicCounts.classes)
-  assert.deepEqual(rankingNames, expectedRanking.map(r => r.name), 'ranking en el orden de la API, sin sin-casos')
-  const rankingClasses = await d1.$$eval('.nb-ranking ol .nb-rank-class', nodes => nodes.map(n => n.textContent))
-  assert.deepEqual(rankingClasses, expectedRanking.map(r => `${r.label} casos`))
+  assert.deepEqual(legendTexts, [...publicNow.classes.map(c => c.label), 'Límite de barrio (aproximado)'], 'leyenda desde las clases de la API')
+  assert.deepEqual(await rankingShown(d1), expectedRankingNames(publicNow.items, publicNow.classes), 'ranking en el orden de la API, sin sin-casos')
+  assert.deepEqual(await rankingLabels(d1), rankingEntries(publicNow.items, publicNow.classes).map(r => r.label))
   assert.ok(!(await d1.$eval('.nb-ranking', n => n.textContent)).includes('peligros'), 'ranking sin lenguaje estigmatizante')
-  checkpoint(`D1: ranking «${RANKING_TITLE}» con ${expectedRanking.length} barrios, leyenda desde las clases y sin texto estigmatizante`)
-
   const patterns = await d1.$$eval('.nb-map path.leaflet-interactive', nodes => ({
     hatch: nodes.filter(n => (n.getAttribute('fill') || '').startsWith('url(#nb-hatch')).length,
     dots: nodes.filter(n => (n.getAttribute('fill') || '').startsWith('url(#nb-dots')).length,
   }))
-  const byClass = code => publicCounts.items.filter(i => i.class === code).length
+  const byClass = code => publicNow.items.filter(i => i.class === code).length
   assert.equal(patterns.hatch, byClass('sin_casos'), 'trama para «Sin casos»')
   assert.equal(patterns.dots, byClass('menos_del_umbral'), 'puntos para «Menos de U»')
-  checkpoint('D1: «Sin casos» con trama y «Menos de U» con puntos (la forma no depende del color)')
+  checkpoint('3: leyenda desde las clases, ranking por cantidad, «Sin casos» con trama y «Menos de U» con puntos')
 
   await clickButton(d1, 'Ver como tabla', '.nb-table-block')
   assert.equal(await d1.$eval('.nb-table-toggle', b => b.getAttribute('aria-expanded')), 'true')
-  // El nombre es el primer nodo de la celda; la nota de revisión va después, sólo en los límites «dudoso».
   const rows = await d1.$$eval('.nb-table tbody tr', nodes => nodes.map(n => [n.querySelector('th').childNodes[0].textContent, n.querySelector('td').textContent, Boolean(n.querySelector('th .nb-review'))]))
-  const expectedRows = tableRows(publicCounts.items, publicCounts.classes, new Set(boundaryReview))
-  assert.deepEqual(rows.map(([name, label]) => [name, label]), expectedRows.map(r => [r.name, r.label]), 'tabla accesible con barrio y clase')
+  const expectedRows = tableRows(publicNow.items, publicNow.classes, new Set(boundaryReview))
+  assert.deepEqual(rows.map(([name, text]) => [name, text]), expectedRows.map(r => [r.name, r.label]), 'tabla accesible con barrio y cantidad')
   assert.deepEqual(rows.map(([, , review]) => review), expectedRows.map(r => r.review), 'nota «Límite aproximado en revisión» en los dudoso')
-  assert.ok(rows.some(([, , review]) => review), 'hay límites en revisión en la capa')
-  checkpoint(`D1: tabla con ${rows.length} filas (barrio y clase)`)
+  checkpoint(`3: tabla con ${rows.length} filas (barrio y cantidad)`)
 
-  // Teclado: el selector de barrio abre el tooltip del polígono elegido, sin ratón.
   const steps = await tabReaches(d1, '.nb-select select', 150)
   assert.ok(steps, 'el selector de barrio se alcanza con Tab')
   const firstName = await d1.$eval('.nb-select select option:nth-child(2)', o => o.textContent)
   await d1.keyboard.press('ArrowDown')
   await d1.waitForFunction(name => document.querySelector('.nb-detail')?.textContent.startsWith(name), {}, firstName)
   await d1.waitForSelector('.leaflet-tooltip')
-  const tooltip = await d1.$eval('.leaflet-tooltip', t => t.textContent)
-  assert.ok(tooltip.includes(firstName), `tooltip por teclado: ${tooltip}`)
-  checkpoint('D1: el selector de barrio con teclado abre el tooltip con nombre y clase')
+  assert.ok((await d1.$eval('.leaflet-tooltip', t => t.textContent)).includes(firstName), 'tooltip por teclado')
+  checkpoint('3: el selector de barrio con teclado abre el tooltip con nombre y cantidad')
 
-  // Capas: el calor se puede apagar (deja sólo la delimitación) y volver a encenderse; son interruptores accesibles.
-  const heat = await layerSwitch(d1, 1)
-  await heat.click()
+  await (await layerSwitch(d1, 1)).click()
   await d1.waitForFunction(() => document.querySelectorAll('.nb-swatch-hatch').length === 0)
-  assert.equal(await d1.$$eval('.nb-layers input[role="switch"]', nodes => nodes[1].checked), false)
   await (await layerSwitch(d1, 1)).click()
   await d1.waitForSelector('.nb-swatch-hatch')
-  checkpoint('D1: conmutador de calor apagado y encendido')
-
   assert.ok(await tabReaches(d1, '.nb-table-toggle', 150), 'el botón «Ver como tabla» se alcanza con Tab')
+  assert.ok(await tabReaches(d1, '.nb-period select', 150), 'el selector «Período» se alcanza con Tab')
+  checkpoint('3: conmutador de calor apagado y encendido; tabla y período alcanzables con Tab')
+
   await shoot(d1, 'd1-public')
-  // Diseño y legibilidad a 390, 1024 y 1440 px: aviso de ficticio visible, encabezados ≥ 13 px sin versalitas, tabla sin
-  // recorte horizontal (la celda de clase envuelve), caja dentro de los márgenes y el tooltip sin tapar el zoom.
   const layoutChecks = async width => {
     await d1.setViewport({ width, height: 900 }); await delay(300)
     const result = await d1.evaluate(() => {
@@ -255,6 +391,7 @@ try {
         hasTooltip: Boolean(tooltip),
         zoomUnderTooltip: overlap(tooltip, rect(document.querySelector('.nb-map .leaflet-control-zoom'))),
         fictitious: [...document.querySelectorAll('.nb-fictitious, .nb-fictitious-note')].map(n => { const b = n.getBoundingClientRect(); return b.width > 0 && b.height > 0 }),
+        smallControls: [...document.querySelectorAll('.nb-period select, .nb-select select, .nb-table-toggle, .nb-ranking-toggle')].filter(n => n.getBoundingClientRect().height < 44).length,
       }
     })
     assert.ok(result.scrollBox[0] >= 0 && result.scrollBox[1] <= result.viewport - 16 + 1, `caja de tabla fuera de los márgenes a ${width} px: ${JSON.stringify(result)}`)
@@ -264,99 +401,104 @@ try {
     assert.equal(result.hasTooltip, true, 'tooltip abierto desde el selector')
     assert.equal(result.zoomUnderTooltip, false, `el tooltip tapa el control de zoom a ${width} px`)
     assert.ok(result.fictitious.length >= 2 && result.fictitious.every(Boolean), `aviso de datos ficticios visible a ${width} px`)
-    return result
+    assert.equal(result.smallControls, 0, `controles de 44 px a ${width} px`)
   }
   for (const width of [390, 1024, 1440]) await layoutChecks(width)
-  assert.equal(await d1.$eval('.nb-fictitious', e => e.textContent.includes('Datos ficticios de demostración')), true, 'aviso visible junto al aviso metodológico')
-  checkpoint('D1: aviso de ficticio visible; encabezados ≥ 13 px sin versalitas; tabla sin recorte; tooltip sin tapar el zoom (390, 1024 y 1440 px)')
+  checkpoint('3: aviso de ficticio visible; encabezados ≥ 13 px; tabla sin recorte; tooltip sin tapar el zoom; controles de 44 px (390, 1024 y 1440 px)')
   await d1.setViewport({ width: 1440, height: 1000 }); await delay(200)
-  const a11yD1 = await auditAccessibility(d1, 'main')
-  assert.deepEqual(a11yD1.unnamed, [], 'D1: controles con nombre')
-  assert.deepEqual(a11yD1.lowContrast, [], 'D1: contraste AA')
-  checkpoint('D1: capturas 1440/1024/390 px, sin scroll horizontal y auditoría de nombres y contraste')
+  await audit(d1, 'Público')
 
-  // ---- D2 · público, flag off: sólo delimitación, sin calor, ranking ni tabla.
-  const d2 = await openPage(off.port)
-  await d2.goto(`${origin}/mapa`, { waitUntil: 'domcontentloaded' })
-  await d2.waitForSelector('.view-control .segmented')
-  await clickButton(d2, 'Barrios', '.view-control')
-  await d2.waitForSelector('.nb-neutral')
-  assert.equal(await d2.$eval('.nb-neutral', e => e.textContent), NOT_PUBLISHED_TEXT)
-  await waitForMap(d2, features)
-  const d2Text = await d2.$eval('.nb', e => e.textContent)
-  for (const hidden of ['Calor por barrio', RANKING_TITLE, 'Ver como tabla', 'Capas del mapa']) assert.ok(!d2Text.includes(hidden), `D2 no muestra «${hidden}»`)
-  assert.equal(await d2.$$eval('.nb-swatch-hatch, .nb-swatch-dots', n => n.length), 0)
-  assert.equal(await d2.$$eval('.nb-map path.leaflet-interactive', nodes => nodes.filter(n => (n.getAttribute('fill') || '').startsWith('url(')).length), 0)
-  assert.ok(await d2.$('.nb-select select'), 'D2 conserva el selector de barrio (teclado)')
-  assert.ok(expectedMisses.some(url => url.includes('/neighborhood-counts')), 'D2: el 404 de la ruta pública se produjo y se trató como esperado')
-  checkpoint('D2: flag apagado: sólo delimitación y texto neutro, sin calor, ranking ni tabla, sin errores de consola')
-  await shoot(d2, 'd2-public')
-  const a11yD2 = await auditAccessibility(d2, 'main')
-  assert.deepEqual(a11yD2.unnamed, [], 'D2: controles con nombre')
-  assert.deepEqual(a11yD2.lowContrast, [], 'D2: contraste AA')
+  // El bloque 3 en /mapa: cantidades desde 5 y «Menos de 5» al final, sin números de 1 a 4.
+  await choosePublicBlock(d1, block3)
+  const public3 = (await publicCounts(apiOn, 'epi_year=2026&block=3')).body
+  assert.deepEqual(await rankingShown(d1), expectedRankingNames(public3.items, public3.classes))
+  assert.deepEqual(await rankingLabels(d1), ['12 casos', '7 casos', '5 casos', 'Menos de 5', 'Menos de 5'])
+  const public3Text = await d1.$eval('.nb', e => e.textContent)
+  assert.ok(!/(^|\D)[1-4] casos? registrados?/.test(public3Text) && !/(^|\D)[1-4] casos?(\D|$)/.test(await d1.$eval('.nb-ranking', e => e.textContent)), 'el público no ve cantidades de 1 a 4')
+  checkpoint('3: el bloque 3 en /mapa: 12, 7 y 5 casos y «Menos de 5» al final, sin números de 1 a 4')
 
-  // ---- D3 · admin «Así lo verá el público» (fixture on: la vista previa usa los casos internos).
-  const d3 = await openPage(on.port)
+  // ---- 4 · Retirar un caso contado: lo público no cambia; el admin ve «Hay cambios sin publicar»; actualizar lo refleja.
+  const withdrawn = await adminCall(apiOn, `/cases/${seed.withdraw_case_id}`, { method: 'PATCH', body: { status: 'retirado' } })
+  assert.equal(withdrawn.status, 200, 'caso retirado por la API')
+  const topName = names[Object.keys(seed.cases['2026-3'])[0]]
+  await openPublic(d1, features)
+  await choosePublicBlock(d1, block3)
+  assert.equal((await rankingShown(d1))[0], `1. ${topName}`)
+  assert.equal((await rankingLabels(d1))[0], '12 casos', 'la foto publicada no cambia al retirar un caso')
   await d3.goto(`${origin}/admin/situacion/publico`, { waitUntil: 'domcontentloaded' })
-  await d3.waitForSelector('.admin-login')
-  await d3.type('.admin-login input[type="email"]', ADMIN_EMAIL)
-  await d3.type('.admin-login input[type="password"]', ADMIN_PASSWORD)
-  await d3.click('.admin-login button')
   await d3.waitForSelector('.publico-layout')
-  await d3.waitForSelector('.nb-map')
-  await waitForMap(d3, features)
-  token = await d3.evaluate(() => sessionStorage.getItem('sigard_admin_token'))
-  assert.ok(token, 'sesión guardada en sessionStorage')
-  const preview = await adminCall('/public-preview')
-  assert.equal(preview.status, 200)
-  assert.equal(preview.body.published, false)
-  // Badge «Datos ficticios de demostración» con el mismo criterio que A–C: sólo si hay casos ficticios contados.
-  assert.equal(typeof preview.body.fictitious, 'boolean')
-  const banners = await d3.$$eval('.nb-notice .nb-fictitious', nodes => nodes.map(n => n.textContent))
-  assert.equal(banners.some(text => text.includes('Datos ficticios de demostración')), preview.body.fictitious, 'aviso según el campo fictitious de la API')
-  checkpoint('D3: login y vista previa desde el admin')
+  await chooseAdminBlock(d3, block3)
+  await waitBadge(d3, 'Hay cambios sin publicar')
+  assert.equal(await d3.$eval('.publico-publish', b => b.classList.contains('ui-button-primary')), true, '«Actualizar publicación» como primario si hay cambios')
+  await clickButton(d3, 'Actualizar publicación', '.publico-status')
+  await waitResult(d3, `Se actualizó la publicación de ${periodLabel(block3)}.`)
+  await waitBadge(d3, 'Publicado el ')
+  assert.equal(await d3.$eval('.publico-publish', b => b.disabled), false, 'siempre habilitado cuando está publicado')
+  await openPublic(d1, features)
+  await choosePublicBlock(d1, block3)
+  assert.equal((await rankingLabels(d1))[0], '11 casos', 'actualizar refleja el caso retirado')
+  checkpoint('4: retirar un caso no cambia lo público; el admin ve «Hay cambios sin publicar»; actualizar lo lleva a /mapa (12 → 11)')
 
-  assert.equal(await d3.$eval('.admin-header h1', e => e.textContent), 'Así lo verá el público')
-  assert.deepEqual(await d3.$$eval('.ui-breadcrumb > span', s => s.map(x => x.textContent.replace(/\s*\/\s*/g, '').trim())), ['Operación', 'Situación actual', 'Vista pública'])
-  assert.equal(await d3.$eval('.publico-status .ui-badge', b => b.textContent), 'No publicado')
-  const publish = await d3.$eval('.publico-publish', b => ({ disabled: b.disabled, describedBy: b.getAttribute('aria-describedby') }))
-  assert.equal(publish.disabled, true, '«Publicar» deshabilitado')
-  assert.ok((await d3.$eval(`#${publish.describedBy}`, p => p.textContent)).includes('Se habilita cuando estén resueltos los pendientes'), 'explicación del botón')
-  const pendingTexts = await d3.$$eval('.publico-pending-list li', nodes => nodes.map(n => n.textContent))
-  assert.deepEqual(pendingTexts, [...preview.body.pending.map(p => p.label), EXTRA_PENDING], 'pendientes desde la API y el de comunicación')
-  const unassignedText = await d3.$eval('.publico-unassigned p', p => p.textContent)
-  const n = preview.body.unassigned_cases
-  assert.equal(unassignedText, n === 0 ? 'Todos los casos del período tienen barrio asignado.' : `${n} ${n === 1 ? 'caso sin barrio no se incluye' : 'casos sin barrio no se incluyen'} en el mapa.`)
-  checkpoint(`D3: «No publicado», «Publicar» deshabilitado con explicación, ${pendingTexts.length} pendientes y ${n} casos sin barrio`)
+  // ---- 5 · Apagar el ranking, actualizar y comprobar que desaparece de /mapa.
+  await d3.goto(`${origin}/admin/situacion/publico`, { waitUntil: 'domcontentloaded' })
+  await d3.waitForSelector('.publico-layout')
+  await chooseAdminBlock(d3, block3)
+  await d3.waitForSelector('.publico-preview .nb-ranking')
+  await d3.click('.publico-status .publico-switch span')
+  await d3.waitForFunction(() => !document.querySelector('.publico-preview .nb-ranking'))
+  await waitBadge(d3, 'Hay cambios sin publicar')
+  assert.ok((await d3.$eval(`#${await d3.$eval('.publico-switch input', i => i.getAttribute('aria-describedby'))}`, e => e.textContent)).includes('al publicar o actualizar'), 'ayuda del interruptor')
+  await clickButton(d3, 'Actualizar publicación', '.publico-status')
+  await waitResult(d3, `Se actualizó la publicación de ${periodLabel(block3)}.`)
+  await waitBadge(d3, 'Publicado el ')
+  assert.equal((await publicCounts(apiOn, 'epi_year=2026&block=3')).body.show_ranking, false)
+  await openPublic(d1, features)
+  await choosePublicBlock(d1, block3)
+  assert.equal(await d1.$('.nb-ranking'), null, 'sin ranking en /mapa para el bloque 3')
+  await choosePublicBlock(d1, block12)
+  await d1.waitForSelector('.nb-ranking')
+  checkpoint('5: el ranking apagado y actualizado desaparece de /mapa sólo en ese bloque')
 
-  const rankingOn = await d3.$eval('.publico-ranking-card input', i => i.checked)
-  assert.equal(rankingOn, true)
-  assert.ok(await d3.$('.nb-ranking'), 'ranking visible en la vista previa')
-  await d3.click('.publico-ranking-card .publico-switch span')
-  await d3.waitForFunction(() => !document.querySelector('.nb-ranking'))
-  await d3.click('.publico-ranking-card .publico-switch span')
-  await d3.waitForSelector('.nb-ranking')
-  checkpoint('D3: el interruptor de ranking sólo cambia la vista previa')
+  // ---- 6 · Despublicar con confirmación en la misma tarjeta: deja de verse en /mapa.
+  await d3.goto(`${origin}/admin/situacion/publico`, { waitUntil: 'domcontentloaded' })
+  await d3.waitForSelector('.publico-layout')
+  await chooseAdminBlock(d3, block3)
+  await clickButton(d3, 'Despublicar', '.publico-status')
+  await d3.waitForSelector('.publico-confirm')
+  const question = await d3.evaluate(() => ({ text: document.activeElement?.textContent, inside: Boolean(document.activeElement?.closest('.publico-confirm')) }))
+  assert.deepEqual(question, { text: `¿Quitar ${periodLabel(block3)} del mapa público?`, inside: true }, 'el foco va a la confirmación')
+  assert.equal(await d3.$eval('.publico-withdraw', b => b.getAttribute('aria-expanded')), 'true')
+  await clickButton(d3, 'Cancelar', '.publico-confirm')
+  await d3.waitForFunction(() => !document.querySelector('.publico-confirm'))
+  assert.equal(await d3.evaluate(() => document.activeElement?.classList.contains('publico-withdraw')), true, 'el foco vuelve a «Despublicar» al cancelar')
+  await clickButton(d3, 'Despublicar', '.publico-status')
+  await d3.waitForSelector('.publico-confirm')
+  await shoot(d3, 'd3-admin-confirmar')
+  await audit(d3, 'Confirmación')
+  await clickButton(d3, 'Sí, despublicar', '.publico-confirm')
+  await waitResult(d3, `${periodLabel(block3)} se quitó del mapa público.`)
+  await waitBadge(d3, 'No publicado')
+  assert.equal(await d3.$$eval('.publico-withdraw, .publico-link', n => n.length), 0)
+  assert.equal((await publicCounts(apiOn, 'epi_year=2026&block=3')).status, 404)
+  await openPublic(d1, features)
+  assert.equal(await d1.$('.nb-period select'), null, 'con un solo bloque el período va como texto')
+  assert.ok((await d1.$eval('.nb-period', e => e.textContent)).includes(periodLabel(block12)))
+  checkpoint('6: despublicar pide confirmación (foco a la pregunta y de vuelta al cancelar) y el bloque 3 deja de verse en /mapa')
 
-  const blocks = await d3.$$eval('.publico-field select option', o => o.map(x => ({ value: x.value, label: x.textContent })))
-  assert.equal(blocks.length, 6, 'seis bloques anteriores para elegir')
-  const second = blocks[1]
-  await d3.select('.publico-field select', second.value)
-  await d3.waitForFunction(text => document.querySelector('.nb-notice')?.textContent.includes(text), {}, second.label)
-  const secondExpected = await adminCall(`/public-preview?period=block&epi_year=${second.value.split('-')[0]}&block=${second.value.split('-')[1]}`)
-  assert.equal(secondExpected.status, 200)
-  assert.ok((await d3.$eval('.nb-notice', e => e.textContent)).includes(periodText(secondExpected.body.period)), 'la vista previa usa el bloque elegido')
-  await d3.select('.publico-field select', blocks[0].value)
-  await d3.waitForFunction(text => document.querySelector('.nb-notice')?.textContent.includes(text), {}, periodText(preview.body.period))
-  checkpoint('D3: el selector de bloque actualiza la vista previa con el período de la API')
-
-  assert.equal(await d3.$$eval('.nb-table-toggle', nodes => nodes.length), 1, 'la tabla accesible también está en la vista previa')
-  assert.equal(await d3.$$eval('.nb-map input, .nb-map button', nodes => nodes.length), 0, 'la vista previa no lleva controles dentro del mapa')
-  await shoot(d3, 'd3-admin-preview')
-  const a11yD3 = await auditAccessibility(d3, 'main')
-  assert.deepEqual(a11yD3.unnamed, [], 'D3: controles con nombre')
-  assert.deepEqual(a11yD3.lowContrast, [], 'D3: contraste AA')
-  checkpoint('D3: capturas 1440/1024/390 px y auditoría de nombres y contraste')
+  // ---- 7 · Publicación desactivada: aviso, botón deshabilitado y vista previa visible; /mapa sólo con delimitación.
+  const dOff = await openPage(off.port)
+  await login(dOff)
+  await waitForText(dOff, '.publico-disabled', DISABLED_TEXT)
+  assert.equal(await dOff.$eval('.publico-publish', b => b.disabled), true, 'botón de publicar deshabilitado')
+  await dOff.waitForSelector('.publico-preview .nb-map')
+  assert.equal(await dOff.$$eval('.publico-link', n => n.length), 0)
+  checkpoint('7: con la publicación desactivada, aviso y botón deshabilitado; la vista previa se ve')
+  await shoot(dOff, 'd3-admin-off')
+  await audit(dOff, 'Admin desactivado')
+  const dOffPublic = await openPage(off.port)
+  await dOffPublic.goto(`${origin}/mapa?ver=barrios`, { waitUntil: 'domcontentloaded' })
+  await waitForText(dOffPublic, '.nb-neutral', NOT_PUBLISHED_TEXT)
+  checkpoint('7: /mapa con la publicación desactivada muestra sólo la delimitación')
 
   // Enlace desde la pantalla A (encabezado).
   await d3.goto(`${origin}/admin/situacion`, { waitUntil: 'domcontentloaded' })
@@ -364,11 +506,23 @@ try {
   assert.equal(await d3.$eval('.situation-actions a[href="/admin/situacion/publico"]', a => a.textContent), 'Así lo verá el público')
   checkpoint('A: el encabezado enlaza a «Así lo verá el público»')
 
+  // ---- 8 · Sesión revocada en el servidor: el siguiente pedido vuelve al ingreso.
+  await d3.goto(`${origin}/admin/situacion/publico`, { waitUntil: 'domcontentloaded' })
+  await d3.waitForSelector('.publico-layout')
+  sessionRevoked = true
+  const logout = await fetch(`${apiOn}/api/v1/admin/session/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+  assert.equal(logout.status, 204)
+  await d3.select('.publico-field select', `${block3.epi_year}-${block3.block}`)
+  await d3.waitForSelector('.admin-login')
+  await waitForText(d3, 'body', REVOKED)
+  assert.equal(await d3.evaluate(() => sessionStorage.getItem('sigard_admin_token')), null)
+  checkpoint('8: sesión revocada: el siguiente pedido vuelve al ingreso con el aviso')
+
   assert.deepEqual(errors, [], 'sin errores de consola ni de página')
   assert.deepEqual([...new Set(external)], [], 'sin peticiones externas')
   const receipt = {
     status: 'passed', label, source: 'generated_fictional_only', sqlite: true, postgis: false,
-    flags: { d1: 'fixture', d2: 'off', d3: 'fixture (vista previa interna)' }, checks, expected_misses: expectedMisses.length, browser_errors: errors,
+    modes: { publication: 'on', disabled: 'off' }, checks, expected_misses: expectedMisses.length, browser_errors: errors,
   }
   await writeFile(resolve(output, 'receipt.private.json'), JSON.stringify(receipt, null, 2))
   console.log(JSON.stringify(receipt, null, 2))

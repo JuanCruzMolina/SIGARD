@@ -253,16 +253,3 @@ export function latestOnly() {
     return id === last ? result : null
   }
 }
-
-// Bloques desde el de referencia hacia atrás (inclusive), para el selector del admin.
-export function blockOptions(period, count = 6) {
-  const options = []
-  let year = period.epi_year
-  let block = period.block
-  for (let index = 0; index < count; index++) {
-    options.push({ key: `${year}-${block}`, epiYear: year, block, label: periodLabel({ type: 'block', epi_year: year, block }) })
-    block -= 1
-    if (block < 1) { block = 13; year -= 1 }
-  }
-  return options
-}

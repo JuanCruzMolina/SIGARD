@@ -10,8 +10,12 @@ Opciones:
 - `--sisa`: además de lo anterior, agrega un caso existente (para la duplicada «contra la base»), fija la fecha
   de referencia en 22/11/2026 y devuelve en la primera línea de salida los libros ficticios de sisa_fixture en
   base64. Los libros nunca se escriben en disco: el navegador los crea en memoria.
-- `--public-counts off|fixture`: flag del mapa público por barrio (Iteración D), fijado sólo en este proceso
-  (no en el entorno). `off` (por defecto) responde 404; `fixture` sirve conteos ficticios sobre los barrios cargados.
+- `--public-counts off|on`: publicación del mapa por barrio, fijada sólo en este proceso (no en el entorno ni en
+  un .env). `off` (por defecto): la ruta pública responde 404 y el admin no puede publicar. `on`: carga la capa
+  pública de barrios, fija hoy en 22/11/2026 para el cálculo por bloque (bloque 12 de 2026 en curso) y agrega
+  casos ficticios deterministas con barrio: 12, 7, 5, 3 y 1 en cinco barrios del bloque 3 de 2026 y 6 en un
+  barrio del bloque 12. Nada se publica de antemano: la prueba publica por el camino real (pantalla admin). La
+  primera línea de salida informa esos casos y el id de uno del bloque 3 para retirarlo durante la prueba.
 - `--history`: además, 1.200 casos ficticios activos de 2024 repartidos en las SE 5 a 20, con semilla fija; la
   primera línea de salida informa sus totales por semana.
 """
@@ -37,9 +41,58 @@ from app import config  # noqa: E402
 ADMIN_EMAIL = "situacion-admin@example.test"
 ADMIN_PASSWORD = "fictitious-situation-password"
 SISA_REFERENCE = date(2026, 11, 22)
-# Con `--public-counts fixture` la base usa la capa pública de barrios (ya versionada y aprobada, sólo lectura).
+# Con `--public-counts on` la base usa la capa pública de barrios (ya versionada y aprobada, sólo lectura).
 # Los casos siguen siendo ficticios: sus coordenadas son generadas dentro de la ciudad.
 PUBLIC_NEIGHBORHOODS = Path(__file__).resolve().parents[2] / "frontend" / "public" / "data" / "barrios_la_rioja_2025.geojson"
+PUBLIC_COUNTS_TODAY = date(2026, 11, 22)  # bloque 12 de 2026 (SE 45 a 48) en curso
+# Casos con barrio por bloque: (año, bloque) -> cantidades, una por barrio (los barrios, por código ascendente).
+PUBLIC_COUNTS_CASES = {(2026, 3): [12, 7, 5, 3, 1], (2026, 12): [6]}
+
+
+def seed_public_counts(db, admin_id):
+    """Casos ficticios activos con barrio en el bloque 3 de 2026 y en el bloque 12 (en curso). El punto de cada caso
+    es el promedio de los vértices del anillo exterior de su barrio; el conteo usa el barrio asignado, no el punto."""
+    from datetime import datetime, time, timedelta, timezone
+
+    from app import neighborhood_counts
+    from app.epi_calendar import epi_week
+    from app.models import ConfirmedCase, Neighborhood
+
+    features = sorted(json.loads(PUBLIC_NEIGHBORHOODS.read_text(encoding="utf-8"))["features"], key=lambda f: f["properties"]["code"])
+    ids = {row.code: row.id for row in db.query(Neighborhood).all()}
+    used = iter(features)
+    seeded, withdraw_id = {}, None
+    for (epi_year, block), counts in PUBLIC_COUNTS_CASES.items():
+        period = neighborhood_counts.block_period(epi_year, block)
+        last = min(period.end, PUBLIC_COUNTS_TODAY)
+        by_code = {}
+        for count in counts:
+            feature = next(used)
+            code = feature["properties"]["code"]
+            geometry = feature["geometry"]
+            ring = geometry["coordinates"][0] if geometry["type"] == "Polygon" else geometry["coordinates"][0][0]
+            longitude = sum(point[0] for point in ring) / len(ring)
+            latitude = sum(point[1] for point in ring) / len(ring)
+            for index in range(count):
+                confirmed_on = period.start + timedelta(days=index % ((last - period.start).days + 1))
+                created = datetime.combine(confirmed_on, time(12, 0), tzinfo=timezone.utc)
+                year, number = epi_week(confirmed_on)
+                case = ConfirmedCase(
+                    latitude=latitude, longitude=longitude, address=f"Calle Ficticia Pública {index + 1}",
+                    neighborhood_id=ids[code], confirmed_on=confirmed_on, symptoms_on=None, notified_on=None,
+                    epi_year=year, epi_week=number, classification="confirmado", origin="manual", batch_id=None,
+                    source_row=None, status="activo", is_fictitious=True, created_by=admin_id,
+                    created_at=created, updated_at=created,
+                )
+                db.add(case)
+                if withdraw_id is None:
+                    db.flush()
+                    withdraw_id = case.id
+            by_code[code] = count
+        seeded[f"{epi_year}-{block}"] = by_code
+    db.flush()
+    neighborhood_counts.argentina_today = lambda: PUBLIC_COUNTS_TODAY
+    return {"today": PUBLIC_COUNTS_TODAY.isoformat(), "cases": seeded, "withdraw_case_id": withdraw_id}
 
 
 def seed_sisa(db, admin_id):
@@ -118,7 +171,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Fixture descartable de Situación actual para pruebas de navegador.")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--sisa", action="store_true", help="Datos y libros de la importación SISA (Iteración C).")
-    parser.add_argument("--public-counts", choices=("off", "fixture"), default="off", help="Flag de conteos públicos por barrio (Iteración D).")
+    parser.add_argument("--public-counts", choices=("off", "on"), default="off", help="Publicación del mapa por barrio (con casos ficticios en `on`).")
     parser.add_argument("--history", action="store_true", help="1.200 casos ficticios de 2024 (SE 5 a 20).")
     args = parser.parse_args(argv)
     temporary_root = Path(__file__).resolve().parents[1] / ".tmp"
@@ -147,11 +200,14 @@ def main(argv=None):
             admin = User(email=ADMIN_EMAIL, password_hash=hash_password(ADMIN_PASSWORD), rol="admin")
             db.add(admin)
             db.flush()
-            if args.public_counts == "fixture":
+            public_counts = None
+            if args.public_counts == "on":
                 from app.neighborhood_import import import_neighborhoods
 
                 import_neighborhoods(db, PUBLIC_NEIGHBORHOODS)
             seeded = seed_situation(db, reference=date(2026, 11, 22))
+            if args.public_counts == "on":
+                public_counts = seed_public_counts(db, admin.id)
             sisa = seed_sisa(db, admin.id) if args.sisa else None
             history = seed_history(db, admin.id) if args.history else None
             db.commit()
@@ -166,6 +222,8 @@ def main(argv=None):
                 await asyncio.to_thread(sys.stdin.readline)
                 server.should_exit = True
             ready = {"port": listener.getsockname()[1], "fixture": "sigard-situacion-actual", "postgis": False, "seeded": seeded, "public_counts": args.public_counts}
+            if public_counts is not None:
+                ready["public_counts_seed"] = public_counts
             if sisa is not None:
                 ready["sisa"] = sisa
             if history is not None:

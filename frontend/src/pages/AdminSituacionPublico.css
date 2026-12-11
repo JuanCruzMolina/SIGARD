@@ -1,22 +1,36 @@
-/* Administración · Así lo verá el público (D3). Usa los componentes de AdminUI; sólo define la disposición. */
+/* Administración · Así lo verá el público. Usa los componentes de AdminUI; sólo define la disposición. */
 .admin-situacion-publico { display: grid; gap: 1rem; min-width: 0; }
 .publico-layout { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; min-width: 0; }
 .publico-side { display: grid; gap: 1rem; min-width: 0; }
 .publico-preview { min-width: 0; }
 .publico-muted { margin: .35rem 0 0; font-size: .9rem; color: #4a5f61; }
-.publico-field { display: grid; gap: .35rem; }
+.publico-field { display: grid; gap: .35rem; min-width: 0; }
 .publico-field label { font-weight: 600; }
-.publico-field select { min-height: 44px; width: 100%; max-width: 100%; border: 1px solid #8aa3a5; border-radius: 6px; padding: .4rem .6rem; background: #fff; color: #123a3d; font: inherit; }
+.publico-field select { min-height: 44px; width: 100%; max-width: 100%; min-width: 0; border: 1px solid #8aa3a5; border-radius: 6px; padding: .4rem .6rem; background: #fff; color: #123a3d; font: inherit; }
 .publico-field select:focus-visible { outline: 3px solid #087b75; outline-offset: 2px; }
+.publico-field select:disabled { cursor: not-allowed; background: #eef2f1; }
 .publico-switch { display: flex; align-items: center; gap: .6rem; min-height: 44px; cursor: pointer; font-weight: 600; }
 .publico-switch input { width: 20px; height: 20px; margin: 0; accent-color: #087b75; }
 .publico-switch input:focus-visible { outline: 3px solid #087b75; outline-offset: 2px; }
-.publico-publish { min-height: 44px; width: 100%; justify-content: center; }
-.publico-publish:disabled { opacity: .55; cursor: not-allowed; }
-.publico-pending-list { margin: 0; padding-left: 1.2rem; display: grid; gap: .45rem; font-size: .92rem; }
-.publico-unassigned p { margin: 0; font-size: .92rem; }
+.publico-status .ui-card-head { flex-wrap: wrap; gap: .5rem; }
+.publico-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .85rem; }
+.publico-actions .ui-button { flex: 1 1 12rem; min-height: 44px; }
+.publico-publish:disabled, .publico-withdraw:disabled, .publico-actions .ui-button:disabled { opacity: .55; cursor: not-allowed; }
+.publico-confirm { margin-top: .85rem; padding: .75rem; border: 1px solid #b33a2f; border-radius: 8px; background: #fdf3f1; }
+.publico-confirm p { margin: 0; font-weight: 600; color: #6e221c; }
+.publico-confirm p:focus-visible { outline: 3px solid #087b75; outline-offset: 2px; }
+.publico-confirm .publico-actions { margin-top: .6rem; }
+.publico-link { margin-top: .85rem; width: 100%; }
+.publico-result { margin: .6rem 0 0; font-size: .92rem; font-weight: 600; color: #123a3d; }
+.publico-result:empty { margin: 0; }
+.publico-status .publico-error { margin-top: .85rem; flex-wrap: wrap; }
 .publico-error { margin: 0; }
+.publico-error .ui-button { margin-top: .5rem; }
+.publico-totals { margin: .6rem 0; font-size: .92rem; }
+.publico-team-table { width: 100%; }
+.publico-team-table caption { text-align: left; font-weight: 600; padding-bottom: .35rem; }
+.publico-team-table td { text-align: right; font-variant-numeric: tabular-nums; }
 
 @media (min-width: 1024px) {
-  .publico-layout { grid-template-columns: minmax(0, 1fr) 320px; }
+  .publico-layout { grid-template-columns: minmax(0, 1fr) 340px; }
 }

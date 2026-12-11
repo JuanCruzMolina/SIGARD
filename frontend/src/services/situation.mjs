@@ -5,6 +5,7 @@
 import { epiWeekOf } from './adminShell.mjs'
 import { parseCoordinateValue } from './coordinates.mjs'
 import { REPORT_BOUNDS } from './citizenReportValidation.mjs'
+import { periodLabel, updatedText } from './publicNeighborhoods.mjs'
 
 export const SITUATION_BASE = '/api/v1/admin/situation'
 export const WINDOW_DAYS = { min: 8, max: 12, default: 10 }
@@ -57,6 +58,12 @@ function calendarYear(year) {
   return Number.isInteger(year) && year >= CALENDAR_YEARS.min && year <= CALENDAR_YEARS.max
 }
 
+// Bloque de 4 semanas publicable: año del calendario validado y bloque de 1 a 13.
+function publicationBlock(epiYear, block) {
+  if (!calendarYear(epiYear)) throw new Error('Año epidemiológico inválido')
+  if (!Number.isInteger(block) || block < 1 || block > 13) throw new Error('Bloque inválido')
+}
+
 function caseId(id) {
   if (!Number.isInteger(id) || id < 1) throw new Error('Identificador de caso inválido')
   return id
@@ -102,9 +109,20 @@ export function createSituationApi(request, { upload, download } = {}) {
     createCase: async (token, values, options) => call(token, '/cases', {
       ...options, method: 'POST', body: JSON.stringify(caseCreatePayload(values)),
     }),
-    // Vista previa del mapa público por barrio (D3): sólo lectura, nunca publica. `query` es el período
-    // de publicPeriodQuery (sin query, el último bloque cerrado).
+    // Vista previa del mapa público por barrio: lo que vería el público al publicar ahora, más las cantidades
+    // exactas sólo para el equipo. `query` es blockQuery(año, bloque); sin query, el bloque en curso.
     neighborhoodPreview: async (token, query = '', options) => call(token, `/public-preview${query ? `?${query}` : ''}`, options),
+    // Publicación del mapa por barrio: bloques con su estado, publicar o actualizar la foto y despublicarla.
+    publications: async (token, options) => call(token, '/publications', options),
+    publishBlock: async (token, { epi_year, block, show_ranking }, options) => {
+      publicationBlock(epi_year, block)
+      if (typeof show_ranking !== 'boolean') throw new Error('Indicá si se muestra el ranking')
+      return call(token, '/publications', { ...options, method: 'POST', body: JSON.stringify({ epi_year, block, show_ranking }) })
+    },
+    withdrawBlock: async (token, epiYear, block, options) => {
+      publicationBlock(epiYear, block)
+      return call(token, `/publications/${epiYear}/${block}`, { ...options, method: 'DELETE' })
+    },
     // Edición: PATCH con los cambios. No cambia coordenadas ni clasificación.
     updateCase: async (token, id, changes, options) => call(token, `/cases/${caseId(id)}`, {
       ...options, method: 'PATCH', body: JSON.stringify(caseUpdatePayload(changes)),
@@ -790,4 +808,41 @@ export function saveBlob(blob, fileName, env = globalThis) {
   anchor.download = fileName
   anchor.click()
   env.URL.revokeObjectURL(url)
+}
+
+// ---------------------------------------------------------------- publicación del mapa por barrio
+
+export const blockKey = row => `${row.epi_year}-${row.block}`
+
+// Rótulo del selector «Bloque a publicar»: «SE 45–48 · 2026 · en curso · 12 casos · publicado». Cada parte
+// va sólo si corresponde; los casos son los que tienen barrio.
+export function publicationBlockLabel(row) {
+  return [
+    periodLabel(row),
+    row.in_progress && 'en curso',
+    row.cases > 0 && casesText(row.cases),
+    row.publication && 'publicado',
+  ].filter(Boolean).join(' · ')
+}
+
+// Bloque que abre la pantalla: el más reciente con casos; si no hay, el actual; si tampoco, el primero.
+export function initialBlockKey(blocks) {
+  const row = blocks.find(item => item.cases > 0) ?? blocks.find(item => item.in_progress) ?? blocks[0]
+  return row ? blockKey(row) : ''
+}
+
+// Estado de publicación del bloque con la elección actual del ranking:
+// «No publicado», «Publicado el DD/MM/AAAA» o «Hay cambios sin publicar» (la foto quedó vieja o cambió el ranking).
+export function publicationState(row, showRanking) {
+  const publication = row?.publication
+  if (!publication) return { code: 'unpublished', label: 'No publicado', tone: 'neutral', changes: false }
+  if (publication.outdated || publication.show_ranking !== showRanking) {
+    return { code: 'outdated', label: 'Hay cambios sin publicar', tone: 'warn', changes: true }
+  }
+  return { code: 'published', label: `Publicado el ${updatedText(publication.published_at)}`, tone: 'ok', changes: false }
+}
+
+// Lista de bloques con la fila que devolvió la API después de publicar, actualizar o despublicar.
+export function replaceBlock(blocks, row) {
+  return blocks.map(item => (blockKey(item) === blockKey(row) ? row : item))
 }
