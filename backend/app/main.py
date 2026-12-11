@@ -72,9 +72,9 @@ def create_app(database_url: str | None = None, auto_create_schema: bool | None 
         "package_dir": Path(settings.public_activity_dir) if settings.public_activity_dir else DEFAULT_PACKAGE,
         "authorization": Path(settings.public_activity_authorization) if settings.public_activity_authorization else DEFAULT_AUTHORIZATION,
     }
-    # Conteos por barrio: sólo el literal "fixture" cambia algo (datos ficticios); el umbral lo fija el entorno.
+    # Publicación del mapa por barrio: sólo el literal "on" la habilita; el umbral lo fija el entorno.
     application.state.public_neighborhood_counts = {
-        "mode": "fixture" if settings.sigard_public_neighborhood_counts == "fixture" else None,
+        "enabled": settings.sigard_public_neighborhood_counts == "on",
         "min_count": settings.sigard_public_min_count,
     }
     application.add_middleware(

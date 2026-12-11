@@ -3,7 +3,8 @@
 Verifies in a fresh isolated Python process (matching how `npm run dev` launches
 `alerts_local.py`) that the unified local administrative API populates both the
 5 published prevention sections and the 296 public DGEyC 2025 neighborhoods on
-startup, and that repeated runs preserve existing administrator edits.
+startup, that repeated runs preserve existing administrator edits, and that the
+neighborhood map publication is "on" regardless of the environment.
 """
 
 import json
@@ -29,6 +30,7 @@ from app.models import Neighborhood, PreventionSection
 
 db_path = Path({str(db_path)!r})
 app = alerts_local.build_app(db_path)
+publication_enabled = app.state.public_neighborhood_counts["enabled"]
 try:
     alerts_local.seed_public_reference_data(app)
     with app.state.SessionLocal() as db:
@@ -57,6 +59,7 @@ print(json.dumps({{
     "second_sections": second_sections,
     "second_barrios": second_barrios,
     "preserved": preserved,
+    "publication_enabled": publication_enabled,
 }}))
 """
     result = subprocess.run(
@@ -65,6 +68,8 @@ print(json.dumps({{
         text=True,
         check=True,
         cwd=str(BACKEND.parent),
+        # El arranque local fija la publicación del mapa por barrio en "on" sin leer el entorno.
+        env={**os.environ, "SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS": "off"},
         creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
     )
     data = json.loads(result.stdout.strip().splitlines()[-1])
@@ -75,4 +80,5 @@ print(json.dumps({{
         "second_sections": 5,
         "second_barrios": 296,
         "preserved": "Título editado por administración local",
+        "publication_enabled": True,
     }

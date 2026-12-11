@@ -1,52 +1,51 @@
-"""Conteos por barrio para el mapa público y su vista previa (Situación actual, Iteración D).
+"""Publicación del mapa por barrio (SPEC publicacion-mapa-barrios): cálculo, fotos por bloque y vista previa.
 
-Unidad: barrio × período, con bloques fijos de 4 SE (o una SE). Cuentan sólo casos `activo` con barrio, por fecha
-de referencia `confirmed_on` (en importaciones es la FIS). Las respuestas nunca traen conteos exactos: sólo clases
-según el umbral. Este módulo no conoce HTTP más allá del parseo de parámetros de período; las rutas viven en
-`public_neighborhood_counts.py` (pública, bajo flag) y en `situation.py` (vista previa admin).
+Unidad: barrio × bloque fijo de 4 SE (el bloque 13 suma la SE 53 cuando el año la tiene). Cuentan sólo casos
+`activo` con barrio, por `confirmed_on`. El admin publica una foto por bloque (`neighborhood_publications`) que guarda
+sólo lo público: la cantidad exacta desde el umbral, 0 sin casos y null por debajo del umbral. La ruta pública
+(`public_neighborhood_counts.py`) sirve esas fotos y nunca consulta casos; las rutas admin viven en `situation.py`.
 """
 
-import hashlib
-import random
-from dataclasses import dataclass
+from collections import defaultdict
+from dataclasses import dataclass, field
 from datetime import date
-from typing import Literal
 
 from fastapi import HTTPException, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .epi_calendar import EpiCalendarError, epi_week as calendar_week, epi_week_bounds
-from .models import ConfirmedCase, Neighborhood
-from .situation_schemas import argentina_today
+from .models import (
+    ConfirmedCase,
+    Neighborhood,
+    NeighborhoodPublication,
+    NeighborhoodPublicationAudit,
+    User,
+    utcnow,
+)
+from .situation_schemas import argentina_today, as_utc
 
 
 BLOCK_WEEKS = 4
 BLOCKS_PER_YEAR = 13
 LAST_EPI_WEEK = 53
-FLAG_FIXTURE = "fixture"
-FIXTURE_NOTICE = "Datos ficticios de demostración"
-PERIOD_QUERY_PARAMS = frozenset({"period", "epi_year", "block", "epi_week"})
-# Valores ficticios posibles por barrio. Sólo los usa la fixture pública; nunca se leen casos.
-FIXTURE_COUNTS = (0, 0, 0, 1, 2, 3, 4, 5, 6, 8, 10, 11, 14, 18, 21, 27, 33)
-PENDING = (
-    {"code": "autorizacion_ministerio", "label": "Autorización del Ministerio de Salud de La Rioja"},
-    {"code": "umbral_definitivo", "label": "Umbral definitivo de publicación (configurable, sin valor final)"},
-    {"code": "poblacion_minima", "label": "Población mínima por barrio"},
-    {"code": "licencia_dgeyc", "label": "Licencia o uso del plano DGEyC 2025 (límites aproximados)"},
-    {"code": "postgis_sin_verificar", "label": "Recorrido completo con PostGIS sin verificar"},
-)
+BLOCK_QUERY_PARAMS = frozenset({"epi_year", "block"})
+PUBLISHING_DISABLED = "La publicación está desactivada en este entorno"
+NO_NEIGHBORHOODS = "No hay barrios cargados para publicar"
+NOT_STARTED = "El bloque todavía no empezó"
+NO_CURRENT_BLOCK = "Hoy está fuera del calendario epidemiológico validado: indicá el año y el bloque"
+NOT_PUBLISHED = "El bloque no está publicado"
+NO_PUBLICATIONS = "No hay bloques publicados"
 
 
 class PeriodError(ValueError):
-    """Parámetros de período incompatibles, bloque fuera de 1–13 o período que todavía no cerró."""
+    """Bloque fuera de 1–13 o que todavía no empezó."""
 
 
 @dataclass(frozen=True)
 class Period:
-    kind: Literal["block", "week"]
     epi_year: int
-    number: int  # número de bloque (1–13) o de semana epidemiológica
+    block: int
     start: date
     end: date
     weeks: tuple[int, ...]
@@ -70,86 +69,53 @@ def block_period(epi_year: int, block: int) -> Period:
         last = LAST_EPI_WEEK
     start, _ = epi_week_bounds(epi_year, first)
     _, end = epi_week_bounds(epi_year, last)
-    return Period("block", epi_year, block, start, end, tuple(range(first, last + 1)))
+    return Period(epi_year, block, start, end, tuple(range(first, last + 1)))
 
 
-def week_period(epi_year: int, epi_week: int) -> Period:
-    start, end = epi_week_bounds(epi_year, epi_week)
-    return Period("week", epi_year, epi_week, start, end, (epi_week,))
+def block_of(value: date) -> tuple[int, int]:
+    """(año, bloque) de una fecha. La SE 53 pertenece al bloque 13. Fuera del calendario lanza EpiCalendarError."""
+    year, week = calendar_week(value)
+    return year, min((week - 1) // BLOCK_WEEKS + 1, BLOCKS_PER_YEAR)
 
 
-def last_closed_block(today: date) -> Period:
-    """Último bloque cuyo sábado final es anterior a hoy (Argentina). El bloque en curso nunca cuenta como cerrado."""
-    year, week = calendar_week(today)
-    # La SE 53 pertenece al bloque 13: la semana 53 da 14 sin este tope, que no es un bloque válido.
-    number = min((week - 1) // BLOCK_WEEKS + 1, BLOCKS_PER_YEAR)
-    period = block_period(year, number)
-    while period.end >= today:
-        if number == 1:
-            year, number = year - 1, BLOCKS_PER_YEAR
-        else:
-            number -= 1
-        period = block_period(year, number)
+def current_block(today: date) -> Period | None:
+    """Bloque en curso, o None si hoy cae fuera del calendario validado (no se extrapola)."""
+    try:
+        return block_period(*block_of(today))
+    except EpiCalendarError:
+        return None
+
+
+def started_block(epi_year: int, block: int, today: date) -> Period:
+    """Bloque histórico o en curso. Uno que todavía no empezó, o fuera del calendario, lanza ValueError."""
+    period = block_period(epi_year, block)
+    if period.start > today:
+        raise PeriodError(NOT_STARTED)
     return period
 
 
-def resolve_period(
-    today: date,
-    *,
-    period: str | None,
-    epi_year: int | None,
-    block: int | None,
-    epi_week: int | None,
-) -> Period:
-    """Interpreta los parámetros de período. Sin parámetros, devuelve el último bloque cerrado.
-
-    Con `period=block` se exige `block` y se prohíbe `epi_week`; con `period=week` al revés. Si se omite `period`
-    se asume `block`. Un período que todavía no cerró (su fin es hoy o posterior) responde error: no se publican
-    conteos parciales.
-    """
-    if period is None and epi_year is None and block is None and epi_week is None:
-        return last_closed_block(today)
-    if epi_year is None:
-        raise PeriodError("Indicá el año epidemiológico (epi_year)")
-    kind = period or "block"
-    if kind == "block":
-        if epi_week is not None:
-            raise PeriodError("epi_week sólo aplica con period=week")
-        if block is None:
-            raise PeriodError("Indicá el bloque (block, de 1 a 13)")
-        result = block_period(epi_year, block)
-    else:
-        if block is not None:
-            raise PeriodError("block sólo aplica con period=block")
-        if epi_week is None:
-            raise PeriodError("Indicá la semana epidemiológica (epi_week)")
-        result = week_period(epi_year, epi_week)
-    if result.end >= today:
-        raise PeriodError("El período todavía no cerró; elegí un período anterior")
-    return result
+def through_of(period: Period, today: date) -> date:
+    return min(today, period.end)
 
 
-def neighborhood_period(
+def period_out(period: Period, through: date) -> dict:
+    return {"type": "block", "epi_year": period.epi_year, "block": period.block,
+            "start": period.start.isoformat(), "end": period.end.isoformat(),
+            "through": through.isoformat(), "partial": through < period.end}
+
+
+def block_query(
     request: Request,
-    period: Literal["block", "week"] | None = Query(default=None),
     epi_year: int | None = Query(default=None),
     block: int | None = Query(default=None, ge=1, le=BLOCKS_PER_YEAR),
-    epi_week: int | None = Query(default=None, ge=1, le=LAST_EPI_WEEK),
-) -> Period:
-    """Dependencia FastAPI: parámetros de período estrictos. Parámetros desconocidos responden 422."""
-    unknown = sorted(set(request.query_params) - PERIOD_QUERY_PARAMS)
+) -> tuple[int, int] | None:
+    """Dependencia FastAPI: `epi_year` y `block` van juntos o no van. Parámetros desconocidos responden 422."""
+    unknown = sorted(set(request.query_params) - BLOCK_QUERY_PARAMS)
     if unknown:
         raise HTTPException(status_code=422, detail=f"Parámetro no admitido: {unknown[0]}")
-    try:
-        return resolve_period(argentina_today(), period=period, epi_year=epi_year, block=block, epi_week=epi_week)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from None
-
-
-def period_out(period: Period) -> dict:
-    key = "block" if period.kind == "block" else "epi_week"
-    return {"type": period.kind, "epi_year": period.epi_year, key: period.number,
-            "start": period.start.isoformat(), "end": period.end.isoformat()}
+    if (epi_year is None) != (block is None):
+        raise HTTPException(status_code=422, detail="Indicá juntos el año epidemiológico (epi_year) y el bloque (block)")
+    return None if epi_year is None else (epi_year, block)
 
 
 # ---------------------------------------------------------------- clases y ranking
@@ -158,9 +124,9 @@ def count_classes(threshold: int) -> list[dict]:
     """Clases en orden ascendente (leyenda): sin casos, menos del umbral y bandas desde el umbral.
 
     Las bandas superiores son 10, 11–20 y 21 o más, recortadas para empezar en el umbral. Una banda de un solo valor
-    (U=10 → «10», U=20 → «20») publicaría un conteo exacto: se fusiona con la siguiente. Con U=5: 0 · 1–4 · 5–10 ·
-    11–20 · 21+. Con U=8: 8–10 · 11–20 · 21+. Con U=10: 0 · 1–9 · 10–20 · 21+. Con U=12: 12–20 · 21+. Con U=20: 20+.
-    Con U=25: 25+. Para U=3..50 los rangos son contiguos, sin solapes ni bandas singulares.
+    (U=10 → «10», U=20 → «20») se fusiona con la siguiente. Con U=5: 0 · 1–4 · 5–10 · 11–20 · 21+. Con U=8: 8–10 ·
+    11–20 · 21+. Con U=10: 0 · 1–9 · 10–20 · 21+. Con U=12: 12–20 · 21+. Con U=20: 20+. Con U=25: 25+.
+    Para U=3..50 los rangos son contiguos, sin solapes ni bandas singulares.
     """
     classes = [
         {"code": "sin_casos", "label": "Sin casos", "min": 0, "max": 0},
@@ -196,13 +162,25 @@ def class_of(count: int, classes: list[dict]) -> str:
     raise ValueError("conteo negativo")
 
 
-def ranked_items(rows: list[tuple[str, str, str]], classes: list[dict]) -> list[dict]:
-    """Ordena por clase descendente y luego por nombre. `rank` es la posición 1-based en ese orden."""
-    order = {item["code"]: index for index, item in enumerate(classes)}
-    ordered = sorted(rows, key=lambda row: (-order[row[2]], row[1].casefold(), row[0]))
+def public_items(neighborhoods: list[tuple[int, str, str]], counts: dict[int, int], threshold: int) -> list[dict]:
+    """Ítems públicos `{code, name, class, cases, rank}`.
+
+    Primero los barrios que llegan al umbral, por cantidad descendente y nombre; después los que están por debajo
+    (`cases: null`) sólo por nombre y código, para que el orden no delate su cantidad; al final los de 0 casos.
+    """
+    classes = count_classes(threshold)
+    rows = [(code, name, counts.get(neighborhood_id, 0)) for neighborhood_id, code, name in neighborhoods]
+
+    def by_name(row):
+        return row[1].casefold(), row[0]
+
+    shown = sorted((row for row in rows if row[2] >= threshold), key=lambda row: (-row[2], *by_name(row)))
+    hidden = sorted((row for row in rows if 0 < row[2] < threshold), key=by_name)
+    empty = sorted((row for row in rows if row[2] == 0), key=by_name)
     return [
-        {"code": code, "name": name, "class": code_class, "rank": position}
-        for position, (code, name, code_class) in enumerate(ordered, start=1)
+        {"code": code, "name": name, "class": class_of(count, classes),
+         "cases": count if count >= threshold or count == 0 else None, "rank": rank}
+        for rank, (code, name, count) in enumerate(shown + hidden + empty, start=1)
     ]
 
 
@@ -214,78 +192,205 @@ def neighborhood_rows(db: Session) -> list[tuple[int, str, str]]:
     ).all()]
 
 
-def case_counts(db: Session, period: Period) -> tuple[dict[int, int], int]:
-    """Casos activos por barrio en el período, y cuántos quedan sin barrio (sólo para la vista admin)."""
-    rows = db.execute(
-        select(ConfirmedCase.neighborhood_id, func.count())
-        .where(
-            ConfirmedCase.status == "activo",
-            ConfirmedCase.confirmed_on >= period.start,
-            ConfirmedCase.confirmed_on <= period.end,
-        )
-        .group_by(ConfirmedCase.neighborhood_id)
-    ).all()
-    by_neighborhood = {neighborhood_id: count for neighborhood_id, count in rows if neighborhood_id is not None}
-    unassigned = sum(count for neighborhood_id, count in rows if neighborhood_id is None)
-    return by_neighborhood, unassigned
+@dataclass
+class BlockCases:
+    by_neighborhood: dict[int, int] = field(default_factory=dict)
+    unassigned: int = 0
+    fictitious: bool = False  # algún caso ficticio contado (activo y con barrio)
+
+    @property
+    def assigned(self) -> int:
+        return sum(self.by_neighborhood.values())
 
 
-def fixture_counts(period: Period, codes: list[str]) -> dict[str, int]:
-    """Conteos ficticios y deterministas: semilla derivada del período. No depende de los casos reales."""
-    key = f"{period.kind}:{period.epi_year}:{period.number}".encode()
-    rng = random.Random(int(hashlib.sha256(key).hexdigest()[:16], 16))
-    return {code: rng.choice(FIXTURE_COUNTS) for code in codes}
+def block_cases(db: Session, period: Period | None = None) -> dict[tuple[int, int], BlockCases]:
+    """Casos activos agrupados por bloque en una sola consulta. Con `period`, sólo los de ese bloque.
+
+    Los casos fuera del calendario validado no pertenecen a ningún bloque y se omiten.
+    """
+    statement = (
+        select(ConfirmedCase.confirmed_on, ConfirmedCase.neighborhood_id, ConfirmedCase.is_fictitious, func.count())
+        .where(ConfirmedCase.status == "activo")
+        .group_by(ConfirmedCase.confirmed_on, ConfirmedCase.neighborhood_id, ConfirmedCase.is_fictitious)
+    )
+    if period is not None:
+        statement = statement.where(ConfirmedCase.confirmed_on >= period.start, ConfirmedCase.confirmed_on <= period.end)
+    result: dict[tuple[int, int], BlockCases] = defaultdict(BlockCases)
+    for day, neighborhood_id, fictitious, count in db.execute(statement).all():
+        try:
+            key = block_of(day)
+        except EpiCalendarError:
+            continue
+        entry = result[key]
+        if neighborhood_id is None:
+            entry.unassigned += count
+        else:
+            entry.by_neighborhood[neighborhood_id] = entry.by_neighborhood.get(neighborhood_id, 0) + count
+            entry.fictitious = entry.fictitious or bool(fictitious)
+    return dict(result)
 
 
-def public_payload(db: Session, period: Period, threshold: int, updated_at: str) -> dict:
-    """Respuesta pública bajo el flag `fixture`: sólo conteos ficticios sobre los barrios cargados (nunca casos)."""
-    rows = neighborhood_rows(db)
-    classes = count_classes(threshold)
-    counts = fixture_counts(period, [code for _, code, _ in rows])
-    items = ranked_items([(code, name, class_of(counts[code], classes)) for _, code, name in rows], classes)
+def _publication_state(row: NeighborhoodPublication, period: Period, today: date, items: list[dict],
+                       threshold: int, cases: BlockCases) -> dict:
+    """`outdated`: al republicar cambiarían los ítems, el umbral, la marca de ficticio o el paso de parcial a
+    completo. Que sólo avance el día dentro de un bloque en curso no cuenta."""
+    outdated = (
+        row.items_json != items
+        or row.threshold != threshold
+        or row.fictitious != cases.fictitious
+        or (row.through < period.end) != (through_of(period, today) < period.end)
+    )
+    return {"published_at": as_utc(row.published_at).isoformat(), "through": row.through.isoformat(),
+            "show_ranking": row.show_ranking, "outdated": outdated}
+
+
+def _block_out(period: Period, today: date, cases: BlockCases, row: NeighborhoodPublication | None,
+               neighborhoods: list[tuple[int, str, str]], threshold: int) -> dict:
+    publication = None
+    if row is not None:
+        items = public_items(neighborhoods, cases.by_neighborhood, threshold)
+        publication = _publication_state(row, period, today, items, threshold, cases)
     return {
-        "period": period_out(period),
-        "updated_at": updated_at,
-        "threshold": threshold,
-        "classes": classes,
-        "fictitious": True,
-        "notice": FIXTURE_NOTICE,
-        "items": items,
+        "epi_year": period.epi_year,
+        "block": period.block,
+        "start": period.start.isoformat(),
+        "end": period.end.isoformat(),
+        "in_progress": period.start <= today <= period.end,
+        "cases": cases.assigned,
+        "unassigned_cases": cases.unassigned,
+        "publication": publication,
     }
 
 
-def admin_preview_payload(db: Session, period: Period, threshold: int, flag: str, updated_at: str) -> dict:
-    """Vista previa del admin con casos internos reales. Mismo umbral y clases que la pública, sin conteos exactos."""
-    rows = neighborhood_rows(db)
-    by_neighborhood, unassigned = case_counts(db, period)
-    classes = count_classes(threshold)
-    items = ranked_items(
-        [(code, name, class_of(by_neighborhood.get(neighborhood_id, 0), classes)) for neighborhood_id, code, name in rows],
-        classes,
+def _publication(db: Session, epi_year: int, block: int) -> NeighborhoodPublication | None:
+    return db.scalar(select(NeighborhoodPublication).where(
+        NeighborhoodPublication.epi_year == epi_year, NeighborhoodPublication.block == block))
+
+
+# ---------------------------------------------------------------- acciones del admin
+
+def list_publications(db: Session, config: dict) -> dict:
+    """Bloques con algún caso activo, los publicados y el actual, del más reciente al más antiguo. Tres consultas."""
+    today = argentina_today()
+    threshold = config["min_count"]
+    neighborhoods = neighborhood_rows(db)
+    cases = block_cases(db)
+    publications = {(row.epi_year, row.block): row for row in db.scalars(select(NeighborhoodPublication))}
+    keys = set(cases) | set(publications)
+    current = current_block(today)
+    if current is not None:
+        keys.add((current.epi_year, current.block))
+    blocks = [
+        _block_out(block_period(*key), today, cases.get(key, BlockCases()), publications.get(key), neighborhoods, threshold)
+        for key in sorted(keys, reverse=True)
+    ]
+    return {"enabled": config["enabled"], "threshold": threshold, "blocks": blocks}
+
+
+def publish(db: Session, admin: User, config: dict, epi_year: int, block: int, show_ranking: bool) -> dict:
+    """Crea la foto del bloque o reemplaza la existente; la auditoría va en la misma transacción."""
+    if not config["enabled"]:
+        raise HTTPException(status_code=409, detail=PUBLISHING_DISABLED)
+    neighborhoods = neighborhood_rows(db)
+    if not neighborhoods:
+        raise HTTPException(status_code=409, detail=NO_NEIGHBORHOODS)
+    today = argentina_today()
+    try:
+        period = started_block(epi_year, block, today)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    threshold = config["min_count"]
+    cases = block_cases(db, period).get((epi_year, block), BlockCases())
+    row = _publication(db, epi_year, block)
+    action = "update" if row is not None else "publish"
+    if row is None:
+        row = NeighborhoodPublication(epi_year=epi_year, block=block)
+        db.add(row)
+    row.through = through_of(period, today)
+    row.threshold = threshold
+    row.show_ranking = show_ranking
+    row.fictitious = cases.fictitious
+    row.items_json = public_items(neighborhoods, cases.by_neighborhood, threshold)
+    row.published_by = admin.id
+    row.published_at = utcnow()
+    db.add(NeighborhoodPublicationAudit(epi_year=epi_year, block=block, actor_id=admin.id, action=action))
+    db.commit()
+    db.refresh(row)
+    return _block_out(period, today, cases, row, neighborhoods, threshold)
+
+
+def withdraw(db: Session, admin: User, config: dict, epi_year: int, block: int) -> dict:
+    """Borra la foto del bloque. Funciona también con la publicación apagada."""
+    row = _publication(db, epi_year, block)
+    if row is None:
+        raise HTTPException(status_code=404, detail=NOT_PUBLISHED)
+    period = block_period(epi_year, block)
+    db.delete(row)
+    db.add(NeighborhoodPublicationAudit(epi_year=epi_year, block=block, actor_id=admin.id, action="withdraw"))
+    db.commit()
+    cases = block_cases(db, period).get((epi_year, block), BlockCases())
+    return _block_out(period, argentina_today(), cases, None, [], config["min_count"])
+
+
+def preview_payload(db: Session, config: dict, query: tuple[int, int] | None) -> dict:
+    """Lo que vería el público al publicar ahora, más las cantidades exactas sólo para el equipo."""
+    today = argentina_today()
+    if query is None:
+        period = current_block(today)
+        if period is None:
+            raise HTTPException(status_code=422, detail=NO_CURRENT_BLOCK)
+    else:
+        try:
+            period = started_block(*query, today)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+    threshold = config["min_count"]
+    neighborhoods = neighborhood_rows(db)
+    cases = block_cases(db, period).get((period.epi_year, period.block), BlockCases())
+    names = {neighborhood_id: (code, name) for neighborhood_id, code, name in neighborhoods}
+    internal = sorted(
+        ({"code": names[neighborhood_id][0], "name": names[neighborhood_id][1], "cases": count}
+         for neighborhood_id, count in cases.by_neighborhood.items() if neighborhood_id in names),
+        key=lambda item: (-item["cases"], item["name"].casefold(), item["code"]),
     )
     return {
-        "period": period_out(period),
-        "updated_at": updated_at,
+        "period": period_out(period, through_of(period, today)),
+        "updated_at": as_utc(utcnow()).isoformat(),
         "threshold": threshold,
-        "classes": classes,
-        "published": False,
-        "flag": flag,
-        "fictitious": fictitious_counted_cases(db, period),
-        "pending": [dict(item) for item in PENDING],
-        "unassigned_cases": unassigned,
-        "items": items,
+        "show_ranking": True,
+        "classes": count_classes(threshold),
+        "fictitious": cases.fictitious,
+        "items": public_items(neighborhoods, cases.by_neighborhood, threshold),
+        "total_cases": cases.assigned,
+        "unassigned_cases": cases.unassigned,
+        "internal_counts": internal,
     }
 
 
-def fictitious_counted_cases(db: Session, period: Period) -> bool:
-    """Hay algún caso ficticio contado en el período (activo y con barrio): la vista previa lo marca como ficticio."""
-    count = db.scalar(
-        select(func.count()).select_from(ConfirmedCase).where(
-            ConfirmedCase.status == "activo",
-            ConfirmedCase.neighborhood_id.is_not(None),
-            ConfirmedCase.confirmed_on >= period.start,
-            ConfirmedCase.confirmed_on <= period.end,
-            ConfirmedCase.is_fictitious.is_(True),
-        )
-    )
-    return bool(count)
+# ---------------------------------------------------------------- respuesta pública
+
+def public_payload(db: Session, query: tuple[int, int] | None) -> dict:
+    """La foto publicada del bloque pedido, o la más reciente. Lee sólo `neighborhood_publications`.
+
+    Las clases se calculan con el umbral guardado en la foto, no con el actual. No expone quién publicó.
+    """
+    published = [tuple(row) for row in db.execute(
+        select(NeighborhoodPublication.epi_year, NeighborhoodPublication.block)
+        .order_by(NeighborhoodPublication.epi_year.desc(), NeighborhoodPublication.block.desc())
+    ).all()]
+    if not published:
+        raise HTTPException(status_code=404, detail=NO_PUBLICATIONS)
+    key = query or published[0]
+    row = _publication(db, *key) if key in published else None
+    if row is None:
+        raise HTTPException(status_code=404, detail=NOT_PUBLISHED)
+    return {
+        "period": period_out(block_period(row.epi_year, row.block), row.through),
+        "updated_at": as_utc(row.published_at).isoformat(),
+        "threshold": row.threshold,
+        "show_ranking": row.show_ranking,
+        "classes": count_classes(row.threshold),
+        "fictitious": row.fictitious,
+        "items": row.items_json,
+        "published_blocks": [{"epi_year": year, "block": block} for year, block in published],
+    }

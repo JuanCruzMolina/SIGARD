@@ -526,3 +526,42 @@ class CaseImportRow(Base):
     # {"<columna>": {"v": valor normalizado o null, "bad": motivo o null}}; la columna es la del archivo.
     cells_json: Mapped[dict] = mapped_column(JSON, nullable=False)
     neighborhood_id: Mapped[int | None] = mapped_column(ForeignKey("neighborhoods.id"), nullable=True)
+
+
+class NeighborhoodPublication(Base):
+    """Foto publicada del mapa por barrio para un bloque de 4 SE. `items_json` guarda sólo lo público: `cases` es un
+    entero desde el umbral, 0 sin casos o null por debajo del umbral; nunca una cantidad entre 1 y umbral−1."""
+
+    __tablename__ = "neighborhood_publications"
+    __table_args__ = (
+        UniqueConstraint("epi_year", "block", name="uq_neighborhood_publications_block"),
+        CheckConstraint("block >= 1 AND block <= 13", name="neighborhood_publications_block_check"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    epi_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    block: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Último día con datos: el menor entre el día de publicación y el fin del bloque.
+    through: Mapped[date] = mapped_column(Date, nullable=False)
+    threshold: Mapped[int] = mapped_column(Integer, nullable=False)
+    show_ranking: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    fictitious: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    items_json: Mapped[list] = mapped_column(JSON, nullable=False)
+    published_by: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class NeighborhoodPublicationAudit(Base):
+    """Publicar, actualizar o despublicar un bloque. Se escribe en la misma transacción que la acción."""
+
+    __tablename__ = "neighborhood_publication_audit"
+    __table_args__ = (
+        CheckConstraint("action IN ('publish', 'update', 'withdraw')", name="neighborhood_publication_audit_action_check"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    epi_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    block: Mapped[int] = mapped_column(Integer, nullable=False)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
+    action: Mapped[str] = mapped_column(String(10), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)

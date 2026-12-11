@@ -278,3 +278,13 @@ class WeatherOut(BaseModel):
     humidity_mean: float
     source: str
     updated_at: datetime
+
+
+class PublicationCreate(BaseModel):
+    """Publicar o actualizar la foto pública de un bloque de 4 SE del mapa por barrio."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    epi_year: int
+    block: int = Field(ge=1, le=13)
+    show_ranking: bool

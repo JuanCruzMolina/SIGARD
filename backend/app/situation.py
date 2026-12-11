@@ -16,7 +16,7 @@ from .database import get_db
 from .epi_calendar import CALENDAR_VERSION, EpiCalendarError, epi_week as calendar_week, epi_week_bounds, verified_until
 from .geo_utils import geojson_column, locate_neighborhood, parse_geojson
 from .models import CaseImportBatch, ConfirmedCase, ConfirmedCaseAudit, Neighborhood, User, WeeklyWeather, utcnow
-from .neighborhood_counts import FLAG_FIXTURE, Period, admin_preview_payload, neighborhood_period
+from . import neighborhood_counts
 from .reports import inside_city
 from .schemas import clean_anonymous_text
 from .security import get_current_admin
@@ -31,6 +31,7 @@ from .situation_schemas import (
     EpiWeekCasesList,
     NeighborhoodItem,
     NeighborhoodLocate,
+    PublicationCreate,
     WeatherOut,
     WeatherUpsert,
     YearCaseList,
@@ -521,19 +522,41 @@ def _last_load(db: Session) -> dict | None:
     return {"at": created_at, "origin": origin, "rows": rows}
 
 
-# ---------------------------------------------------------------- vista previa del mapa público por barrio
+# ---------------------------------------------------------------- publicación del mapa por barrio
+
+@router.get("/publications")
+def list_neighborhood_publications(request: Request, db: Session = Depends(get_db), _: User = Depends(get_current_admin)):
+    """Bloques publicables con su estado de publicación (`outdated` si hay cambios sin publicar)."""
+    return neighborhood_counts.list_publications(db, request.app.state.public_neighborhood_counts)
+
+
+@router.post("/publications")
+def publish_neighborhood_block(
+    payload: PublicationCreate, request: Request, db: Session = Depends(get_db), admin: User = Depends(get_current_admin)
+):
+    """Publica la foto del bloque o reemplaza la existente. Con la publicación apagada responde 409."""
+    return neighborhood_counts.publish(
+        db, admin, request.app.state.public_neighborhood_counts, payload.epi_year, payload.block, payload.show_ranking
+    )
+
+
+@router.delete("/publications/{epi_year}/{block}")
+def withdraw_neighborhood_block(
+    epi_year: int, block: int, request: Request, db: Session = Depends(get_db), admin: User = Depends(get_current_admin)
+):
+    """Despublica el bloque. 404 si no estaba publicado; funciona también con la publicación apagada."""
+    return neighborhood_counts.withdraw(db, admin, request.app.state.public_neighborhood_counts, epi_year, block)
+
 
 @router.get("/public-preview")
 def neighborhood_public_preview(
     request: Request,
     _: User = Depends(get_current_admin),
-    period: Period = Depends(neighborhood_period),
+    query: tuple[int, int] | None = Depends(neighborhood_counts.block_query),
     db: Session = Depends(get_db),
 ):
-    """Lo que vería el público con los datos internos reales. Nunca publica: `published` es siempre false."""
-    config = request.app.state.public_neighborhood_counts
-    flag = "fixture" if config["mode"] == FLAG_FIXTURE else "off"
-    return admin_preview_payload(db, period, config["min_count"], flag, as_utc(utcnow()).isoformat())
+    """Lo que vería el público al publicar ahora, más las cantidades exactas sólo para el equipo."""
+    return neighborhood_counts.preview_payload(db, request.app.state.public_neighborhood_counts, query)
 
 
 # ---------------------------------------------------------------- clima

@@ -18,7 +18,7 @@ deployment never mount those routes or open the artifacts. There is no other lau
 
 Schema: the ORM metadata (same as the demo); the Alembic chain needs PostGIS and
 remains the path for managed installations (migration 20261114_06). `create_all` does not add
-columns to existing tables, so `upgrade_local_schema` applies the case-import migrations (deletion and
+columns to existing tables (it does create new ones, such as the neighborhood publications), so `upgrade_local_schema` applies the case-import migrations (deletion and
 sample-date origin) to an older persistent SQLite on start.
 """
 import argparse
@@ -123,10 +123,11 @@ def build_app(database_path):
 
     # A new secret per process: sessions end when the local API stops. The only inherited
     # option is the explicit opt-in to the generated fictional "Actividad registrada" package.
+    # The neighborhood map publication is always "on" here, without reading the environment.
     activity = "fixture" if os.environ.get("SIGARD_PUBLIC_ACTIVITY") == "fixture" else None
     settings = LocalSettings(secret_key=secrets.token_urlsafe(48), database_url=database_url, auto_create_schema=True,
                              cors_origins=ORIGIN, admin_bootstrap_email=None, admin_bootstrap_password=None,
-                             sigard_public_activity=activity)
+                             sigard_public_activity=activity, sigard_public_neighborhood_counts="on")
     config.get_settings = lambda: settings
     from app.main import app  # built with the settings above
 

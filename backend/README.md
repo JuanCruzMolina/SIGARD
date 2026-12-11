@@ -77,7 +77,7 @@ GET   /api/v1/public/metadata
 GET   /api/v1/public/activity          (404 salvo autorización privada; ver docs/actividad-registrada-publica.md)
 GET   /api/v1/public/prevention
 GET   /api/v1/public/neighborhoods
-GET   /api/v1/public/neighborhood-counts (404 salvo SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS=fixture; sólo ficticio)
+GET   /api/v1/public/neighborhood-counts (404 salvo SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS=on y un bloque publicado)
 POST  /api/v1/citizen-reports
 GET   /api/v1/citizen-reports/status/{tracking_code}
 POST  /api/v1/geocoding/address
@@ -117,6 +117,9 @@ GET   /api/v1/admin/situation/imports/{batch_id}/errors.csv
 GET   /api/v1/admin/situation/imports/{batch_id}/withdrawal
 DELETE /api/v1/admin/situation/imports/{batch_id}
 GET   /api/v1/admin/situation/public-preview
+GET   /api/v1/admin/situation/publications
+POST  /api/v1/admin/situation/publications
+DELETE /api/v1/admin/situation/publications/{epi_year}/{block}
 ```
 
 Los endpoints epidemiológicos públicos leen exclusivamente el lote marcado
@@ -163,30 +166,41 @@ cd backend
 La importación valida todo el archivo antes de escribir y es idempotente por `code`. Procedencia y
 límites de la digitalización: [docs/barrios-dgeyc-2025.md](../docs/barrios-dgeyc-2025.md).
 
-### Conteos por barrio (Situación actual, Iteración D)
+### Publicación del mapa por barrio
 
-Código: `app/neighborhood_counts.py` (lógica, períodos y clases), `app/public_neighborhood_counts.py` (ruta pública) y
-`GET /api/v1/admin/situation/public-preview` en `app/situation.py`. Decisiones y pendientes: SPEC §9.
+Código: `app/neighborhood_counts.py` (bloques, clases, cálculo y fotos), `app/public_neighborhood_counts.py` (ruta
+pública) y las rutas admin de `app/situation.py`. Migración `20261211_01` (`neighborhood_publications`,
+`neighborhood_publication_audit`). Decisiones: `docs/specs/publicacion-mapa-barrios.md`.
 
-- **Flag.** `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS`, apagado por defecto. Sólo el literal `fixture` cambia algo: con él,
-  la ruta pública sirve conteos **ficticios** deterministas sobre los barrios de `neighborhoods` y **nunca** lee casos.
-  Cualquier otro valor, incluido `real`, deja la ruta en 404 (`La vista de conteos por barrio no está habilitada`).
-  Un modo real no está implementado.
-- **Umbral.** `SIGARD_PUBLIC_MIN_COUNT`, entero de 3 a 50 (5 por defecto; con 2, «Menos de 2» equivale a exactamente 1 caso). Fuera de ese rango la aplicación no arranca.
-- **Períodos.** `period=block` (por defecto) con `epi_year` y `block` (1–13), o `period=week` con `epi_year` y `epi_week`.
-  Los bloques son de 4 SE fijas sin solapamiento; el bloque 13 incluye la SE 53 si el año la tiene. Fechas del calendario
-  `ar-snvs-2020-2026-v1`. Sin parámetros se usa el último bloque cerrado según hoy (Argentina): cerrado significa que su
-  sábado final es anterior a hoy. Un período que todavía no cerró, un año fuera del calendario o un parámetro desconocido
-  responden 422.
-- **Respuesta pública.** `period`, `updated_at`, `threshold`, `classes` (`[{code, label, min, max}]`, leyenda en orden
-  ascendente), `fictitious`, `notice` e `items` (`[{code, name, class, rank}]`, ordenados por clase descendente y luego
-  por nombre). Sin conteos exactos, coordenadas ni ids internos. `Cache-Control: public, max-age=300`.
+- **Interruptor.** `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS`, apagado por defecto. Sólo el literal `on` habilita publicar y
+  servir las fotos; cualquier otro valor, incluido `fixture`, deja la ruta pública en 404 y `POST /publications` en 409.
+  `alerts_local.py` (`npm run dev`) lo fija en `on` sin leer el entorno. El modo `fixture` (conteos inventados) se retiró.
+- **Umbral.** `SIGARD_PUBLIC_MIN_COUNT`, entero de 3 a 50 (5 por defecto). Fuera de ese rango la aplicación no arranca.
+- **Bloques.** 4 SE fijas sin solapamiento; el bloque 13 incluye la SE 53 si el año la tiene. Fechas del calendario
+  `ar-snvs-2020-2026-v1`. Se publica un bloque histórico o el que está en curso (`through` = el menor entre hoy en
+  Argentina y el fin del bloque; `partial` si es anterior al fin); uno que todavía no empezó responde 422.
+- **Cálculo.** Casos `activo` con barrio, por `confirmed_on`. Ítem `{code, name, class, cases, rank}`: `cases` es la
+  cantidad desde el umbral, 0 sin casos y `null` entre 1 y U−1. Orden: cantidad descendente y nombre; después los
+  `null` sólo por nombre y código (el orden no delata su cantidad); al final los de 0 casos. No se publica el total de
+  la ciudad.
+- **Admin** (`get_current_admin`, `Cache-Control: no-store`).
+  - `GET /publications` → `{enabled, threshold, blocks}`: bloques con casos activos, los publicados y el actual, del
+    más reciente al más antiguo, con `cases` (con barrio), `unassigned_cases` y `publication` (`null` o
+    `{published_at, through, show_ranking, outdated}`). `outdated` si al republicar cambiarían los ítems, el umbral, la
+    marca de ficticio o el paso de parcial a completo. Fuera del calendario validado responde sin bloque actual.
+  - `POST /publications` `{epi_year, block, show_ranking}` → crea o reemplaza la foto. 409 con la publicación apagada
+    o sin barrios cargados.
+  - `DELETE /publications/{epi_year}/{block}` → despublica; 404 si no estaba publicado. Funciona también apagada.
+  - `GET /public-preview[?epi_year&block]` → la respuesta pública con los datos actuales (sin parámetros, el bloque
+    en curso) más `total_cases`, `unassigned_cases` e `internal_counts` exactos, sólo para el equipo.
+  - Publicar, actualizar y despublicar dejan una fila en `neighborhood_publication_audit` en la misma transacción.
+- **Pública.** `GET /api/v1/public/neighborhood-counts[?epi_year&block]` → `{period, updated_at, threshold,
+  show_ranking, classes, fictitious, items, published_blocks}`; sin parámetros, el bloque publicado más reciente. Lee
+  sólo `neighborhood_publications`: nunca consulta casos ni expone quién publicó. Las clases usan el umbral guardado en
+  la foto. 404 apagada (antes de validar parámetros y sin abrir la base), sin publicaciones o con un bloque no
+  publicado; parámetros incompletos o desconocidos, 422. `Cache-Control: no-cache`.
 - **Clases.** `sin_casos` (0), `menos_del_umbral` (1 a U−1; el rótulo es «Menos de U») y bandas desde U: con U=5,
-  `5-10`, `11-20`, `21+`; con U=8, `8-10`, `11-20`, `21+`; con U=12, `12-20`, `21+`; con U=25, `25+`. El código es estable
-  aunque cambie U; el rótulo y los límites viajan en `classes`.
-- **Vista previa admin.** Misma agregación con casos `activo` reales, mismo umbral y clases. Devuelve `published: false`,
-  `flag` (`off` o `fixture`), `pending` (autorización, umbral definitivo, población mínima, licencia DGEyC y PostGIS sin
-  verificar), `unassigned_cases` (casos del período sin barrio, sólo admin) e `items` con `rank`. Sin conteos exactos.
+  `5-10`, `11-20`, `21+`; con U=8, `8-10`, `11-20`, `21+`; con U=12, `12-20`, `21+`; con U=25, `25+`.
 
 Código de clase `menos_del_umbral` y no `menos_de_5`: el código no depende del umbral y el rótulo sí.
 

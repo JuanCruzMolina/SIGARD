@@ -23,8 +23,8 @@ class Settings(BaseSettings):
     sigard_public_activity: str | None = None
     public_activity_dir: str | None = None
     public_activity_authorization: str | None = None
-    # Conteos públicos por barrio (Situación actual, Iteración D): apagados salvo el literal "fixture", que sirve
-    # sólo conteos ficticios. Cualquier otro valor, incluido "real", queda apagado: no hay modo real implementado.
+    # Publicación del mapa por barrio: habilitada sólo con el literal "on". Cualquier otro valor, incluido "fixture",
+    # la deja apagada (la ruta pública responde 404 y el admin no puede publicar).
     sigard_public_neighborhood_counts: str | None = None
     # Umbral de publicación: por debajo de este número de casos el barrio se muestra como «Menos de N».
     # Mínimo 3: con U=2 «Menos de 2» equivale a exactamente 1 caso (conteo exacto publicado).
