@@ -6,9 +6,9 @@ Aprobado por el responsable el 11/12/2026. Roles y ciclo de trabajo: `.claude/sk
 
 | # | Tarea | Modelo | Estado |
 |---|---|---|---|
-| D | Diseño en FigCraft | Opus | en curso |
+| D | Diseño en FigCraft | Opus | aprobado (11/12/2026) |
 | 1 | Retirar las dos vistas | Sonnet medio | pendiente |
-| 2 | Diseño nuevo del módulo | Haiku alto | pendiente (espera el diseño aprobado) |
+| 2 | Diseño nuevo del módulo | Haiku alto | pendiente |
 | 3 | Buscador, ranking conectado y enlace compartible | Sonnet medio | pendiente |
 | 4 | Documentación y regresión | Haiku alto | pendiente |
 
@@ -56,22 +56,35 @@ Problemas de la pantalla actual, revisada en el navegador con cantidades fictici
 | Celular | Una columna: encabezado, buscador, mapa, tarjeta del barrio, ranking y notas. Controles de 44 px y sin desborde a 375 px. |
 | Cargas y errores | Espacio reservado mientras carga. Se mantienen «Reintentar» y los avisos de período. Sin animaciones si el sistema pide movimiento reducido. |
 
-## Fase 2 · Diseño (chat orquestador, antes de construir)
+## Fase 2 · Diseño aprobado
 
-Archivo nuevo `C:\Users\santi\FigCraft-Designs\mapa-publico-barrios.figcraft`, con la forma real de los barrios y cantidades ficticias. Tipografía y colores de `App.css`.
+Aprobado por el responsable el 11/12/2026, con el botón «Copiar enlace a este barrio» incluido. Única referencia visual: `C:\Users\santi\FigCraft-Designs\mapa-publico-barrios.figcraft`, página «Mapa público por barrio». Usa la forma real de los barrios y cantidades ficticias.
 
-1. Escritorio 1440 con datos.
-2. Escritorio con un barrio elegido.
-3. Buscador abierto, con resultados y sin resultados.
-4. Celular 390 con datos y con un barrio elegido.
-5. Sin publicaciones, en escritorio y celular.
+| Frame | Qué define |
+|---|---|
+| 01 Escritorio · con datos | Distribución a 1440 px, leyenda, ranking y notas |
+| 02 Escritorio · barrio elegido | Tarjeta del barrio, fila resaltada y acercamiento |
+| 03 Escritorio · sin publicaciones | Límites, buscador y mensaje |
+| 04, 05 y 06 Celular | Lo mismo a 390 px |
+| 07 y 08 Buscador | Lista abierta, con y sin resultados |
+| 09, 10 y 11 Tarjeta | «Menos de 5», «Sin casos» y sin publicaciones |
 
-La construcción del diseño empieza sólo con la aprobación de estas pantallas por el responsable. La tarea 1 no depende de ellas.
+**Medidas y reglas para construirlo**
+
+- **Distribución:** desde 1024 px, mapa flexible y panel de 350 px con separación de 18 px, los dos de 692 px de alto. Por debajo, una columna en este orden: encabezado, buscador, tarjeta, mapa, leyenda, ranking y notas. Mapa de 380 px de alto en celular. La vista previa del admin usa siempre una columna.
+- **Panel:** buscador, tarjeta y pie fijos; la lista del ranking se desplaza adentro si no entra. Sin publicaciones, el panel mide lo que su contenido.
+- **Encuadre:** `zoomSnap: 0.25` para que la ciudad llene el marco. Al elegir un barrio, `maxZoom` 15, para que se vean los vecinos.
+- **Calles:** OpenStreetMap con menos saturación, por CSS sobre la capa de calles. La atribución sigue visible.
+- **Colores:** «Sin casos» `#e3eae7` liso con borde `#a9bcb7`, sin trama. «Menos de 5» `#fdf0cf` con puntos. Las bandas siguen usando `RAMP`. Barrio elegido: borde `#082b2e` de 3,5 px. Sin publicaciones: relleno blanco translúcido y borde `#5f7f7c`.
+- **Leyenda:** de mayor a menor, dentro del mapa en escritorio y debajo en celular. Rótulos a partir de `min` y `max` de cada clase: «21 o más», «11 a 20», «5 a 10», «Menos de 5» y «Sin casos».
+- **Ranking:** posición, nombre y cantidad en una línea, con la barra debajo en el color de su clase en el mapa. Fila de 44 px como mínimo. Fila elegida: fondo `--mint` y borde `--teal`.
+- **Fechas:** rango del período, actualización y aviso «Datos parciales hasta…» en una línea. Si los datos son ficticios, su aviso va en el mismo lugar.
+- **Notas:** «Qué muestra», «Cómo leerlo» (texto de `RANKING_NOTE`) y «Límites de barrio», con «Ver como tabla» en el encabezado de la tarjeta.
 
 ## Tareas (de a una, con un commit local cada una)
 
 ### 1. Retirar las dos vistas · Sonnet medio
-- **Archivos:** `frontend/src/pages/Mapa.jsx`, `AdminSituacionPublico.jsx` (enlace a `/mapa`), `frontend/src/App.jsx`, `App.css`, `components/SigardComponents.jsx`, `services/sigardData.js`; pruebas `local-entry`, `public-map`, `public-home`, `situation-public` y, si cambia su import, `experimental-results` en `frontend/security/`; scripts `situation-public`, `public-home`, `admin-accounts`, `demo-flow`, `performance` y `predictive` `.browser.mjs`.
+- **Archivos:** `frontend/src/pages/Mapa.jsx`, `AdminSituacionPublico.jsx` (enlace a `/mapa`), `frontend/src/App.jsx`, `App.css`, `components/SigardComponents.jsx`, `services/sigardData.js`; pruebas `local-entry`, `public-map`, `public-home`, `situation-public` y, si cambia su import, `experimental-results` en `frontend/security/`; scripts `situation-public`, `public-home`, `admin-accounts`, `demo-flow` y `predictive` `.browser.mjs`.
 - **Contrato:**
   - `Mapa` recibe sólo `predictiveLink` y muestra `PageIntro` y `PublicNeighborhoods`. `App` ya no carga datos por radio ni guarda semana de corte.
   - `sigardData.js` queda con los formateadores y colores que usan otros componentes. Se quitan `loadSigardData`, `getSelectedWeek`, `getSelectedPrediction`, `getExperimentalCollection` y `getDisclaimer`.
@@ -98,6 +111,7 @@ La construcción del diseño empieza sólo con la aprobación de estas pantallas
 - **Contrato:**
   - Funciones puras en `publicNeighborhoods.mjs`: `searchNeighborhoods(names, text, limit)`, `readMapParams(search)` y `writeMapParams(search, {periodo, barrio})`.
   - Buscador con patrón ARIA combobox (flechas, Enter, Escape).
+  - «Copiar enlace a este barrio» copia la dirección con período y barrio, y confirma «Enlace copiado». Si el navegador no permite copiar, muestra la dirección para copiarla a mano. No aparece en la vista previa del admin.
   - `NeighborhoodMap` recibe `initialSelected` y `onSelectedChange`, opcionales. Sólo `PublicNeighborhoods` escribe la dirección, con `replace`.
   - `periodo` usa la clave existente `periodKey` («2030-4») y `resolvePeriodChange`. «Ver en el mapa público» abre el bloque elegido en el admin.
 - **Aceptación:**
