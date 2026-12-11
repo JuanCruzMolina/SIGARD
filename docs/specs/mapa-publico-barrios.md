@@ -1,0 +1,124 @@
+# Mapa público: sólo barrios, con diseño nuevo
+
+Aprobado por el responsable el 11/12/2026. Roles y ciclo de trabajo: `.claude/skills/orquestador/SKILL.md`.
+
+## Estado
+
+| # | Tarea | Modelo | Estado |
+|---|---|---|---|
+| D | Diseño en FigCraft | Opus | en curso |
+| 1 | Retirar las dos vistas | Sonnet medio | pendiente |
+| 2 | Diseño nuevo del módulo | Haiku alto | pendiente (espera el diseño aprobado) |
+| 3 | Buscador, ranking conectado y enlace compartible | Sonnet medio | pendiente |
+| 4 | Documentación y regresión | Haiku alto | pendiente |
+
+## Contexto
+
+`/mapa` ofrece tres vistas: «Contexto territorial», «Simulación espacial» y «Barrios». Las dos primeras muestran datos sintéticos por radio y ya no hacen falta: los casos publicados por barrio son el contenido real del módulo.
+
+Problemas de la pantalla actual, revisada en el navegador con cantidades ficticias:
+
+- Hay cuatro franjas de controles y texto antes del mapa.
+- El ranking queda al final de una columna de 300 px.
+- La trama de «Sin casos» cubre casi toda la ciudad y compite con los barrios que sí tienen casos.
+- Para consultar un barrio hay que recorrer una lista de 296 nombres en mayúsculas.
+- Antes de mostrar nada se descargan unos 2,7 MB de datos por radio.
+
+**Resultado buscado.** `/mapa` abre directo en «Casos de dengue por barrio», con el mapa, el buscador y el ranking a la vista.
+
+## Decisiones del responsable (11/12/2026)
+
+1. **Eliminación:** se van las dos vistas y todo su código en el frontend público. Se conservan los archivos de `frontend/public/data` y las rutas de API, porque los usan Administración, los resultados A/B y el importador.
+2. **Distribución:** mapa grande con panel lateral (buscador y ranking), leyenda sobre el mapa y notas abajo.
+3. **Sin publicaciones o sin API:** límites de los barrios y buscador activos, mensaje «Todavía no hay datos publicados» y enlace a Ayuda y reportes.
+4. **Mejoras:** buscador de barrio, ranking conectado al mapa y enlace compartible.
+5. **Se saca** la tarjeta «Capas del mapa».
+6. **Nombres con mayúscula inicial** en la vista pública. No cambia el dato ni se agregan tildes que la fuente no trae.
+7. **Aviso del módulo predictivo:** sólo aparece al entrar con un enlace viejo del visor.
+
+**Decisiones de implementación**
+- `/mapa?ver=barrios` sigue funcionando: abre la misma pantalla que `/mapa`.
+- La vista previa de `/admin/situacion/publico` usa el mismo componente y toma el diseño nuevo, en una columna y sin tocar la dirección.
+- El pie de `/mapa` deja de mostrar «Último corte epidemiológico» y «Fuente técnica», que pertenecían a las vistas eliminadas.
+- No cambian la API, los umbrales, la base ni lo que se publica. Sigue sin mostrarse el total de la ciudad.
+
+## Comportamiento
+
+| Elemento | Comportamiento |
+|---|---|
+| Encabezado | Título «Casos de dengue por barrio», una línea de explicación y el selector «Período» (texto fijo si hay uno solo). Debajo: fechas del período, actualización y, si corresponde, «Datos parciales hasta…». |
+| Mapa | Unos 620 px de alto en escritorio. Calles atenuadas, «Sin casos» en un neutro liso y color sólo para los barrios con casos. «Menos de 5» conserva los puntos, para no depender sólo del color. Leyenda dentro del marco del mapa. |
+| Buscador | Se escribe parte del nombre, sin importar mayúsculas ni tildes, y se elige con mouse, dedo o teclado. Sin resultados, lo dice. Un botón limpia la elección. |
+| Barrio elegido | Tarjeta con nombre, cantidad o «Menos de 5 casos registrados», período y nota si su límite está en revisión. El mapa se acerca y lo resalta. |
+| Ranking | Los primeros 10 con barra proporcional y «Ver ranking completo». Cada fila es un botón que elige el barrio. Incluye «N de 296 barrios con casos registrados». Los de «Menos de 5» van al final, por orden alfabético. |
+| Enlace | `/mapa?periodo=2030-4&barrio=<codigo>` se actualiza al elegir, sin recargar ni llenar el historial. Un barrio desconocido se ignora; un período no publicado abre el más reciente con el aviso actual. |
+| Notas | «Sobre estos datos», al pie: origen, privacidad y límites aproximados. «Ver como tabla» se mantiene. |
+| Celular | Una columna: encabezado, buscador, mapa, tarjeta del barrio, ranking y notas. Controles de 44 px y sin desborde a 375 px. |
+| Cargas y errores | Espacio reservado mientras carga. Se mantienen «Reintentar» y los avisos de período. Sin animaciones si el sistema pide movimiento reducido. |
+
+## Fase 2 · Diseño (chat orquestador, antes de construir)
+
+Archivo nuevo `C:\Users\santi\FigCraft-Designs\mapa-publico-barrios.figcraft`, con la forma real de los barrios y cantidades ficticias. Tipografía y colores de `App.css`.
+
+1. Escritorio 1440 con datos.
+2. Escritorio con un barrio elegido.
+3. Buscador abierto, con resultados y sin resultados.
+4. Celular 390 con datos y con un barrio elegido.
+5. Sin publicaciones, en escritorio y celular.
+
+La construcción del diseño empieza sólo con la aprobación de estas pantallas por el responsable. La tarea 1 no depende de ellas.
+
+## Tareas (de a una, con un commit local cada una)
+
+### 1. Retirar las dos vistas · Sonnet medio
+- **Archivos:** `frontend/src/pages/Mapa.jsx`, `AdminSituacionPublico.jsx` (enlace a `/mapa`), `frontend/src/App.jsx`, `App.css`, `components/SigardComponents.jsx`, `services/sigardData.js`; pruebas `local-entry`, `public-map`, `public-home`, `situation-public` y, si cambia su import, `experimental-results` en `frontend/security/`; scripts `situation-public`, `public-home`, `admin-accounts`, `demo-flow`, `performance` y `predictive` `.browser.mjs`.
+- **Contrato:**
+  - `Mapa` recibe sólo `predictiveLink` y muestra `PageIntro` y `PublicNeighborhoods`. `App` ya no carga datos por radio ni guarda semana de corte.
+  - `sigardData.js` queda con los formateadores y colores que usan otros componentes. Se quitan `loadSigardData`, `getSelectedWeek`, `getSelectedPrediction`, `getExperimentalCollection` y `getDisclaimer`.
+  - `SigardComponents.jsx` pierde `TemporalControls`, `MethodNotice` y las ramas `context` y `simulation`. `TerritorialMap` sigue igual para el visor predictivo.
+  - `predictiveLink` se pasa sólo si la dirección trae parámetros del visor (`hasViewerParams`).
+- **Aceptación:**
+  - [ ] `/mapa`, `/mapa?ver=barrios` y cualquier otro valor de `ver` abren Barrios. No quedan botones de vista, semana de corte ni textos de simulación.
+  - [ ] `/mapa` no pide `/data/territorial_context.geojson`, `experimental_spatial_history.geojson` ni `/api/v1/public/weeks`.
+  - [ ] El mapa de un reporte y el visor predictivo funcionan igual. Los enlaces viejos con sesión siguen redirigiendo.
+- **Verificación:** `npm.cmd --prefix frontend run` con `test:public-map`, `test:research`, `test:public-home`, `test:situation`, `test:security`, `lint`, `build` y `test:situation:public:browser` (con Edge).
+
+### 2. Diseño nuevo del módulo · Haiku alto
+- **Archivos:** `components/NeighborhoodMap.jsx` y `.css`, `PublicNeighborhoods.jsx`, `pages/Mapa.jsx`, `services/publicNeighborhoods.mjs`, `App.css`; pruebas `public-map` y `situation-public`, y `situation-public.browser.mjs`.
+- **Contrato:** encabezado, mapa, leyenda, panel con ranking, notas, estado sin datos y celular según los frames aprobados. Función pura `displayName(name)` para los nombres (conserva romanos, siglas como «CEF» y «RI MEC» e iniciales). Se reutilizan `rankingEntries`, `legendEntries`, `casesText`, `tableRows` y `classStyle`. El selector de barrio actual queda hasta la tarea 3.
+- **Aceptación:**
+  - [ ] Coincide con los frames a 1440 y 390 px, sin desborde a 375 px. Contraste AA y foco visible.
+  - [ ] Sin publicaciones se ven los límites, el mensaje y el enlace a Ayuda y reportes.
+  - [ ] La vista previa del admin funciona con el diseño nuevo, en una columna.
+  - [ ] Nunca aparece una cantidad de 1 a 4.
+- **Verificación:** `test:public-map`, `test:situation`, `lint`, `build` y `test:situation:public:browser`.
+
+### 3. Buscador, ranking conectado y enlace compartible · Sonnet medio
+- **Archivos:** los de la tarea 2 más `NeighborhoodSearch.jsx` (nuevo) y `AdminSituacionPublico.jsx`.
+- **Contrato:**
+  - Funciones puras en `publicNeighborhoods.mjs`: `searchNeighborhoods(names, text, limit)`, `readMapParams(search)` y `writeMapParams(search, {periodo, barrio})`.
+  - Buscador con patrón ARIA combobox (flechas, Enter, Escape).
+  - `NeighborhoodMap` recibe `initialSelected` y `onSelectedChange`, opcionales. Sólo `PublicNeighborhoods` escribe la dirección, con `replace`.
+  - `periodo` usa la clave existente `periodKey` («2030-4») y `resolvePeriodChange`. «Ver en el mapa público» abre el bloque elegido en el admin.
+- **Aceptación:**
+  - [ ] Elegir desde el buscador, el ranking o el mapa da el mismo resultado: resalta, acerca, muestra la tarjeta y actualiza la dirección.
+  - [ ] Abrir un enlace copiado restaura período y barrio. Valores inválidos no rompen la página ni activan el visor predictivo.
+  - [ ] Cambiar de período conserva el barrio elegido. Una respuesta tardía no pisa la última elección.
+  - [ ] Todo se puede usar con teclado, sin 296 paradas de Tab.
+- **Verificación:** la misma de la tarea 2, más `test:research`.
+
+### 4. Documentación y regresión · Haiku alto
+- **Archivos:** `docs/mvp-funcionalidades.md`, `docs/mvp-functional-status.md`, `docs/manuales/manual-administrador.md`, `manual-instalacion.md`, `docs/tecnica/arquitectura.md`, `limitaciones.md`, y una nota en `docs/specs/publicacion-mapa-barrios.md`.
+- **Aceptación:**
+  - [ ] Ningún documento vigente describe las dos vistas como disponibles en `/mapa`. Los históricos no se reescriben.
+  - [ ] Queda anotado que los archivos y rutas por radio se conservan, quién los usa, y que sin backend `/mapa` muestra sólo límites.
+- **Verificación:** `test:public-map`, `test:situation`, `test:research`, `test:public-home`, `test:backtest`, `test:admin`, `test:security`, `test:dev`, `lint`, `build`, `test:situation:public:browser`, `check_repository_security.py` y `git diff --check`.
+
+## Fuera de alcance
+
+Borrar archivos, rutas, tablas o el importador de datos por radio; tendencia entre períodos; cambios en la API, umbrales o publicación; renombrar barrios en la base; ML, Docker, PostGIS y despliegue.
+
+## Validación final
+
+1. En cada tarea se revisa el diff, se repite la prueba focalizada y, en la 2 y la 3, se comparan capturas ficticias contra los frames a 1440 y 390 px.
+2. El responsable prueba con sus datos en `npm run dev`: `/mapa`, cambio de período, búsqueda de un barrio, un clic en el ranking y un enlace copiado en otra pestaña.
