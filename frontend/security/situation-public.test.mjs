@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import {
   BELOW_THRESHOLD_FILL, NO_CASE_FILL, RAMP, WITHDRAWN_TEXT, applyPeriodOutcome, blockQuery, casesText, casesWithCount, classStyle,
-  escapeHtml, formatDay, hasBelowThreshold, itemCasesText, latestOnly, legendEntries, partialText, periodKey, publishedOptions, resolvePeriodChange,
+  displayName, escapeHtml, formatDay, periodDates, hasBelowThreshold, itemCasesText, latestOnly, legendEntries, partialText, periodKey, publishedOptions, resolvePeriodChange,
   REVIEW_NOTE, loadBoundaries, loadNeighborhoodCounts, periodLabel, periodText, rankingEntries, tableRows, tooltipHtml, updatedText, validateBoundaries, validateCounts,
 } from '../src/services/publicNeighborhoods.mjs'
 import {
@@ -25,10 +25,11 @@ const CASES_BY_CLASS = { sin_casos: 0, menos_del_umbral: null, '5-10': 7, '8-10'
 const item = (code, name, cls, rank, cases = CASES_BY_CLASS[cls]) => ({ code, name, class: cls, cases, rank })
 const PERIOD = { type: 'block', epi_year: 2026, block: 11, start: '2026-10-26', end: '2026-11-22', through: '2026-11-22', partial: false }
 
-test('clases con U=5: sin casos con trama, menos de U con puntos y las bandas en escala de claro a oscuro', () => {
+test('clases con U=5: sin casos liso, menos de U con puntos y las bandas en escala de claro a oscuro', () => {
   const classes = classesFor(5)
   assert.deepEqual(classes.map(c => c.code), ['sin_casos', 'menos_del_umbral', '5-10', '11-20', '21+'])
-  assert.deepEqual(classStyle('sin_casos', classes), { fill: NO_CASE_FILL, pattern: 'hatch' })
+  assert.deepEqual(classStyle('sin_casos', classes), { fill: NO_CASE_FILL, pattern: 'none' })
+  assert.equal(NO_CASE_FILL, '#e3eae7')
   assert.deepEqual(classStyle('menos_del_umbral', classes), { fill: BELOW_THRESHOLD_FILL, pattern: 'dots' })
   const bands = ['5-10', '11-20', '21+'].map(code => classStyle(code, classes))
   assert.deepEqual(bands.map(b => b.pattern), ['none', 'none', 'none'])
@@ -50,10 +51,35 @@ test('clase desconocida no rompe el mapa: relleno neutro sin trama', () => {
   assert.deepEqual(classStyle('clase-nueva', classesFor(5)), { fill: '#cfd8d5', pattern: 'none' })
 })
 
-test('leyenda sale de las clases de la API, en su orden y con sus rótulos', () => {
+test('leyenda: de mayor a menor, rótulos desde min y max, «Menos de N» y «Sin casos» al final', () => {
   const entries = legendEntries(classesFor(5))
-  assert.deepEqual(entries.map(e => e.label), ['Sin casos', 'Menos de 5', '5–10', '11–20', '21+'])
-  assert.equal(entries[0].style.pattern, 'hatch')
+  assert.deepEqual(entries.map(e => e.label), ['21 o más', '11 a 20', '5 a 10', 'Menos de 5', 'Sin casos'])
+  assert.equal(entries[3].style.pattern, 'dots')
+  assert.deepEqual(entries.at(-1).style, { fill: NO_CASE_FILL, pattern: 'none' })
+  assert.deepEqual(legendEntries(classesFor(8)).map(e => e.label), ['21 o más', '11 a 20', '8 a 10', 'Menos de 8', 'Sin casos'])
+  assert.deepEqual(legendEntries(classesFor(25)).map(e => e.label), ['25 o más', 'Menos de 25', 'Sin casos'])
+  // Una banda de un solo valor se rotula con ese valor.
+  const single = [{ code: 'sin_casos', label: 'Sin casos', min: 0, max: 0 }, { code: '10', label: '10', min: 10, max: 10 }]
+  assert.deepEqual(legendEntries(single).map(e => e.label), ['10', 'Sin casos'])
+  // El umbral no se escribe a mano: con otro valor, los rótulos cambian con él.
+  assert.ok(legendEntries(classesFor(12)).some(e => e.label === 'Menos de 12'))
+})
+
+test('nombres de barrio: mayúscula inicial, con romanos, siglas, iniciales y conectivas como se acordó', () => {
+  const cases = [
+    ['JOAQUIN V. GONZALEZ', 'Joaquin V. Gonzalez'], ['LOTEO ALTOS DEL NOA', 'Loteo Altos del NOA'], ['LA CAÑADA', 'La Cañada'],
+    ['RI MEC 15', 'RI MEC 15'], ['COOP. SANTA ROSA II', 'Coop. Santa Rosa II'], ['UNION Y FUERZA', 'Union y Fuerza'],
+    ['MONSEÑOR JOSÉ PIO CABRAL', 'Monseñor José Pio Cabral'], ['CONTINUACIÓN VIRGEN DE LOS CERROS', 'Continuación Virgen de los Cerros'],
+    ['CEF Nº 12 EL ALTO', 'CEF Nº 12 el Alto'], ['BARRIO SOEM IX', 'Barrio SOEM IX'], ['DE LA ROSA', 'De la Rosa'],
+  ]
+  for (const [raw, shown] of cases) assert.equal(displayName(raw), shown, raw)
+  assert.equal(displayName('Barrio A'), 'Barrio A', 'los nombres ya mixtos no cambian de forma')
+  assert.equal(displayName(''), '')
+})
+
+test('fechas del período: «Del 24/03/2030 al 20/04/2030»', () => {
+  assert.equal(periodDates({ start: '2030-03-24', end: '2030-04-20' }), 'Del 24/03/2030 al 20/04/2030')
+  assert.equal(periodDates(PERIOD), 'Del 26/10/2026 al 22/11/2026')
 })
 
 test('ranking: sin barrios de 0 casos, orden de la API, tope de 10 y barra proporcional a los casos', () => {

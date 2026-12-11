@@ -42,7 +42,7 @@ const replacements = {
   './services/demoMode': url('export const demoMode=false;'),
   '../components/SigardComponents': url(`import React from ${JSON.stringify(new URL('../node_modules/react/index.js', import.meta.url).href)}; export const PageIntro=({title,children})=>React.createElement('div',{},React.createElement('h1',{},title),children);`),
   '../components/HistoricalBacktest': url('export default function Backtest(){return "backtest fixture"}'),
-  '../components/PublicNeighborhoods': url('export default function PublicNeighborhoods(){return "neighborhoods fixture"}'),
+  '../components/PublicNeighborhoods': url(`import React from ${JSON.stringify(new URL('../node_modules/react/index.js', import.meta.url).href)}; export default function PublicNeighborhoods({intro}){return React.createElement(React.Fragment,null,intro,React.createElement('p',null,'neighborhoods fixture'))}`),
   './App.css': url(''),
   './components/EmergencyChip': url('export default function EmergencyChip(){return null}'),
   './components/StaffHeader': url(`import {jsx} from ${JSON.stringify(new URL('../node_modules/react/jsx-runtime.js', import.meta.url).href)}; export default function StaffHeader(){return jsx('header',{className:'staff-header'})}`),

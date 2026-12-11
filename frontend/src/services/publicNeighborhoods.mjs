@@ -10,19 +10,18 @@ export const BOUNDARIES_URL = '/data/barrios_la_rioja_2025.geojson'
 export const BOUNDARY_ATTRIBUTION = 'DGEyC 2025 · límites aproximados'
 export const COUNTS_PATH = '/api/v1/public/neighborhood-counts'
 export const COUNTS_TIMEOUT_MS = 5000
-export const NOT_PUBLISHED_TEXT = 'La capa de casos por barrio no está publicada.'
+export const NOT_PUBLISHED_TEXT = 'Todavía no hay datos publicados'
 export const FICTITIOUS_TEXT = 'Datos ficticios de demostración'
-export const RANKING_TITLE = 'Barrios con más casos registrados'
+export const RANKING_TITLE = 'Barrios con más casos'
 export const RANKING_NOTE = 'Un número alto indica dónde reforzar la prevención y la eliminación de criaderos, no la responsabilidad de sus vecinos.'
 export const RANKING_LIMIT = 10
-export const RANKING_SUBTITLE = 'ordenados por cantidad de casos'
 export const WITHDRAWN_TEXT = 'Ese período ya no está publicado.'
 export const PERIOD_ERROR_TEXT = 'No fue posible cargar ese período. Se mantiene el anterior.'
 export const SIN_CASOS = 'sin_casos'
 export const MENOS_DEL_UMBRAL = 'menos_del_umbral'
 // Escala secuencial de claro a oscuro para las bandas por encima del umbral: la más alta es siempre la más oscura.
 export const RAMP = ['#f5c978', '#eb9a4f', '#c9553a', '#8e2a22']
-export const NO_CASE_FILL = '#e6ebe9'
+export const NO_CASE_FILL = '#e3eae7'
 export const BELOW_THRESHOLD_FILL = '#fdf0cf'
 const UNCLASSIFIED = { fill: '#cfd8d5', pattern: 'none' }
 const API_URL = ((import.meta.env && import.meta.env.VITE_API_URL) || 'http://localhost:8000').replace(/\/$/, '')
@@ -30,10 +29,30 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 // ---------------------------------------------------------------- textos y fechas
 
+// Nombre de barrio para mostrar: sólo cambia mayúsculas y minúsculas. Conserva romanos, siglas, iniciales con punto
+// y las palabras que empiezan con «Nº»; en minúscula las conectivas que no son la primera palabra.
+const KEEP_WORDS = new Set(['CEF', 'RI', 'MEC', 'ATP', 'CGT', 'NOA', 'SOEM'])
+const ROMAN = /^(I|II|III|IV|V|VI|VII|VIII|IX|X)$/
+const INITIAL = /^\p{Lu}\.$/u
+const LOWER_WORDS = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y', 'e'])
+export function displayName(name) {
+  return String(name).split(' ').map((word, index) => {
+    const lower = word.toLocaleLowerCase('es')
+    if (index > 0 && LOWER_WORDS.has(lower)) return lower
+    if (ROMAN.test(word) || KEEP_WORDS.has(word) || INITIAL.test(word) || word.startsWith('Nº')) return word
+    return lower.charAt(0).toLocaleUpperCase('es') + lower.slice(1)
+  }).join(' ')
+}
+
 export function formatDay(iso) {
   if (typeof iso !== 'string' || !ISO_DATE.test(iso)) return ''
   const [year, month, day] = iso.split('-')
   return `${day}/${month}/${year}`
+}
+
+// Rango de fechas del período: «Del 24/03/2030 al 20/04/2030».
+export function periodDates(period) {
+  return `Del ${formatDay(period.start)} al ${formatDay(period.end)}`
 }
 
 // Bloque n = SE 4n−3 a 4n (el 13 llega hasta el cierre del año, con la SE 53 si el año la tiene).
@@ -85,10 +104,10 @@ export function bandsOf(classes) {
   return classes.filter(item => item.code !== SIN_CASOS && item.code !== MENOS_DEL_UMBRAL)
 }
 
-// Relleno y trama de una clase. «Sin casos» lleva trama diagonal y «Menos de U» puntos: la forma distingue
-// las clases además del color. Las bandas usan la escala secuencial según su posición entre las bandas.
+// Relleno y trama de una clase. «Menos de U» lleva puntos, para no depender sólo del color; «Sin casos» es un neutro
+// liso. Las bandas usan la escala secuencial según su posición entre las bandas.
 export function classStyle(code, classes) {
-  if (code === SIN_CASOS) return { fill: NO_CASE_FILL, pattern: 'hatch' }
+  if (code === SIN_CASOS) return { fill: NO_CASE_FILL, pattern: 'none' }
   if (code === MENOS_DEL_UMBRAL) return { fill: BELOW_THRESHOLD_FILL, pattern: 'dots' }
   const bands = bandsOf(classes)
   const index = bands.findIndex(item => item.code === code)
@@ -97,8 +116,19 @@ export function classStyle(code, classes) {
   return { fill: color, pattern: 'none' }
 }
 
+// Rótulo de una banda desde su rango: «21 o más», «10» (un solo valor) o «11 a 20».
+function bandLabel(item) {
+  if (item.max === null) return `${item.min} o más`
+  return item.min === item.max ? `${item.min}` : `${item.min} a ${item.max}`
+}
+
+// Leyenda de mayor a menor: las bandas (por `min` descendente), después «Menos de U» y «Sin casos» al final.
 export function legendEntries(classes) {
-  return classes.map(item => ({ code: item.code, label: item.label, style: classStyle(item.code, classes) }))
+  const entry = (item, label) => ({ code: item.code, label, style: classStyle(item.code, classes) })
+  const bands = [...bandsOf(classes)].sort((a, b) => b.min - a.min).map(item => entry(item, bandLabel(item)))
+  const below = classes.find(item => item.code === MENOS_DEL_UMBRAL)
+  const none = classes.find(item => item.code === SIN_CASOS)
+  return [...bands, ...(below ? [entry(below, below.label)] : []), ...(none ? [entry(none, none.label)] : [])]
 }
 
 function hasCases(item) {
@@ -106,8 +136,8 @@ function hasCases(item) {
 }
 
 // Ranking por cantidad: sólo barrios con casos, en el orden que da la API (cantidad descendente; después los de
-// «Menos de N» por nombre). `share` es el ancho de la barra, proporcional a los casos (el mayor = 100 %). Los de
-// «Menos de N» no llevan posición, barra ni número: su lugar no debe delatar su cantidad.
+// «Menos de N» por nombre). `share` es el ancho de la barra, proporcional a los casos (el mayor = 100 %) y `fill` el
+// color de su clase. Los de «Menos de N» no llevan posición, barra ni número: su lugar no debe delatar su cantidad.
 export function rankingEntries(items, classes, limit = RANKING_LIMIT) {
   const shown = items.filter(hasCases)
   const top = Math.max(0, ...shown.map(item => (Number.isInteger(item.cases) ? item.cases : 0)))
@@ -116,7 +146,8 @@ export function rankingEntries(items, classes, limit = RANKING_LIMIT) {
     return {
       rank: counted ? item.rank : null,
       code: item.code,
-      name: item.name,
+      name: displayName(item.name),
+      fill: classStyle(item.class, classes).fill,
       cases: counted ? item.cases : null,
       label: counted ? `${item.cases} ${item.cases === 1 ? 'caso' : 'casos'}` : classLabel(classes, item.class),
       share: counted && top ? Math.round((item.cases / top) * 100) : null,
@@ -140,11 +171,11 @@ export const REVIEW_NOTE = 'Límite aproximado en revisión'
 export function tableRows(items, classes, review = new Set()) {
   return [...items]
     .sort((a, b) => a.name.localeCompare(b.name, 'es'))
-    .map(item => ({ code: item.code, name: item.name, label: itemCasesText(item, classes), review: review.has(item.code) }))
+    .map(item => ({ code: item.code, name: displayName(item.name), label: itemCasesText(item, classes), review: review.has(item.code) }))
 }
 
 export function tooltipHtml(name, item, classes, period, review = false) {
-  const head = `<strong>${escapeHtml(name)}</strong>`
+  const head = `<strong>${escapeHtml(displayName(name))}</strong>`
   const note = review ? `<br/><small class="nb-review">${REVIEW_NOTE}</small>` : ''
   if (!item) return `${head}${note}`
   const detail = `${escapeHtml(itemCasesText(item, classes))}<br/><small>${escapeHtml(periodLabel(period))}</small>`

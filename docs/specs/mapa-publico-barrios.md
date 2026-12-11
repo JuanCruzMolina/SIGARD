@@ -8,7 +8,7 @@ Aprobado por el responsable el 11/12/2026. Roles y ciclo de trabajo: `.claude/sk
 |---|---|---|---|
 | D | Diseño en FigCraft | Opus | aprobado (11/12/2026) |
 | 1 | Retirar las dos vistas | Sonnet medio | validada (11/12/2026) |
-| 2 | Diseño nuevo del módulo | Haiku alto | pendiente |
+| 2 | Diseño nuevo del módulo | Haiku alto | validada (11/12/2026) |
 | 3 | Buscador, ranking conectado y enlace compartible | Sonnet medio | pendiente |
 | 4 | Documentación y regresión | Haiku alto | pendiente |
 
@@ -103,14 +103,15 @@ Aprobado por el responsable el 11/12/2026, con el botón «Copiar enlace a este 
 - **Reparto con la tarea 3:** acá van la tarjeta del barrio, el borde del elegido y su fila resaltada. Quedan para la 3 el acercamiento del mapa, las filas como botones, el buscador y «Copiar enlace a este barrio».
 - **Información del barrio elegido:** va en la tarjeta. El globo del mapa aparece sólo al pasar el cursor, para no tapar los barrios vecinos.
 - **Aceptación:**
-  - [ ] Coincide con los frames a 1440 y 390 px, sin desborde a 375 px. Contraste AA y foco visible.
-  - [ ] Sin publicaciones se ven los límites, el mensaje y el enlace a Ayuda y reportes.
-  - [ ] La vista previa del admin funciona con el diseño nuevo, en una columna.
-  - [ ] Nunca aparece una cantidad de 1 a 4.
+  - [x] Coincide con los frames a 1440 y 390 px, sin desborde a 375 px. Contraste AA y foco visible.
+  - [x] Sin publicaciones se ven los límites, el mensaje y el enlace a Ayuda y reportes.
+  - [x] La vista previa del admin funciona con el diseño nuevo, en una columna.
+  - [x] Nunca aparece una cantidad de 1 a 4.
 - **Verificación:** `test:public-map`, `test:situation`, `test:research`, `lint`, `build` y `test:situation:public:browser`.
+- **Validación:** una vuelta de corrección (CSS, títulos y `aria-current`). Pruebas, `lint`, `build` y `situation-public.browser` pasan; capturas ficticias a 1440, 1024, 390 y 375 px sin desborde y fieles a los frames. La vista previa del admin se revisó en la prueba de navegador, sin captura propia.
 
 ### 3. Buscador, ranking conectado y enlace compartible · Sonnet medio
-- **Archivos:** los de la tarea 2 más `NeighborhoodSearch.jsx` (nuevo), `AdminSituacionPublico.jsx` y los selectores `.nb-select` de `admin-accounts` y `demo-flow` `.browser.mjs`.
+- **Archivos:** los de la tarea 2 más `NeighborhoodSearch.jsx` (nuevo), `AdminSituacionPublico.jsx` y los selectores `.nb-select` de `admin-accounts` y `demo-flow` `.browser.mjs` (`demo-flow` además espera `.nb-detail`, que ya no existe: debe leer la tarjeta `.nb-card-zone`).
 - **Contrato:**
   - Funciones puras en `publicNeighborhoods.mjs`: `searchNeighborhoods(names, text, limit)`, `readMapParams(search)` y `writeMapParams(search, {periodo, barrio})`.
   - Buscador con patrón ARIA combobox (flechas, Enter, Escape).

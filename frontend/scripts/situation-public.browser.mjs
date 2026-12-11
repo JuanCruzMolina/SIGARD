@@ -17,7 +17,7 @@ import { auditAccessibility, tabReaches } from './browser-a11y.mjs'
 import { ADMIN_API_PORTS, proxyRequest } from './browser-proxy.mjs'
 import { portAvailable, spawnOwned } from './dev.mjs'
 import { newRunDirectory, runLabel } from './private-output.mjs'
-import { NOT_PUBLISHED_TEXT, RANKING_TITLE, partialText, periodLabel, periodText, rankingEntries, tableRows } from '../src/services/publicNeighborhoods.mjs'
+import { NOT_PUBLISHED_TEXT, RANKING_TITLE, displayName, legendEntries, partialText, periodDates, periodLabel, rankingEntries, tableRows } from '../src/services/publicNeighborhoods.mjs'
 import { publicationBlockLabel } from '../src/services/situation.mjs'
 
 const require = createRequire(import.meta.url)
@@ -101,6 +101,8 @@ try {
   const output = await newRunDirectory(outputBase, label)
   browser = await puppeteer.launch({ headless: true })
 
+  // Respuesta de conteos sustituida sólo en la prueba del ranking completo (filas ficticias, nunca datos publicados).
+  let overrideCounts = null
   // Página con la API ficticia indicada. Las llamadas a /api/v1 se redirigen a ella; nada sale de loopback.
   async function openPage(port) {
     const page = await browser.newPage()
@@ -119,6 +121,9 @@ try {
     page.on('request', request => {
       const url = new URL(request.url())
       if (RADIO_DATA.test(url.pathname)) radioRequests.push(url.pathname)
+      if (overrideCounts && url.pathname === '/api/v1/public/neighborhood-counts') {
+        return request.respond({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(overrideCounts) })
+      }
       try {
         if (!['http:', 'https:'].includes(url.protocol)) return request.continue()
         if (ADMIN_API_PORTS.includes(url.port) && url.pathname.startsWith('/api/v1/')) return proxyRequest(request, `http://127.0.0.1:${port}${url.pathname}${url.search}`)
@@ -186,12 +191,15 @@ try {
       layer: [Math.round(right - left), Math.round(bottom - top)],
     }
   })
-  // Interruptores de «Capas del mapa»: 0 = delimitación, 1 = calor.
-  const layerSwitch = async (page, index) => (await page.$$('.nb-layers input[role="switch"]'))[index]
-  // Ranking visible: «1. Barrio» en la lista numerada y sólo el nombre en «Menos de U».
-  const rankingShown = page => page.$$eval('.nb-ranking-list .nb-rank-name', nodes => nodes.map(n => n.textContent))
-  const rankingLabels = page => page.$$eval('.nb-ranking-list .nb-rank-class', nodes => nodes.map(n => n.textContent))
-  const expectedRankingNames = (items, classes) => rankingEntries(items, classes).map(entry => (entry.rank ? `${entry.rank}. ${entry.name}` : entry.name))
+  // Ranking visible: «1 Barrio» en la lista numerada y sólo el nombre en «Menos de U». La cantidad de cada fila es
+  // «12 casos» (el texto para lectores de pantalla va incluido); «Menos de U» en las filas sin posición.
+  const rankingShown = page => page.$$eval('.nb-ranking-list li', nodes => nodes.map(n => {
+    const position = n.querySelector('.nb-rank-pos')?.textContent
+    const name = n.querySelector('.nb-rank-name').textContent
+    return position ? `${position} ${name}` : name
+  }))
+  const rankingLabels = page => page.$$eval('.nb-ranking-list li', nodes => nodes.map(n => n.querySelector('.nb-rank-num')?.textContent ?? n.querySelector('.nb-rank-class').textContent))
+  const expectedRankingNames = (items, classes) => rankingEntries(items, classes).map(entry => (entry.rank ? `${entry.rank} ${entry.name}` : entry.name))
 
   // ---- Pantalla admin
   const login = async page => {
@@ -211,7 +219,7 @@ try {
   // Elige un bloque en el selector y espera su vista previa (el aviso del mapa lleva el período).
   const chooseAdminBlock = async (page, row) => {
     await page.select('.publico-field select', `${row.epi_year}-${row.block}`)
-    await waitForText(page, '.publico-preview .nb-notice', periodText(row))
+    await waitForText(page, '.publico-preview .nb-meta', periodDates(row))
     await page.waitForSelector('.publico-team')
   }
 
@@ -220,11 +228,12 @@ try {
     await page.goto(`${origin}/mapa?ver=barrios`, { waitUntil: 'domcontentloaded' })
     await page.waitForSelector('.nb-map')
     await waitForMap(page, features)
-    await page.waitForFunction(() => document.querySelector('.nb-notice strong')?.textContent === 'Casos registrados por barrio' || document.querySelector('.nb-neutral')?.textContent && !document.querySelector('.nb-neutral').textContent.startsWith('Consultando'))
+    // Con casos publicados está la fila de datos (.nb-meta); sin ellos, el aviso «no publicado» (cuando ya no carga).
+    await page.waitForFunction(() => Boolean(document.querySelector('.nb-meta')) || (Boolean(document.querySelector('.nb-empty')) && !document.querySelector('.nb-empty-loading')))
   }
   const choosePublicBlock = async (page, row) => {
     await page.select('.nb-period select', `${row.epi_year}-${row.block}`)
-    await waitForText(page, '.nb-notice', periodText(row))
+    await waitForText(page, '.nb-meta', periodDates(row))
   }
 
   // ---- 1 · Sin publicaciones, /mapa: sólo la delimitación, sin botones de vista, semana de corte ni datos del pie.
@@ -239,10 +248,13 @@ try {
   const boundaryReview = await reviewCodes(d2)
   assert.ok(boundaryReview.length > 0, 'la capa tiene límites en revisión (dudoso)')
   await waitForMap(d2, features)
-  await waitForText(d2, '.nb-neutral', NOT_PUBLISHED_TEXT)
+  await waitForText(d2, '.nb-empty', NOT_PUBLISHED_TEXT)
+  assert.equal(await d2.$eval('.nb-empty .nb-title', e => e.tagName), 'H2', 'el aviso sin publicaciones es h2 en /mapa')
+  const emptyGap = await d2.evaluate(() => Math.round(document.querySelector('.nb-layout').getBoundingClientRect().top - document.querySelector('.nb-head').getBoundingClientRect().bottom))
+  assert.ok(emptyGap >= 21 && emptyGap <= 23, `sin publicaciones, ${emptyGap} px entre .nb-head y el mapa (22 px)`)
   const d2Text = await d2.$eval('.nb', e => e.textContent)
   for (const hidden of ['Calor por barrio', RANKING_TITLE, 'Ver como tabla', 'Capas del mapa', 'Período']) assert.ok(!d2Text.includes(hidden), `sin publicaciones no se muestra «${hidden}»`)
-  assert.equal(await d2.$$eval('.nb-swatch-hatch, .nb-swatch-dots', n => n.length), 0)
+  assert.equal(await d2.$$eval('.nb-swatch-dots, .nb-legend', n => n.length), 0, 'sin publicaciones no hay leyenda ni puntos')
   assert.equal(await d2.$$eval('.nb-map path.leaflet-interactive', nodes => nodes.filter(n => (n.getAttribute('fill') || '').startsWith('url(')).length), 0)
   assert.ok(await d2.$('.nb-select select'), 'conserva el selector de barrio (teclado)')
   assert.ok(expectedMisses.some(url => url.includes('/neighborhood-counts')), 'el 404 de la ruta pública se produjo y se trató como esperado')
@@ -284,9 +296,10 @@ try {
   assert.deepEqual(teamRows, preview3.internal_counts.map(item => [item.name, String(item.cases)]), 'tarjeta del equipo con los números exactos')
   assert.ok((await d3.$eval('.publico-team', e => e.textContent)).includes('no se publican'))
   assert.ok((await d3.$eval('.publico-totals', e => e.textContent)).includes(`${preview3.total_cases} casos`))
+  assert.equal(await d3.$eval('.publico-preview .nb-notes-head .nb-title', e => e.tagName), 'H3', 'en la vista previa, «Sobre estos datos» es h3')
   await clickButton(d3, 'Ver como tabla', '.publico-preview')
   const previewRows = await d3.$$eval('.publico-preview .nb-table tbody tr', nodes => nodes.map(n => [n.querySelector('th').childNodes[0].textContent, n.querySelector('td').textContent]))
-  const belowNames = preview3.internal_counts.filter(item => item.cases < preview3.threshold).map(item => item.name)
+  const belowNames = preview3.internal_counts.filter(item => item.cases < preview3.threshold).map(item => displayName(item.name))
   for (const name of belowNames) assert.equal(previewRows.find(([row]) => row === name)?.[1], `Menos de ${preview3.threshold} casos registrados`, `${name}: «Menos de 5» en la vista previa`)
   const previewText = await d3.$eval('.publico-preview', e => e.textContent)
   assert.ok(!/(^|\D)[1-4] casos? registrados?/.test(previewText), 'la vista previa no muestra cantidades de 1 a 4')
@@ -326,7 +339,7 @@ try {
   await openPublic(d3, features)
   assert.equal(new URL(d3.url()).pathname, '/mapa', 'con la sesión de admin abierta no redirige')
   assert.ok(await d3.evaluate(() => Boolean(sessionStorage.getItem('sigard_admin_token'))), 'la sesión sigue abierta')
-  await waitForText(d3, '.nb-notice', periodText(latest.body.period))
+  await waitForText(d3, '.nb-meta', periodDates(latest.body.period))
   assert.ok((await d3.$eval('.nb-partial', e => e.textContent)).startsWith(partialText(latest.body.period)), 'aviso de datos parciales')
   assert.ok(partialText(latest.body.period).startsWith('Datos parciales hasta 22/11/2026'))
   assert.deepEqual(await d3.$$eval('.nb-period select option', o => o.map(x => x.value)), ['2026-12', '2026-3'], 'el selector ofrece los dos bloques')
@@ -340,21 +353,23 @@ try {
   assert.ok(frame.layer[0] >= 0.6 * frame.containerSize[0] || frame.layer[1] >= 0.6 * frame.containerSize[1],
     `encuadre: la capa ocupa ${JSON.stringify(frame)}`)
   checkpoint(`3: encuadre a 1440 px: capa ${frame.layer.join('×')} px en un contenedor de ${frame.containerSize.join('×')} px (zoom ${frame.zoom})`)
-  const legendTexts = await d1.$$eval('.nb-legend > span', spans => spans.map(s => s.textContent.trim()))
-  assert.deepEqual(legendTexts, [...publicNow.classes.map(c => c.label), 'Límite de barrio (aproximado)'], 'leyenda desde las clases de la API')
+  const legendTexts = await d1.$$eval('.nb-legend-item', spans => spans.map(s => s.textContent.trim()))
+  assert.deepEqual(legendTexts, legendEntries(publicNow.classes).map(e => e.label), 'leyenda de mayor a menor desde min y max de las clases')
   assert.deepEqual(await rankingShown(d1), expectedRankingNames(publicNow.items, publicNow.classes), 'ranking en el orden de la API, sin sin-casos')
   assert.deepEqual(await rankingLabels(d1), rankingEntries(publicNow.items, publicNow.classes).map(r => r.label))
   assert.ok(!(await d1.$eval('.nb-ranking', n => n.textContent)).includes('peligros'), 'ranking sin lenguaje estigmatizante')
+  assert.equal(await d1.$eval('.nb-ranking .nb-title', e => e.tagName), 'H2', 'el ranking es h2 en /mapa')
+  assert.equal(await d1.$eval('.nb-notes-head .nb-title', e => e.tagName), 'H2', '«Sobre estos datos» es h2 en /mapa')
   const patterns = await d1.$$eval('.nb-map path.leaflet-interactive', nodes => ({
-    hatch: nodes.filter(n => (n.getAttribute('fill') || '').startsWith('url(#nb-hatch')).length,
     dots: nodes.filter(n => (n.getAttribute('fill') || '').startsWith('url(#nb-dots')).length,
+    hatch: nodes.filter(n => (n.getAttribute('fill') || '').includes('hatch')).length,
   }))
   const byClass = code => publicNow.items.filter(i => i.class === code).length
-  assert.equal(patterns.hatch, byClass('sin_casos'), 'trama para «Sin casos»')
+  assert.equal(patterns.hatch, 0, '«Sin casos» es liso, sin trama')
   assert.equal(patterns.dots, byClass('menos_del_umbral'), 'puntos para «Menos de U»')
-  checkpoint('3: leyenda desde las clases, ranking por cantidad, «Sin casos» con trama y «Menos de U» con puntos')
+  checkpoint('3: leyenda desde las clases, ranking por cantidad, «Sin casos» liso y «Menos de U» con puntos')
 
-  await clickButton(d1, 'Ver como tabla', '.nb-table-block')
+  await clickButton(d1, 'Ver como tabla', '.nb-notes')
   assert.equal(await d1.$eval('.nb-table-toggle', b => b.getAttribute('aria-expanded')), 'true')
   const rows = await d1.$$eval('.nb-table tbody tr', nodes => nodes.map(n => [n.querySelector('th').childNodes[0].textContent, n.querySelector('td').textContent, Boolean(n.querySelector('th .nb-review'))]))
   const expectedRows = tableRows(publicNow.items, publicNow.classes, new Set(boundaryReview))
@@ -362,24 +377,20 @@ try {
   assert.deepEqual(rows.map(([, , review]) => review), expectedRows.map(r => r.review), 'nota «Límite aproximado en revisión» en los dudoso')
   checkpoint(`3: tabla con ${rows.length} filas (barrio y cantidad)`)
 
+  await shoot(d1, 'd1-public')
   const steps = await tabReaches(d1, '.nb-select select', 150)
   assert.ok(steps, 'el selector de barrio se alcanza con Tab')
   const firstName = await d1.$eval('.nb-select select option:nth-child(2)', o => o.textContent)
   await d1.keyboard.press('ArrowDown')
-  await d1.waitForFunction(name => document.querySelector('.nb-detail')?.textContent.startsWith(name), {}, firstName)
-  await d1.waitForSelector('.leaflet-tooltip')
-  assert.ok((await d1.$eval('.leaflet-tooltip', t => t.textContent)).includes(firstName), 'tooltip por teclado')
-  checkpoint('3: el selector de barrio con teclado abre el tooltip con nombre y cantidad')
-
-  await (await layerSwitch(d1, 1)).click()
-  await d1.waitForFunction(() => document.querySelectorAll('.nb-swatch-hatch').length === 0)
-  await (await layerSwitch(d1, 1)).click()
-  await d1.waitForSelector('.nb-swatch-hatch')
+  // El globo sólo aparece al pasar el cursor: al elegir con teclado, la tarjeta del barrio (zona aria-live) lo dice.
+  await d1.waitForFunction(name => document.querySelector('.nb-card-zone')?.textContent.startsWith(name), {}, firstName)
+  assert.equal(await d1.$('.leaflet-tooltip'), null, 'elegir un barrio no abre el globo')
+  checkpoint('3: el selector de barrio con teclado muestra la tarjeta del barrio; sin globo al elegir')
   assert.ok(await tabReaches(d1, '.nb-table-toggle', 150), 'el botón «Ver como tabla» se alcanza con Tab')
   assert.ok(await tabReaches(d1, '.nb-period select', 150), 'el selector «Período» se alcanza con Tab')
-  checkpoint('3: conmutador de calor apagado y encendido; tabla y período alcanzables con Tab')
+  checkpoint('3: tabla y período alcanzables con Tab')
 
-  await shoot(d1, 'd1-public')
+  await shoot(d1, 'd1-public-barrio-elegido')
   const layoutChecks = async width => {
     await d1.setViewport({ width, height: 900 }); await delay(300)
     const result = await d1.evaluate(() => {
@@ -387,16 +398,19 @@ try {
       const overlap = (a, b) => Boolean(a && b) && !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom)
       const scroll = document.querySelector('.nb-table-scroll')
       const headers = [...document.querySelectorAll('.nb-table th')]
-      const tooltip = rect(document.querySelector('.leaflet-tooltip'))
       return {
         viewport: innerWidth,
         scrollBox: [Math.round(rect(scroll).left), Math.round(rect(scroll).right)],
         clipped: scroll.scrollWidth > scroll.clientWidth + 1,
         minHeaderFont: Math.min(...headers.map(n => parseFloat(getComputedStyle(n).fontSize))),
         uppercase: headers.some(n => getComputedStyle(n).textTransform === 'uppercase'),
-        hasTooltip: Boolean(tooltip),
-        zoomUnderTooltip: overlap(tooltip, rect(document.querySelector('.nb-map .leaflet-control-zoom'))),
-        fictitious: [...document.querySelectorAll('.nb-fictitious, .nb-fictitious-note')].map(n => { const b = n.getBoundingClientRect(); return b.width > 0 && b.height > 0 }),
+        legendOverlapsZoom: overlap(rect(document.querySelector('.nb-legend')), rect(document.querySelector('.nb-map .leaflet-control-zoom'))),
+        fictitious: [...document.querySelectorAll('.nb-fictitious')].map(n => { const b = n.getBoundingClientRect(); return b.width > 0 && b.height > 0 }),
+        legendGap: innerWidth < 1024 ? Math.round(rect(document.querySelector('.nb-legend')).top - rect(document.querySelector('.nb-map')).bottom) : null,
+        introToPeriod: document.querySelector('.nb-period label') ? Math.round(rect(document.querySelector('.nb-period label')).top - rect(document.querySelector('.page-intro')).bottom) : null,
+        metaGap: Math.round(rect(document.querySelector('.nb-meta')).top - rect(document.querySelector('.nb-head')).bottom),
+        rowMin: Math.min(...[...document.querySelectorAll('.nb-ranking-list li')].map(li => li.getBoundingClientRect().height)),
+        rankNameSize: parseFloat(getComputedStyle(document.querySelector('.nb-rank-name')).fontSize),
         smallControls: [...document.querySelectorAll('.nb-period select, .nb-select select, .nb-table-toggle, .nb-ranking-toggle')].filter(n => n.getBoundingClientRect().height < 44).length,
       }
     })
@@ -404,15 +418,50 @@ try {
     assert.equal(result.clipped, false, `tabla recortada horizontalmente a ${width} px`)
     assert.ok(result.minHeaderFont >= 13, `encabezados de ${result.minHeaderFont}px a ${width} px`)
     assert.equal(result.uppercase, false, `encabezados en versalitas a ${width} px`)
-    assert.equal(result.hasTooltip, true, 'tooltip abierto desde el selector')
-    assert.equal(result.zoomUnderTooltip, false, `el tooltip tapa el control de zoom a ${width} px`)
-    assert.ok(result.fictitious.length >= 2 && result.fictitious.every(Boolean), `aviso de datos ficticios visible a ${width} px`)
+    assert.equal(result.legendOverlapsZoom, false, `la leyenda tapa el control de zoom a ${width} px`)
+    assert.ok(result.fictitious.length >= 1 && result.fictitious.every(Boolean), `aviso de datos ficticios visible a ${width} px`)
     assert.equal(result.smallControls, 0, `controles de 44 px a ${width} px`)
+    if (width < 1024) assert.ok(result.legendGap >= 9 && result.legendGap <= 11, `leyenda a ${result.legendGap} px del mapa a ${width} px (10 px)`)
+    if (width === 390) assert.ok(result.introToPeriod >= 15 && result.introToPeriod <= 17, `texto a «Período» a ${result.introToPeriod} px (16 px)`)
+    assert.ok(result.metaGap >= 13 && result.metaGap <= 15, `fila de fechas a ${result.metaGap} px de .nb-head (14 px) a ${width} px`)
+    assert.ok(result.rowMin >= 43.5, `filas del ranking de ${result.rowMin} px a ${width} px (44 px)`)
+    assert.equal(result.rankNameSize, 15, `nombre del ranking de ${result.rankNameSize} px a ${width} px (15 px)`)
   }
   for (const width of [390, 1024, 1440]) await layoutChecks(width)
-  checkpoint('3: aviso de ficticio visible; encabezados ≥ 13 px; tabla sin recorte; tooltip sin tapar el zoom; controles de 44 px (390, 1024 y 1440 px)')
+  checkpoint('3: aviso de ficticio visible; encabezados ≥ 13 px; tabla sin recorte; leyenda sin tapar el zoom; controles de 44 px (390, 1024 y 1440 px)')
   await d1.setViewport({ width: 1440, height: 1000 }); await delay(200)
   await audit(d1, 'Público')
+
+  // Ranking completo a 1440 px: 14 barrios con casos en la respuesta de esta página (filas ficticias, sólo aquí).
+  // Con las 10 primeras la lista no se desplaza, y abrir «Ver ranking completo» no cambia la altura del documento.
+  const extraRows = (body, count) => {
+    const template = body.items.find(item => item.cases > 0)
+    const classOf = cases => body.classes.find(c => c.min <= cases && (c.max === null || cases <= c.max)).code
+    const added = Array.from({ length: count }, (_, index) => {
+      const cases = 40 - index * 2
+      return { ...template, code: `prueba-${index + 1}`, name: `BARRIO DE PRUEBA ${index + 1}`, cases, class: classOf(cases) }
+    })
+    const all = [...body.items, ...added]
+    const counted = all.filter(item => Number.isInteger(item.cases)).sort((a, b) => b.cases - a.cases).map((item, index) => ({ ...item, rank: index + 1 }))
+    return { ...body, items: [...counted, ...all.filter(item => !Number.isInteger(item.cases))] }
+  }
+  const longBody = extraRows(publicNow, 14)
+  overrideCounts = longBody
+  await openPublic(d1, features)
+  overrideCounts = null
+  await d1.setViewport({ width: 1440, height: 1000 }); await delay(200)
+  const listState = () => d1.$eval('.nb-ranking-list', l => ({ scroll: l.scrollHeight, client: l.clientHeight, rows: l.querySelectorAll('li').length }))
+  const collapsed = await listState()
+  assert.equal(collapsed.rows, rankingEntries(longBody.items, longBody.classes).length, 'la lista cerrada muestra las filas de rankingEntries')
+  assert.ok(collapsed.scroll <= collapsed.client + 1, `ranking sin desplazarse a 1440 px: ${JSON.stringify(collapsed)}`)
+  const heightBefore = await d1.evaluate(() => document.documentElement.scrollHeight)
+  await clickButton(d1, 'Ver ranking completo', '.nb-ranking')
+  await waitForText(d1, '.nb-ranking-toggle', 'Ver menos')
+  const heightAfter = await d1.evaluate(() => document.documentElement.scrollHeight)
+  assert.equal(heightAfter, heightBefore, `«Ver ranking completo» no cambia la altura de la página: ${heightBefore} → ${heightAfter}`)
+  assert.equal((await listState()).rows, rankingEntries(longBody.items, longBody.classes, Infinity).length, 'ranking completo con todas las filas')
+  checkpoint(`3: a 1440 px, ${collapsed.rows} filas sin desplazarse (${collapsed.scroll}/${collapsed.client} px); «Ver ranking completo» deja la página en ${heightBefore} px`)
+  await openPublic(d1, features)
 
   // El bloque 3 en /mapa: cantidades desde 5 y «Menos de 5» al final, sin números de 1 a 4.
   await choosePublicBlock(d1, block3)
@@ -429,7 +478,7 @@ try {
   const topName = names[Object.keys(seed.cases['2026-3'])[0]]
   await openPublic(d1, features)
   await choosePublicBlock(d1, block3)
-  assert.equal((await rankingShown(d1))[0], `1. ${topName}`)
+  assert.equal((await rankingShown(d1))[0], `1 ${displayName(topName)}`)
   assert.equal((await rankingLabels(d1))[0], '12 casos', 'la foto publicada no cambia al retirar un caso')
   await d3.goto(`${origin}/admin/situacion/publico`, { waitUntil: 'domcontentloaded' })
   await d3.waitForSelector('.publico-layout')
@@ -503,7 +552,7 @@ try {
   await audit(dOff, 'Admin desactivado')
   const dOffPublic = await openPage(off.port)
   await dOffPublic.goto(`${origin}/mapa?ver=barrios`, { waitUntil: 'domcontentloaded' })
-  await waitForText(dOffPublic, '.nb-neutral', NOT_PUBLISHED_TEXT)
+  await waitForText(dOffPublic, '.nb-empty', NOT_PUBLISHED_TEXT)
   checkpoint('7: /mapa con la publicación desactivada muestra sólo la delimitación')
 
   // Enlace desde la pantalla A (encabezado).
