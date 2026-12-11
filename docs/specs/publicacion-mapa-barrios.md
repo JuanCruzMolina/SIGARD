@@ -5,7 +5,7 @@ Roles y ciclo: skill `orquestador`. Esquema de trabajo: un constructor a la vez 
 
 | Tarea | Modelo | Estado |
 |---|---|---|
-| 1. Backend: publicación por bloque | Sonnet medio | pendiente |
+| 1. Backend: publicación por bloque | Sonnet medio | validada |
 | 2. Vista pública: cantidades, ranking y selector | Sonnet medio | pendiente |
 | 3. Pantalla admin: publicar, actualizar y despublicar | Sonnet medio | pendiente |
 | 4. Auditoría visible y documentación | Haiku alto | pendiente |
@@ -56,7 +56,7 @@ Roles y ciclo: skill `orquestador`. Esquema de trabajo: un constructor a la vez 
 - Mapa de calor por rango de casos, tooltip y tabla con la cantidad («12 casos registrados» o «Menos de 5 casos registrados»).
 - Ranking por cantidad: los primeros 10 y un botón «Ver ranking completo». La barra es proporcional a los casos.
 - Si se publicó antes del cierre del bloque: «Datos parciales hasta DD/MM/AAAA».
-- `/mapa?capa=barrios` abre esta capa directamente.
+- `/mapa?ver=barrios` abre esta capa directamente. No se usa `capa`: es un parámetro del visor predictivo y redirige a Administración cuando hay sesión.
 - Sin publicaciones, con la variable apagada o sin API, se ve sólo la delimitación, como hoy.
 
 ## Contrato
@@ -75,7 +75,7 @@ Roles y ciclo: skill `orquestador`. Esquema de trabajo: un constructor a la vez 
   `outdated` indica que lo público cambiaría al republicar: ítems, umbral o paso de parcial a completo. Que avance el día no cuenta como cambio.
 - `POST /publications` con `{epi_year, block, show_ranking}` → publica o reemplaza la foto y devuelve esa fila de `blocks`. Con la variable apagada, 409.
 - `DELETE /publications/{epi_year}/{block}` → despublica y devuelve la fila con `publication: null`. 404 si no estaba publicado. Funciona también con la variable apagada.
-- `GET /public-preview?epi_year&block` → la respuesta pública más `total_cases`, `unassigned_cases` e `internal_counts: [{code, name, cases}]`. Desaparecen `published`, `flag` y `pending`. Sin parámetros, el bloque en curso.
+- `GET /public-preview?epi_year&block` → la respuesta pública más `total_cases`, `unassigned_cases` e `internal_counts: [{code, name, cases}]`. Desaparecen `published`, `flag` y `pending`. Sin parámetros, el bloque en curso. `total_cases` cuenta sólo los casos con barrio; los demás van en `unassigned_cases`.
 
 **Ruta pública** `GET /api/v1/public/neighborhood-counts[?epi_year&block]`
 - Responde la foto: `{period: {type, epi_year, block, start, end, through, partial}, updated_at, threshold, show_ranking, classes, fictitious, items, published_blocks: [{epi_year, block}]}`. Sin parámetros, la más reciente.
@@ -96,7 +96,7 @@ Roles y ciclo: skill `orquestador`. Esquema de trabajo: un constructor a la vez 
 - **Verificación:** `.\backend\.venv\Scripts\python.exe -B -m pytest backend/tests/test_neighborhood_counts.py backend/tests/test_neighborhood_publications.py backend/tests/test_route_authorization.py backend/tests/test_alerts_local_seed.py -q -p no:cacheprovider`
 
 ### 2. Vista pública: cantidades, ranking y selector de bloque · Sonnet medio
-- **Archivos:** `frontend/src/services/publicNeighborhoods.mjs`, `frontend/src/components/NeighborhoodMap.jsx` y `.css`, `PublicNeighborhoods.jsx`, `frontend/src/pages/Mapa.jsx`, `frontend/security/situation-public.test.mjs`, `public-map.test.mjs`, y `local-entry.test.mjs` si lo exige el parámetro `capa`.
+- **Archivos:** `frontend/src/services/publicNeighborhoods.mjs`, `frontend/src/components/NeighborhoodMap.jsx` y `.css`, `PublicNeighborhoods.jsx`, `frontend/src/pages/Mapa.jsx`, `frontend/security/situation-public.test.mjs`, `public-map.test.mjs`, y `local-entry.test.mjs` si lo exige el parámetro `ver`.
 - **Aceptación:**
   - [ ] Mapa, tooltip, tabla y ranking muestran la cantidad desde 5 y «Menos de 5» por debajo.
   - [ ] El selector cambia de bloque sin recargar; una respuesta tardía no pisa la elección actual.
