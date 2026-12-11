@@ -98,14 +98,16 @@ Aprobado por el responsable el 11/12/2026, con el botón «Copiar enlace a este 
 - **Validación:** pruebas, `lint`, `build` y los navegadores `situation-public` y `public-home` (Edge) pasan. `admin-accounts`, `demo-flow` y `predictive` `.browser.mjs` se adaptaron pero no se ejecutaron.
 
 ### 2. Diseño nuevo del módulo · Haiku alto
-- **Archivos:** `components/NeighborhoodMap.jsx` y `.css`, `PublicNeighborhoods.jsx`, `pages/Mapa.jsx`, `services/publicNeighborhoods.mjs`, `App.css`; pruebas `public-map` y `situation-public`, y `situation-public.browser.mjs`.
-- **Contrato:** encabezado, mapa, leyenda, panel con ranking, notas, estado sin datos y celular según los frames aprobados. Función pura `displayName(name)` para los nombres (conserva romanos, siglas como «CEF» y «RI MEC» e iniciales). Se reutilizan `rankingEntries`, `legendEntries`, `casesText`, `tableRows` y `classStyle`. El selector de barrio actual queda hasta la tarea 3.
+- **Archivos:** `components/NeighborhoodMap.jsx` y `.css`, `PublicNeighborhoods.jsx`, `pages/Mapa.jsx`, `services/publicNeighborhoods.mjs`, `App.css`; pruebas `public-map`, `situation-public` y `local-entry`, y `situation-public.browser.mjs`.
+- **Contrato:** encabezado, mapa, leyenda, panel con ranking, notas, estado sin datos y celular según los frames aprobados. Función pura `displayName(name)` para los nombres (conserva romanos, las siglas «CEF», «RI», «MEC», «ATP», «CGT», «NOA» y «SOEM», e iniciales). Se reutilizan `rankingEntries`, `legendEntries`, `casesText`, `tableRows` y `classStyle`. El selector de barrio actual queda hasta la tarea 3.
+- **Reparto con la tarea 3:** acá van la tarjeta del barrio, el borde del elegido y su fila resaltada. Quedan para la 3 el acercamiento del mapa, las filas como botones, el buscador y «Copiar enlace a este barrio».
+- **Información del barrio elegido:** va en la tarjeta. El globo del mapa aparece sólo al pasar el cursor, para no tapar los barrios vecinos.
 - **Aceptación:**
   - [ ] Coincide con los frames a 1440 y 390 px, sin desborde a 375 px. Contraste AA y foco visible.
   - [ ] Sin publicaciones se ven los límites, el mensaje y el enlace a Ayuda y reportes.
   - [ ] La vista previa del admin funciona con el diseño nuevo, en una columna.
   - [ ] Nunca aparece una cantidad de 1 a 4.
-- **Verificación:** `test:public-map`, `test:situation`, `lint`, `build` y `test:situation:public:browser`.
+- **Verificación:** `test:public-map`, `test:situation`, `test:research`, `lint`, `build` y `test:situation:public:browser`.
 
 ### 3. Buscador, ranking conectado y enlace compartible · Sonnet medio
 - **Archivos:** los de la tarea 2 más `NeighborhoodSearch.jsx` (nuevo), `AdminSituacionPublico.jsx` y los selectores `.nb-select` de `admin-accounts` y `demo-flow` `.browser.mjs`.
@@ -120,10 +122,10 @@ Aprobado por el responsable el 11/12/2026, con el botón «Copiar enlace a este 
   - [ ] Abrir un enlace copiado restaura período y barrio. Valores inválidos no rompen la página ni activan el visor predictivo.
   - [ ] Cambiar de período conserva el barrio elegido. Una respuesta tardía no pisa la última elección.
   - [ ] Todo se puede usar con teclado, sin 296 paradas de Tab.
-- **Verificación:** la misma de la tarea 2, más `test:research`.
+- **Verificación:** la misma de la tarea 2.
 
 ### 4. Documentación y regresión · Haiku alto
-- **Archivos:** `docs/mvp-funcionalidades.md`, `docs/mvp-functional-status.md`, `docs/manuales/manual-administrador.md`, `manual-instalacion.md`, `docs/tecnica/arquitectura.md`, `limitaciones.md`, y una nota en `docs/specs/publicacion-mapa-barrios.md`.
+- **Archivos:** `docs/mvp-funcionalidades.md`, `docs/mvp-functional-status.md`, `docs/manuales/manual-administrador.md`, `manual-instalacion.md`, `docs/tecnica/arquitectura.md`, `limitaciones.md`, y una nota en `docs/specs/publicacion-mapa-barrios.md`. Además, quitar `disclaimer` (sin efecto desde la tarea 1) de `DemoWorkspace.jsx` y `PredictiveLocalViewer.jsx`.
 - **Aceptación:**
   - [ ] Ningún documento vigente describe las dos vistas como disponibles en `/mapa`. Los históricos no se reescriben.
   - [ ] Queda anotado que los archivos y rutas por radio se conservan, quién los usa, y que sin backend `/mapa` muestra sólo límites.
