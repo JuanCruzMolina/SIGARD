@@ -7,7 +7,7 @@ Roles y ciclo: skill `orquestador`. Esquema de trabajo: un constructor a la vez 
 |---|---|---|
 | 1. Backend: publicación por bloque | Sonnet medio | validada |
 | 2. Vista pública: cantidades, ranking y selector | Sonnet medio | validada |
-| 3. Pantalla admin: publicar, actualizar y despublicar | Sonnet medio | pendiente |
+| 3. Pantalla admin: publicar, actualizar y despublicar | Sonnet medio | validada |
 | 4. Auditoría visible y documentación | Haiku alto | pendiente |
 
 ## Contexto
@@ -113,7 +113,7 @@ Roles y ciclo: skill `orquestador`. Esquema de trabajo: un constructor a la vez 
 - **Verificación:** `npm.cmd --prefix frontend run` con `test:situation`, `lint`, `build` y `test:situation:public:browser`.
 
 ### 4. Auditoría visible y documentación · Haiku alto
-- **Archivos:** `backend/app/admin_audit.py`, `backend/tests/test_admin_audit.py`, `frontend/src/services/adminAudit.mjs` y su prueba, el texto de privacidad del pie en `frontend/src/App.jsx` (dice que los registros se suman «para toda la ciudad»; ahora también por barrio), `docs/manuales/manual-administrador.md` §8, `docs/mvp-functional-status.md`, `docs/mvp-funcionalidades.md`, `docs/tecnica/arquitectura.md`, `modelo-datos.md`, `limitaciones.md` (ítems 27, 28, 30 y 31), y una nota en `docs/specs/admin-situacion-actual.md` §9 que remita al SPEC nuevo.
+- **Archivos:** `backend/app/admin_audit.py`, `backend/tests/test_admin_audit.py`, `frontend/src/services/adminAudit.mjs` y su prueba, el texto de privacidad del pie en `frontend/src/App.jsx` (dice que los registros se suman «para toda la ciudad»; ahora también por barrio), `docs/manuales/manual-administrador.md` §8, `docs/mvp-functional-status.md`, `docs/mvp-funcionalidades.md`, `docs/tecnica/arquitectura.md`, `modelo-datos.md`, `limitaciones.md` (ítems 27, 28, 30 y 31), `docs/manuales/manual-instalacion.md` y `docs/actividad-registrada-publica.md` (todavía describen el modo `fixture`), y una nota en `docs/specs/admin-situacion-actual.md` §9 que remita al SPEC nuevo.
 - **Aceptación:**
   - [ ] Categoría nueva «Publicación del mapa», con «Bloque publicado», «Publicación actualizada» y «Bloque despublicado», y el bloque como objeto.
   - [ ] El manual explica el recorrido completo. Las limitaciones registran la decisión del 11/12/2026 y la variable para servidores desplegados.
