@@ -256,7 +256,13 @@ try {
   for (const hidden of ['Calor por barrio', RANKING_TITLE, 'Ver como tabla', 'Capas del mapa', 'Período']) assert.ok(!d2Text.includes(hidden), `sin publicaciones no se muestra «${hidden}»`)
   assert.equal(await d2.$$eval('.nb-swatch-dots, .nb-legend', n => n.length), 0, 'sin publicaciones no hay leyenda ni puntos')
   assert.equal(await d2.$$eval('.nb-map path.leaflet-interactive', nodes => nodes.filter(n => (n.getAttribute('fill') || '').startsWith('url(')).length), 0)
-  assert.ok(await d2.$('.nb-select select'), 'conserva el selector de barrio (teclado)')
+  assert.ok(await d2.$('.nb-search input[role="combobox"]'), 'conserva el buscador de barrio (teclado)')
+  assert.equal(await d2.$('.nb-search select, .nb-select'), null, 'ya no hay un select con los barrios')
+  // Sin publicaciones el buscador sigue activo y sus opciones sólo traen el nombre.
+  await d2.type('.nb-search input', 'villa')
+  await d2.waitForSelector('.nb-search [role="option"]')
+  assert.equal(await d2.$$eval('.nb-search-hint', n => n.length), 0, 'sin publicaciones, las opciones sólo llevan el nombre')
+  await d2.keyboard.press('Escape')
   assert.ok(expectedMisses.some(url => url.includes('/neighborhood-counts')), 'el 404 de la ruta pública se produjo y se trató como esperado')
   checkpoint(`1: sin publicaciones, /mapa → «Barrios» muestra sólo la delimitación de los ${features} barrios`)
   await shoot(d2, 'd2-public-sin-publicar')
@@ -297,6 +303,16 @@ try {
   assert.ok((await d3.$eval('.publico-team', e => e.textContent)).includes('no se publican'))
   assert.ok((await d3.$eval('.publico-totals', e => e.textContent)).includes(`${preview3.total_cases} casos`))
   assert.equal(await d3.$eval('.publico-preview .nb-notes-head .nb-title', e => e.tagName), 'H3', 'en la vista previa, «Sobre estos datos» es h3')
+  // La vista previa usa el mismo buscador, pero no toca la dirección ni ofrece «Copiar enlace».
+  const adminAddress = d3.url()
+  await d3.type('.publico-preview .nb-search input', 'a')
+  await d3.waitForSelector('.publico-preview .nb-search [role="option"]')
+  await d3.keyboard.press('Enter')
+  await d3.waitForFunction(() => document.querySelector('.publico-preview .nb-card-zone')?.textContent.length > 0)
+  assert.equal(await d3.$$eval('.publico-preview .nb-copy', n => n.length), 0, 'sin «Copiar enlace» en la vista previa')
+  assert.equal(d3.url(), adminAddress, 'la vista previa no cambia la dirección')
+  await d3.click('.publico-preview .nb-search-clear')
+  await d3.waitForFunction(() => !document.querySelector('.publico-preview .nb-card-zone')?.textContent)
   await clickButton(d3, 'Ver como tabla', '.publico-preview')
   const previewRows = await d3.$$eval('.publico-preview .nb-table tbody tr', nodes => nodes.map(n => [n.querySelector('th').childNodes[0].textContent, n.querySelector('td').textContent]))
   const belowNames = preview3.internal_counts.filter(item => item.cases < preview3.threshold).map(item => displayName(item.name))
@@ -310,13 +326,14 @@ try {
   await waitBadge(d3, 'Publicado el ')
   assert.equal(await d3.$eval('.publico-result', e => e.getAttribute('role')), 'status')
   assert.equal(await d3.$eval('.publico-publish', b => b.textContent), 'Actualizar publicación')
-  assert.equal(await d3.$eval('.publico-link', a => a.getAttribute('href')), '/mapa')
+  assert.equal(await d3.$eval('.publico-link', a => a.getAttribute('href')), '/mapa?periodo=2026-3', 'el enlace lleva al bloque elegido')
   assert.ok((await d3.$eval('.publico-field select option[value="2026-3"]', o => o.textContent)).endsWith('· publicado'))
   await chooseAdminBlock(d3, block12)
   assert.equal(await badge(d3), 'No publicado')
   await clickButton(d3, 'Publicar en el mapa público', '.publico-status')
   await waitResult(d3, `${periodLabel(block12)} se publicó en el mapa público.`)
   await waitBadge(d3, 'Publicado el ')
+  assert.equal(await d3.$eval('.publico-link', a => a.getAttribute('href')), '/mapa?periodo=2026-12', 'el enlace sigue al bloque elegido')
   const published12 = await adminRow(apiOn, '2026-12')
   assert.ok(published12.publication && published12.publication.outdated === false)
   checkpoint('2: publicados el bloque 3 y el bloque 12 en curso desde la pantalla admin (aviso con role="status")')
@@ -378,14 +395,16 @@ try {
   checkpoint(`3: tabla con ${rows.length} filas (barrio y cantidad)`)
 
   await shoot(d1, 'd1-public')
-  const steps = await tabReaches(d1, '.nb-select select', 150)
-  assert.ok(steps, 'el selector de barrio se alcanza con Tab')
-  const firstName = await d1.$eval('.nb-select select option:nth-child(2)', o => o.textContent)
-  await d1.keyboard.press('ArrowDown')
+  const steps = await tabReaches(d1, '.nb-search input', 150)
+  assert.ok(steps && steps <= 30, `el buscador de barrio se alcanza con Tab en ${steps} pasos (un solo punto de Tab para los barrios)`)
+  const firstName = displayName(names[publicNow.items[0].code])
+  await d1.keyboard.type(firstName.slice(0, 3))
+  await d1.waitForSelector('.nb-search [role="listbox"]')
+  await d1.keyboard.press('Enter')
   // El globo sólo aparece al pasar el cursor: al elegir con teclado, la tarjeta del barrio (zona aria-live) lo dice.
-  await d1.waitForFunction(name => document.querySelector('.nb-card-zone')?.textContent.startsWith(name), {}, firstName)
+  await d1.waitForFunction(() => document.querySelector('.nb-card-zone')?.textContent.length > 0)
   assert.equal(await d1.$('.leaflet-tooltip'), null, 'elegir un barrio no abre el globo')
-  checkpoint('3: el selector de barrio con teclado muestra la tarjeta del barrio; sin globo al elegir')
+  checkpoint('3: el buscador de barrio con teclado muestra la tarjeta del barrio; sin globo al elegir')
   assert.ok(await tabReaches(d1, '.nb-table-toggle', 150), 'el botón «Ver como tabla» se alcanza con Tab')
   assert.ok(await tabReaches(d1, '.nb-period select', 150), 'el selector «Período» se alcanza con Tab')
   checkpoint('3: tabla y período alcanzables con Tab')
@@ -411,7 +430,7 @@ try {
         metaGap: Math.round(rect(document.querySelector('.nb-meta')).top - rect(document.querySelector('.nb-head')).bottom),
         rowMin: Math.min(...[...document.querySelectorAll('.nb-ranking-list li')].map(li => li.getBoundingClientRect().height)),
         rankNameSize: parseFloat(getComputedStyle(document.querySelector('.nb-rank-name')).fontSize),
-        smallControls: [...document.querySelectorAll('.nb-period select, .nb-select select, .nb-table-toggle, .nb-ranking-toggle')].filter(n => n.getBoundingClientRect().height < 44).length,
+        smallControls: [...document.querySelectorAll('.nb-period select, .nb-search input, .nb-search-clear, .nb-copy, .nb-rank-row, .nb-table-toggle, .nb-ranking-toggle')].filter(n => n.getBoundingClientRect().height < 44).length,
       }
     })
     assert.ok(result.scrollBox[0] >= 0 && result.scrollBox[1] <= result.viewport - 16 + 1, `caja de tabla fuera de los márgenes a ${width} px: ${JSON.stringify(result)}`)
@@ -471,6 +490,236 @@ try {
   const public3Text = await d1.$eval('.nb', e => e.textContent)
   assert.ok(!/(^|\D)[1-4] casos? registrados?/.test(public3Text) && !/(^|\D)[1-4] casos?(\D|$)/.test(await d1.$eval('.nb-ranking', e => e.textContent)), 'el público no ve cantidades de 1 a 4')
   checkpoint('3: el bloque 3 en /mapa: 12, 7 y 5 casos y «Menos de 5» al final, sin números de 1 a 4')
+
+  // ---- 3b · Buscador, ranking y mapa dan lo mismo; enlace compartible, historial, zoom y teclado (bloque 3: 12, 7, 5 y dos «Menos de 5»).
+  const ranked3 = rankingEntries(public3.items, public3.classes)
+  const [entryA, entryB] = ranked3
+  const entryLow = ranked3.find(entry => entry.rank === null)
+  const entryNone = public3.items.find(item => item.class === 'sin_casos')
+  assert.ok(entryA && entryB && entryLow && entryNone, 'el bloque 3 trae barrios con cantidad, «Menos de 5» y «Sin casos»')
+  const fold = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  const addressOf = page => { const url = new URL(page.url()); return { periodo: url.searchParams.get('periodo'), barrio: url.searchParams.get('barrio') } }
+  const cardOf = page => page.$eval('.nb-card-zone', e => e.innerHTML)
+  const rowsSelected = page => page.$$eval('.nb-rank-row[aria-current="true"] .nb-rank-name', nodes => nodes.map(node => node.textContent))
+  const waitBarrio = (page, code) => page.waitForFunction(code => (new URL(location.href).searchParams.get('barrio') ?? '') === code, {}, code)
+  const zoomOf = async page => (await mapFrame(page)).zoom
+  const waitZoom = async (page, accept, what) => {
+    for (let attempt = 0; attempt < 40; attempt++) { const zoom = await zoomOf(page); if (accept(zoom)) return zoom; await delay(100) }
+    throw new Error(`el zoom no ${what}: ${await zoomOf(page)}`)
+  }
+  const emptyInput = async page => {
+    await page.click('.nb-search input')
+    await page.keyboard.down('Control'); await page.keyboard.press('KeyA'); await page.keyboard.up('Control')
+    await page.keyboard.press('Backspace')
+  }
+  const chooseBySearch = async (page, entry) => {
+    await emptyInput(page)
+    await page.keyboard.type(fold(entry.name))
+    await page.waitForSelector('.nb-search [role="option"]')
+    const options = await page.$$eval('.nb-search [role="option"] .nb-search-name', nodes => nodes.map(node => node.textContent))
+    assert.ok(options.includes(entry.name), `el buscador ofrece «${entry.name}» al escribir su nombre sin tildes ni mayúsculas: ${options.join(' | ')}`)
+    for (let step = 0; step < options.indexOf(entry.name); step++) await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await waitBarrio(page, entry.code)
+    await waitForText(page, '.nb-card-zone', entry.name)
+  }
+  const chooseByRanking = async (page, entry) => {
+    await page.evaluate(name => { const row = [...document.querySelectorAll('.nb-rank-row')].find(b => b.querySelector('.nb-rank-name').textContent === name); row.focus(); row.click() }, entry.name)
+    await waitBarrio(page, entry.code)
+    await waitForText(page, '.nb-card-zone', entry.name)
+  }
+  const boundaryOrder = await d1.evaluate(async () => (await (await fetch('/data/barrios_la_rioja_2025.geojson')).json()).features.map(f => f.properties.code))
+  const chooseByMap = async (page, entry) => {
+    await page.evaluate(index => document.querySelectorAll('.nb-map path.leaflet-interactive')[index].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })), boundaryOrder.indexOf(entry.code))
+    await waitBarrio(page, entry.code)
+    await waitForText(page, '.nb-card-zone', entry.name)
+  }
+  const clearByButton = async (page) => {
+    await page.click('.nb-search-clear')
+    await waitBarrio(page, '')
+    await page.waitForFunction(() => !document.querySelector('.nb-card-zone')?.textContent)
+  }
+
+  // Enlace con un período anterior: lo abre sin elegir barrio.
+  await d1.goto(`${origin}/mapa?periodo=2026-3`, { waitUntil: 'domcontentloaded' })
+  await waitForMap(d1, features)
+  await waitForText(d1, '.nb-meta', periodDates(public3.period))
+  assert.equal(await d1.$eval('.nb-period select', s => s.value), '2026-3', 'el enlace abre el período pedido, no el más reciente')
+  assert.equal(await d1.$eval('.nb-card-zone', e => e.textContent), '', 'sin barrio en el enlace no hay tarjeta')
+  const historyBefore = await d1.evaluate(() => history.length)
+  const zoomCity = await zoomOf(d1)
+
+  await chooseBySearch(d1, entryA)
+  const bySearch = { card: await cardOf(d1), rows: await rowsSelected(d1), address: addressOf(d1) }
+  assert.deepEqual(bySearch.address, { periodo: '2026-3', barrio: entryA.code }, 'la dirección lleva período y barrio')
+  assert.deepEqual(bySearch.rows, [entryA.name], 'la fila elegida del ranking')
+  assert.ok(bySearch.card.includes('<strong>12</strong>') && bySearch.card.includes(periodLabel(public3.period)), 'la tarjeta trae cantidad y período')
+  const zoomSelected = await waitZoom(d1, zoom => zoom > zoomCity, 'aumentó al elegir')
+  assert.equal(await d1.evaluate(() => document.activeElement?.getAttribute('role')), 'combobox', 'el foco queda en el campo')
+  assert.equal(await d1.$eval('.nb-search input', i => i.value), entryA.name, 'el campo muestra el nombre del barrio elegido')
+  await clearByButton(d1)
+  assert.equal(await d1.evaluate(() => document.activeElement?.getAttribute('role')), 'combobox', 'limpiar devuelve el foco al campo')
+  assert.equal(await d1.$eval('.nb-search input', i => i.value), '')
+  assert.deepEqual(addressOf(d1), { periodo: '2026-3', barrio: null }, 'limpiar quita el barrio de la dirección')
+  await waitZoom(d1, zoom => Math.abs(zoom - zoomCity) < 0.01, 'volvió al encuadre de la ciudad al limpiar')
+
+  await chooseByRanking(d1, entryA)
+  assert.equal(await d1.evaluate(() => document.activeElement?.classList.contains('nb-rank-row')), true, 'el foco queda en el botón del ranking')
+  const byRanking = { card: await cardOf(d1), rows: await rowsSelected(d1), address: addressOf(d1) }
+  assert.deepEqual(byRanking, bySearch, 'elegir desde el ranking da lo mismo que desde el buscador')
+  await waitZoom(d1, zoom => zoom > zoomCity, 'aumentó al elegir desde el ranking')
+  await clearByButton(d1)
+
+  await chooseByMap(d1, entryA)
+  const byMap = { card: await cardOf(d1), rows: await rowsSelected(d1), address: addressOf(d1) }
+  assert.deepEqual(byMap, bySearch, 'elegir con un clic en el mapa da lo mismo que desde el buscador')
+  const zoomByMap = await waitZoom(d1, zoom => zoom > zoomCity, 'aumentó con un clic en el mapa')
+  assert.ok(zoomByMap >= zoomSelected - 1, 'el clic en el mapa acerca como el buscador')
+  checkpoint('3b: buscador, ranking y clic en el mapa dan la misma tarjeta, fila y dirección (?periodo=…&barrio=…); el zoom aumenta al elegir y vuelve al limpiar')
+
+  // Cambiar de período conserva el barrio y la dirección lo sigue.
+  await choosePublicBlock(d1, block12)
+  await d1.waitForFunction(() => new URL(location.href).searchParams.get('periodo') === '2026-12')
+  assert.deepEqual(addressOf(d1), { periodo: '2026-12', barrio: entryA.code }, 'al cambiar de período la dirección conserva el barrio')
+  assert.ok((await d1.$eval('.nb-card-zone', e => e.textContent)).includes(entryA.name), 'el barrio elegido sigue en la tarjeta')
+  await choosePublicBlock(d1, block3)
+  await d1.waitForFunction(() => new URL(location.href).searchParams.get('periodo') === '2026-3')
+  assert.deepEqual(addressOf(d1), { periodo: '2026-3', barrio: entryA.code })
+  await chooseByRanking(d1, entryB)
+  assert.equal(await d1.evaluate(() => history.length), historyBefore, 'elegir y cambiar de período no suman entradas al historial')
+  checkpoint('3b: cambiar de período conserva el barrio; la dirección se reemplaza sin sumar entradas al historial')
+
+  // Barrio de «Menos de 5» y «Sin casos»: la tarjeta nunca muestra un número de 1 a 4.
+  await chooseByRanking(d1, entryLow)
+  assert.ok((await d1.$eval('.nb-card-zone', e => e.textContent)).includes('Menos de 5 casos registrados'))
+  assert.ok(!/(^|\D)[1-4] casos?/.test(await d1.$eval('.nb-card-zone', e => e.textContent)))
+  await clearByButton(d1)
+
+  // Copiar enlace: con permiso del portapapeles confirma 3 s; si falla, deja la dirección lista para copiar.
+  await browser.defaultBrowserContext().overridePermissions(origin, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write'])
+  await d1.bringToFront()
+  await chooseBySearch(d1, entryA)
+  const shared = `${origin}/mapa?periodo=2026-3&barrio=${entryA.code}`
+  assert.equal(await d1.$eval('.nb-card-zone .nb-copy', b => b.textContent), 'Copiar enlace a este barrio')
+  await clickButton(d1, 'Copiar enlace a este barrio', '.nb-card-zone')
+  await waitForText(d1, '.nb-copy', 'Enlace copiado')
+  assert.equal(await d1.$eval('.nb-card-zone [role="status"]', e => e.textContent), 'Enlace copiado')
+  assert.equal(await d1.evaluate(() => navigator.clipboard.readText()), shared, 'copia la dirección del barrio y el período')
+  await d1.waitForFunction(() => document.querySelector('.nb-copy')?.textContent === 'Copiar enlace a este barrio', { timeout: 6000 })
+  await d1.evaluate(() => { Object.defineProperty(navigator.clipboard, 'writeText', { value: () => Promise.reject(new Error('sin permiso')), configurable: true }) })
+  await clickButton(d1, 'Copiar enlace a este barrio', '.nb-card-zone')
+  await d1.waitForSelector('.nb-copy-manual input[readonly]')
+  const manual = await d1.$eval('.nb-copy-manual input', i => ({ value: i.value, selected: i.selectionStart === 0 && i.selectionEnd === i.value.length, label: i.closest('label').textContent.trim() }))
+  assert.deepEqual(manual, { value: shared, selected: true, label: 'Copiá este enlace' })
+  checkpoint('3b: «Copiar enlace a este barrio» confirma «Enlace copiado»; sin portapapeles muestra la dirección ya seleccionada')
+
+  // Sólo teclado: Tab llega al campo (un solo punto de Tab), flechas con vuelta, Enter, Escape y Tab.
+  await d1.reload({ waitUntil: 'domcontentloaded' })
+  await waitForMap(d1, features)
+  await waitForText(d1, '.nb-card-zone', entryA.name)
+  await emptyInput(d1)
+  await d1.keyboard.type('zzzz')
+  await waitForText(d1, '.nb-search', 'No encontramos ese barrio')
+  assert.ok((await d1.$eval('.nb-search', e => e.textContent)).includes('Probá con otra parte del nombre o elegilo en el mapa.'))
+  assert.equal(await d1.$eval('.nb-search [role="status"]', e => e.textContent), 'Sin resultados')
+  assert.equal(await d1.$eval('.nb-search input', i => i.getAttribute('aria-expanded')), 'false')
+  await d1.keyboard.press('Escape')
+  assert.ok(!(await d1.$eval('.nb-search', e => e.textContent)).includes('No encontramos'), 'Escape cierra el aviso')
+  assert.equal(await d1.$eval('.nb-search input', i => i.value), 'zzzz', 'el primer Escape no borra el texto')
+  await d1.keyboard.press('Escape')
+  assert.equal(await d1.$eval('.nb-search input', i => i.value), '', 'el segundo Escape borra el texto')
+  await d1.keyboard.type('a')
+  await d1.waitForSelector('.nb-search [role="listbox"]')
+  const listbox = await d1.evaluate(() => {
+    const input = document.querySelector('.nb-search input')
+    const options = [...document.querySelectorAll('.nb-search [role="option"]')]
+    return { expanded: input.getAttribute('aria-expanded'), controls: input.getAttribute('aria-controls') === document.querySelector('.nb-search [role="listbox"]').id,
+      active: input.getAttribute('aria-activedescendant'), ids: options.map(o => o.id), count: options.length,
+      hints: options.map(o => o.querySelector('.nb-search-hint')?.textContent ?? ''), heights: options.map(o => Math.round(o.getBoundingClientRect().height)),
+      status: document.querySelector('.nb-search [role="status"]').textContent }
+  })
+  assert.ok(listbox.count >= 2 && listbox.count <= 6, `hasta 6 opciones: ${listbox.count}`)
+  assert.equal(listbox.expanded, 'true'); assert.ok(listbox.controls)
+  assert.equal(listbox.active, listbox.ids[0], 'la primera opción queda activa')
+  assert.ok(listbox.heights.every(height => height >= 44), 'opciones de 44 px')
+  assert.equal(listbox.status, `${listbox.count} resultados`)
+  assert.ok(listbox.hints.every(hint => hint === '' || /^(\d{2,} casos|[5-9] casos|Menos de 5|Sin casos)$/.test(hint)), `las opciones nunca muestran de 1 a 4 casos ni un total: ${listbox.hints.join(' | ')}`)
+  await d1.keyboard.press('ArrowUp')
+  assert.equal(await d1.$eval('.nb-search input', i => i.getAttribute('aria-activedescendant')), listbox.ids.at(-1), 'ArrowUp desde la primera da la vuelta a la última')
+  await d1.keyboard.press('ArrowDown')
+  assert.equal(await d1.$eval('.nb-search input', i => i.getAttribute('aria-activedescendant')), listbox.ids[0], 'ArrowDown desde la última da la vuelta a la primera')
+  await d1.keyboard.press('ArrowDown')
+  const second = await d1.$eval('.nb-search [role="option"][aria-selected="true"] .nb-search-name', e => e.textContent)
+  await d1.keyboard.press('Enter')
+  await waitForText(d1, '.nb-card-zone', second)
+  assert.equal(await d1.$eval('.nb-search input', i => i.value), second, 'Enter elige la opción activa')
+  await emptyInput(d1)
+  await d1.keyboard.type('b')
+  await d1.waitForSelector('.nb-search [role="listbox"]')
+  await d1.keyboard.press('Tab')
+  await d1.waitForFunction(() => !document.querySelector('.nb-search [role="listbox"]'))
+  assert.equal(await d1.$eval('.nb-search input', i => i.value), second, 'Tab cierra sin elegir y vuelve al barrio elegido')
+  assert.ok((await d1.$eval('.nb-card-zone', e => e.textContent)).includes(second))
+  // Cantidad en cada opción: «12 casos» para A, «Menos de 5» y «Sin casos» para los otros.
+  for (const [entry, hint] of [[entryA, '12 casos'], [entryLow, 'Menos de 5'], [{ name: displayName(entryNone.name) }, 'Sin casos']]) {
+    await emptyInput(d1)
+    await d1.keyboard.type(fold(entry.name))
+    await d1.waitForSelector('.nb-search [role="option"]')
+    const found = await d1.$$eval('.nb-search [role="option"]', (nodes, name) => nodes.filter(n => n.querySelector('.nb-search-name').textContent === name).map(n => n.querySelector('.nb-search-hint')?.textContent), entry.name)
+    assert.deepEqual(found, [hint], `la opción de «${entry.name}» dice «${hint}»`)
+    await d1.keyboard.press('Escape')
+  }
+  await d1.keyboard.press('Escape')
+  checkpoint('3b: el buscador se maneja sólo con teclado (flechas con vuelta, Enter, Escape, Tab); las opciones dicen «N casos», «Menos de 5» o «Sin casos»')
+
+  // Enlaces: período y barrio se restauran; un barrio desconocido o valores inválidos se ignoran; un período despublicado abre el más reciente.
+  await d1.goto(`${origin}/mapa?periodo=2026-3&barrio=${entryB.code}`, { waitUntil: 'domcontentloaded' })
+  await waitForMap(d1, features)
+  await waitForText(d1, '.nb-card-zone', entryB.name)
+  assert.equal(await d1.$eval('.nb-period select', s => s.value), '2026-3')
+  assert.deepEqual(await rowsSelected(d1), [entryB.name])
+  await waitZoom(d1, zoom => zoom > zoomCity, 'aumentó al abrir un enlace con barrio')
+  assert.equal(await d1.$('.predictive-moved'), null, 'periodo y barrio no activan el aviso del visor')
+  await d1.goto(`${origin}/mapa?periodo=2026-3&barrio=barrio-que-no-existe`, { waitUntil: 'domcontentloaded' })
+  await waitForMap(d1, features)
+  await waitForText(d1, '.nb-meta', periodDates(public3.period))
+  await waitBarrio(d1, '')
+  assert.equal(await d1.$eval('.nb-card-zone', e => e.textContent), '', 'un barrio desconocido se ignora')
+  assert.equal(addressOf(d1).periodo, '2026-3')
+  await d1.goto(`${origin}/mapa?periodo=abc&barrio=%3Cscript%3E`, { waitUntil: 'domcontentloaded' })
+  await waitForMap(d1, features)
+  await waitForText(d1, '.nb-meta', periodDates(publicNow.period))
+  assert.equal(await d1.$eval('.nb-card-zone', e => e.textContent), '', 'valores con otra forma se ignoran')
+  assert.equal(await d1.$('.predictive-moved'), null)
+  assert.equal(new URL(d1.url()).pathname, '/mapa', 'valores inválidos no llevan al visor predictivo')
+  await d1.goto(`${origin}/mapa?periodo=2025-5&barrio=${entryA.code}`, { waitUntil: 'domcontentloaded' })
+  await waitForMap(d1, features)
+  await waitForText(d1, '.nb-period-status', 'Ese período ya no está publicado.')
+  await waitForText(d1, '.nb-meta', periodDates(publicNow.period))
+  assert.ok((await d1.$eval('.nb-card-zone', e => e.textContent)).includes(entryA.name), 'con un período despublicado el barrio se conserva')
+  await d1.waitForFunction(() => new URL(location.href).searchParams.get('periodo') === '2026-12')
+  checkpoint('3b: un enlace restaura período y barrio; un barrio desconocido o valores inválidos se ignoran sin errores; un período despublicado abre el más reciente con su aviso')
+
+  // Una columna: sin desborde a 375 px, controles de 44 px y, al elegir desde el ranking, la tarjeta pasa a la vista.
+  await d1.goto(`${origin}/mapa?periodo=2026-3`, { waitUntil: 'domcontentloaded' })
+  await waitForMap(d1, features)
+  await waitForText(d1, '.nb-meta', periodDates(public3.period))
+  for (const width of [375, 390]) {
+    await d1.setViewport({ width, height: 800 }); await delay(300)
+    assert.ok(await noHorizontalScroll(d1), `/mapa sin desborde horizontal a ${width} px`)
+  }
+  await d1.setViewport({ width: 375, height: 800 }); await delay(300)
+  await d1.evaluate(() => document.querySelector('.nb-ranking').scrollIntoView())
+  await chooseByRanking(d1, entryB)
+  await d1.waitForFunction(() => { const box = document.querySelector('.nb-card-zone').getBoundingClientRect(); return box.top >= -1 && box.bottom <= innerHeight + 1 }, { timeout: 5000 })
+    .catch(async error => { throw new Error(`la tarjeta no pasó a la vista: ${JSON.stringify(await d1.evaluate(() => ({ box: document.querySelector('.nb-card-zone').getBoundingClientRect().toJSON(), scrollY, innerHeight, column: matchMedia('(max-width: 1023.98px)').matches, hidden: document.hidden })))}`, { cause: error }) })
+  assert.equal(await d1.evaluate(() => document.activeElement?.classList.contains('nb-rank-row')), true, 'el foco queda en el botón del ranking')
+  const small = await d1.$$eval('.nb-search input, .nb-search-clear, .nb-copy, .nb-rank-row', nodes => nodes.filter(n => n.getBoundingClientRect().height < 43.5).map(n => n.className))
+  assert.deepEqual(small, [], 'controles de 44 px a 375 px')
+  assert.ok(await noHorizontalScroll(d1), 'sin desborde con un barrio elegido a 375 px')
+  await shoot(d1, 'd1-public-buscador-barrio')
+  await d1.setViewport({ width: 1440, height: 1000 }); await delay(200)
+  checkpoint('3b: a 375 px sin desborde, controles de 44 px y la tarjeta pasa a la vista al elegir desde el ranking')
 
   // ---- 4 · Retirar un caso contado: lo público no cambia; el admin ve «Hay cambios sin publicar»; actualizar lo refleja.
   const withdrawn = await adminCall(apiOn, `/cases/${seed.withdraw_case_id}`, { method: 'PATCH', body: { status: 'retirado' } })

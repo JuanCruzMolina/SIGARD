@@ -114,7 +114,7 @@ try {
       const luminance=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0)
       const ratio=(a,b)=>{const x=luminance(a),y=luminance(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
       const result=[]
-      for(const selector of ['.main-nav a','.nb-select label','.method-notice p','.primary-button','.privacy-check span','.status-section form label','.admin-login label','.account-list tbody th']) {
+      for(const selector of ['.main-nav a','.nb-search label','.method-notice p','.primary-button','.privacy-check span','.status-section form label','.admin-login label','.account-list tbody th']) {
         const e=document.querySelector(selector)
         if(!e || !e.getBoundingClientRect().width) continue
         let bg=[255,255,255]
@@ -125,7 +125,7 @@ try {
         const minimum=parseFloat(style.fontSize)>=24 || (parseFloat(style.fontSize)>=18.66 && parseInt(style.fontWeight)>=700)?3:4.5
         result.push({selector,ratio:Number(ratio(fg,bg).toFixed(2)),minimum})
       }
-      const focus=document.querySelector('.nb-select select')
+      const focus=document.querySelector('.nb-search input')
       if(focus && focus.matches(':focus-visible')) result.push({selector:'public-neighborhood-focus',ratio:Number(ratio(rgba(getComputedStyle(focus).outlineColor),rgba(getComputedStyle(focus.parentElement).backgroundColor)[3]===1?rgba(getComputedStyle(focus.parentElement).backgroundColor):[251,252,248]).toFixed(2)),minimum:3})
       return result
     })

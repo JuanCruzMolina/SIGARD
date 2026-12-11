@@ -115,8 +115,13 @@ const neighborhoodSource = await readFile(new URL('../src/components/Neighborhoo
 const neighborhoodTransformed = await transformWithOxc(neighborhoodSource.replace('import.meta.env.VITE_SIGARD_BASEMAP', 'undefined'), 'NeighborhoodMap.jsx', { jsx: { runtime: 'automatic' } })
 const routerUrl = new URL('../node_modules/react-router-dom/dist/index.mjs', import.meta.url).href
 const { MemoryRouter } = await import(routerUrl)
+// El buscador es un módulo aparte del mapa: se transforma igual y se importa desde él.
+const searchTransformed = await transformWithOxc(await readFile(new URL('../src/components/NeighborhoodSearch.jsx', import.meta.url), 'utf8'), 'NeighborhoodSearch.jsx', { jsx: { runtime: 'automatic' } })
+const searchReplacements = { react: reactUrl, 'react/jsx-runtime': replacements['react/jsx-runtime'], '../services/publicNeighborhoods.mjs': new URL('../src/services/publicNeighborhoods.mjs', import.meta.url).href }
+const searchUrl = url(searchTransformed.code.replace(/(['"])([^'"]+)\1/g, (original, quote, value) => searchReplacements[value] ? JSON.stringify(searchReplacements[value]) : original))
 const neighborhoodReplacements = {
   react: reactUrl,
+  './NeighborhoodSearch': searchUrl,
   'react/jsx-runtime': replacements['react/jsx-runtime'],
   'react-router-dom': routerUrl,
   'react-leaflet': url(`import React from ${JSON.stringify(reactUrl)};
@@ -249,7 +254,7 @@ test('sin publicación: encabezado del estado, límites, enlace a Ayuda y report
   assert.ok(html.includes('Todavía no hay datos publicados'))
   assert.ok(text(html).includes('Cuando el equipo de salud publique un período, acá vas a ver los casos por barrio. Mientras tanto podés buscar tu barrio en el mapa.'))
   assert.ok(html.includes('href="/prevencion"') && html.includes('class="nb-empty-link"') && html.includes('Ver ayuda y reportes'), 'enlace a Ayuda y reportes')
-  assert.ok(html.indexOf('nb-empty') < html.indexOf('<select'), 'en una columna, el mensaje va arriba del selector')
+  assert.ok(html.indexOf('nb-empty') < html.indexOf('role="combobox"'), 'en una columna, el mensaje va arriba del buscador')
   assert.ok(!html.includes('Barrios con más casos') && !html.includes('<table') && !html.includes('Ver como tabla') && !html.includes('nb-legend'))
   assert.ok(!html.includes('role="alert"') && !html.includes('Menos de') && !html.includes('Capas del mapa'))
   assert.ok(renderNeighborhoods({ counts: null, countsLoading: true }).includes('Consultando casos por barrio…'))
@@ -295,14 +300,15 @@ test('aviso del ranking solo con barrios debajo del umbral; títulos h2 en /mapa
 
 test('fila resaltada: el barrio elegido en el ranking tiene su clase, sin marcar a los demás', () => {
   const html = renderSelected('barrio-a', { counts: NB_COUNTS(5) })
-  assert.ok(html.includes('<li class="is-selected" aria-current="true">'), 'la fila elegida lleva aria-current')
+  assert.ok(html.includes('<button type="button" class="nb-rank-row is-selected" aria-current="true">'), 'el botón elegido lleva aria-current')
   assert.equal((html.match(/is-selected/g) || []).length, 1)
+  assert.equal((html.match(/aria-current/g) || []).length, 1)
   assert.ok(!renderNeighborhoods({ counts: NB_COUNTS(5) }).includes('is-selected'))
 })
 
-test('el nombre del barrio se muestra con mayúscula inicial (displayName) en el select, la tarjeta y el ranking', () => {
+test('el nombre del barrio se muestra con mayúscula inicial (displayName) en el buscador, la tarjeta y el ranking', () => {
   const html = renderSelected('barrio-a', { counts: NB_COUNTS(5) })
-  assert.ok(html.includes('>Barrio A</option>') && !html.includes('>BARRIO A</option>'))
+  assert.ok(html.includes('value="Barrio A"') && !html.includes('BARRIO A'))
   assert.ok(card(html).includes('Barrio A') && !card(html).includes('BARRIO A'))
   assert.ok(html.includes('<span class="nb-rank-name">Barrio A</span>'))
 })
@@ -385,11 +391,12 @@ test('/mapa · Barrios: sin publicaciones, apagada o sin API no hay selector; s�
 test('controles de la capa «Barrios»: 44 px como mínimo, foco visible y sin desborde a 375 px', async () => {
   const css = await readFile(new URL('../src/components/NeighborhoodMap.css', import.meta.url), 'utf8')
   const rule = selector => css.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? ''
-  for (const selector of ['.nb-ranking-toggle', '.nb-period-error button', '.nb-table-toggle', '.nb-empty-link', '.nb-ranking li'])
+  for (const selector of ['.nb-ranking-toggle', '.nb-period-error button', '.nb-table-toggle', '.nb-empty-link', '.nb-rank-row', '.nb-search-clear', '.nb-copy', '.nb-search-pop li'])
     assert.match(rule(selector), /min-height: 44px/, selector)
-  for (const selector of ['.nb-period select', '.nb-select select'])
-    assert.match(rule(selector), /min-height: 48px; width: 100%/, selector + ' a 48 px como en el diseño')
-  for (const selector of ['.nb-ranking-toggle:focus-visible', '.nb-period select:focus-visible', '.nb-period button:focus-visible', '.nb-empty-link:focus-visible', '.nb-select select:focus-visible'])
+  assert.match(rule('.nb-period select'), /min-height: 48px; width: 100%/, '.nb-period select a 48 px como en el diseño')
+  assert.match(rule('.nb-search input'), /height: 48px/, 'el buscador mide 48 px como el select que reemplaza')
+  assert.match(rule('.nb-search-clear'), /width: 44px; height: 44px/)
+  for (const selector of ['.nb-ranking-toggle:focus-visible', '.nb-period select:focus-visible', '.nb-period button:focus-visible', '.nb-empty-link:focus-visible', '.nb-search input:focus-visible', '.nb-rank-row:focus-visible', '.nb-copy:focus-visible'])
     assert.ok(css.includes(selector), selector)
   assert.match(rule('.nb-period select'), /width: 100%/)
   assert.match(rule('.nb-period'), /min-width: 0/)
@@ -397,4 +404,111 @@ test('controles de la capa «Barrios»: 44 px como mínimo, foco visible y sin d
   assert.match(rule('.nb-map .leaflet-bar a'), /width: 44px; height: 44px/, 'botones de zoom de 44 px')
   assert.match(css, /\.nb-map \.leaflet-tile-pane \{ ?filter: saturate/, 'calles atenuadas sólo sobre la capa de calles')
   assert.ok(!/\.leaflet-control-attribution \{[^}]*display: none/.test(css), 'la atribución sigue visible')
+})
+
+// ---------------------------------------------------------------- buscador, ranking conectado y enlace compartible
+
+const nbModule = await import(new URL('../src/services/publicNeighborhoods.mjs', import.meta.url).href)
+const { searchNeighborhoods, readMapParams, writeMapParams } = nbModule
+const NAMES = [
+  { code: 'villa-nueva', name: 'VILLA NUEVA' }, { code: 'nueva-esperanza', name: 'NUEVA ESPERANZA' }, { code: 'alberdi', name: 'ALBERDI' },
+  { code: 'barrio-norte', name: 'BARRIO NORTE' }, { code: 'ñandú', name: 'ÑANDÚ' }, { code: 'la-nueva', name: 'LA NUEVA ERA' },
+  { code: 'san-nicolas', name: 'SAN NICOLÁS' }, { code: 'nicolas-avellaneda', name: 'NICOLÁS AVELLANEDA' },
+]
+
+test('searchNeighborhoods: sin mayúsculas ni tildes, vacío da [], con el nombre para mostrar', () => {
+  assert.deepEqual(searchNeighborhoods(NAMES, ''), [])
+  assert.deepEqual(searchNeighborhoods(NAMES, '   '), [])
+  assert.deepEqual(searchNeighborhoods(NAMES, 'nicolas').map(r => r.code), ['nicolas-avellaneda', 'san-nicolas'])
+  assert.deepEqual(searchNeighborhoods(NAMES, 'NICOLÁS').map(r => r.code), ['nicolas-avellaneda', 'san-nicolas'])
+  assert.deepEqual(searchNeighborhoods(NAMES, '  alber '), [{ code: 'alberdi', name: 'Alberdi' }])
+  assert.deepEqual(searchNeighborhoods(NAMES, 'nandu'), [{ code: 'ñandú', name: 'Ñandú' }], 'ñ y tildes se comparan sin marcas')
+  assert.deepEqual(searchNeighborhoods(NAMES, 'zzz'), [])
+})
+
+test('searchNeighborhoods: primero empiezan con el texto, luego una palabra, al final lo contienen; alfabético y con límite', () => {
+  // «nueva»: empieza → NUEVA ESPERANZA; palabra → LA NUEVA ERA, VILLA NUEVA (alfabético por nombre original).
+  assert.deepEqual(searchNeighborhoods(NAMES, 'nueva').map(r => r.code), ['nueva-esperanza', 'la-nueva', 'villa-nueva'])
+  // «ar»: nadie empieza ni tiene una palabra que empiece; lo contienen BARRIO NORTE... y NICOLÁS no (no tiene «ar»).
+  assert.deepEqual(searchNeighborhoods(NAMES, 'ar').map(r => r.code), ['barrio-norte'])
+  const many = Array.from({ length: 20 }, (_, i) => ({ code: `b${i}`, name: `BARRIO ${String(i).padStart(2, '0')}` }))
+  assert.equal(searchNeighborhoods(many, 'barrio').length, 6, 'límite por defecto de 6')
+  assert.equal(searchNeighborhoods(many, 'barrio', 2).length, 2)
+  assert.deepEqual(searchNeighborhoods(many, 'barrio', 2).map(r => r.code), ['b0', 'b1'])
+})
+
+test('readMapParams: sólo valores con la forma esperada; el resto es null', () => {
+  assert.deepEqual(readMapParams('?periodo=2026-3&barrio=10-de-junio'), { periodo: '2026-3', barrio: '10-de-junio' })
+  assert.deepEqual(readMapParams(''), { periodo: null, barrio: null })
+  for (const bad of ['2026-0', '2026-14', '26-3', '2026-03', '2026-3x', 'abc', '2026-'])
+    assert.equal(readMapParams(`?periodo=${bad}`).periodo, null, bad)
+  for (const bad of ['BARRIO', 'a b', 'a_b', 'a'.repeat(61), '%3Cscript%3E', ''])
+    assert.equal(readMapParams(`?barrio=${bad}`).barrio, null, bad)
+  assert.equal(readMapParams(`?barrio=${'a'.repeat(60)}`).barrio, 'a'.repeat(60))
+  assert.equal(readMapParams('?periodo=2026-13').periodo, '2026-13')
+})
+
+test('writeMapParams: conserva los demás parámetros, quita los vacíos y no agrega los del visor', () => {
+  assert.equal(writeMapParams('', { periodo: '2026-3', barrio: 'alberdi' }), '?periodo=2026-3&barrio=alberdi')
+  assert.equal(writeMapParams('?ver=barrios', { periodo: '2026-3', barrio: null }), '?ver=barrios&periodo=2026-3')
+  assert.equal(writeMapParams('?periodo=2026-3&barrio=a&ver=barrios', { periodo: null, barrio: '' }), '?ver=barrios')
+  assert.equal(writeMapParams('?periodo=2026-3&barrio=a', { periodo: '2026-4', barrio: 'b' }), '?periodo=2026-4&barrio=b')
+  assert.equal(writeMapParams('?periodo=2026-3', { periodo: null, barrio: null }), '')
+  assert.equal(writeMapParams('', {}), '')
+  for (const written of [writeMapParams('', { periodo: '2026-3', barrio: 'x' }), writeMapParams('?ver=barrios', { periodo: '2026-3', barrio: 'x' })])
+    assert.doesNotMatch(written, /anio|se=|vista|metodo|capa|radio|modelo/)
+})
+
+test('buscador: combobox ARIA, un solo punto de Tab y sin select de barrios', () => {
+  const html = renderNeighborhoods({ counts: NB_COUNTS(5) })
+  assert.match(html, /<label for="(nb-search-[^"]+)">Buscá tu barrio<\/label>/)
+  const input = html.match(/<input [^>]*role="combobox"[^>]*>/)[0]
+  assert.ok(input.includes('aria-expanded="false"') && /aria-controls="nb-search-list-[^"]+"/.test(input) && input.includes('aria-autocomplete="list"'))
+  assert.ok(input.includes('placeholder="Escribí el nombre del barrio"') && input.includes('autoComplete="off"'))
+  assert.equal((html.match(/role="combobox"/g) || []).length, 1)
+  assert.ok(!html.includes('aria-activedescendant'), 'sin lista abierta no hay opción activa')
+  assert.ok(html.includes('<svg class="nb-search-icon"') && html.includes('aria-hidden="true"'))
+  assert.ok(!html.includes('<select id="nb-select') && !html.includes('Seleccioná un barrio'))
+  assert.ok(!html.includes('Limpiar búsqueda'), 'sin barrio elegido no hay botón de limpiar')
+  assert.ok(html.includes('role="status" aria-live="polite"'), 'anuncia resultados')
+  // En la vista previa del admin también reemplaza al select, y sin publicaciones sigue activo.
+  assert.equal((renderNeighborhoods({ counts: NB_COUNTS(5), preview: true }).match(/role="combobox"/g) || []).length, 1)
+  assert.equal((renderNeighborhoods({ counts: null }).match(/role="combobox"/g) || []).length, 1)
+})
+
+test('barrio elegido: el campo muestra su nombre, hay botón de limpiar y las filas del ranking son botones', () => {
+  const html = renderSelected('barrio-a', { counts: NB_COUNTS(5) })
+  assert.ok(html.includes('value="Barrio A"') && html.includes('aria-label="Limpiar búsqueda"'))
+  const rows = html.match(/<button type="button" class="nb-rank-row[^"]*"[^>]*>/g) || []
+  assert.equal(rows.length, 2, 'Barrio A (con cantidad) y Barrio B («Menos de 5») son botones; Sin casos no está en el ranking')
+  assert.equal(rows.filter(row => row.includes('aria-current="true"')).length, 1)
+  assert.ok(!html.includes('<li class="nb-rank-row'), 'la fila entera es el botón, dentro de su li')
+})
+
+test('«Copiar enlace a este barrio»: sólo con shareUrl, dentro de la tarjeta y nunca en la vista previa del admin', () => {
+  const share = code => 'https://sigard.example/mapa?periodo=2026-11&barrio=' + code
+  const withLink = renderSelected('barrio-a', { counts: NB_COUNTS(5), shareUrl: share })
+  assert.ok(card(withLink).includes('Copiar enlace a este barrio') && card(withLink).includes('class="nb-copy"'))
+  assert.ok(!withLink.includes('nb-copy-manual'), 'el campo de respaldo aparece sólo si falla la copia')
+  assert.ok(!renderSelected('barrio-a', { counts: NB_COUNTS(5) }).includes('Copiar enlace'), 'sin shareUrl no hay botón')
+  assert.ok(!renderNeighborhoods({ counts: NB_COUNTS(5), shareUrl: share }).includes('Copiar enlace'), 'sin barrio elegido no hay botón')
+  assert.ok(!renderSelected('barrio-a', { counts: NB_COUNTS(5), preview: true }).includes('Copiar enlace'), 'la vista previa no pasa shareUrl')
+  assert.ok(card(renderSelected('barrio-a', { counts: null, shareUrl: share })).includes('Copiar enlace'), 'también sin publicaciones')
+})
+
+test('un barrio que no está en la delimitación no se muestra como elegido', () => {
+  const html = renderSelected('barrio-inexistente', { counts: NB_COUNTS(5), shareUrl: code => 'https://sigard.example/' + code })
+  assert.ok(!html.includes('is-selected') && !html.includes('aria-current') && !html.includes('Limpiar búsqueda') && !html.includes('Copiar enlace'))
+})
+
+test('el buscador nunca ofrece una cantidad de 1 a 4 ni un total', async () => {
+  const { shortCasesText } = nbModule
+  const classes = NB_CLASSES(5)
+  assert.equal(shortCasesText({ class: '21+', cases: 37 }, classes), '37 casos')
+  assert.equal(shortCasesText({ class: '5-10', cases: 5 }, classes), '5 casos')
+  assert.equal(shortCasesText({ class: 'menos_del_umbral', cases: null }, classes), 'Menos de 5')
+  assert.equal(shortCasesText({ class: 'sin_casos', cases: 0 }, classes), 'Sin casos')
+  assert.equal(shortCasesText(undefined, classes), '')
+  const source = await readFile(new URL('../src/components/NeighborhoodSearch.jsx', import.meta.url), 'utf8')
+  assert.ok(!/total/i.test(source))
 })

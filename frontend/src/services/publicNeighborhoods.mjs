@@ -240,6 +240,66 @@ export function blockQuery(epiYear, block) {
   return new URLSearchParams({ epi_year: String(epiYear), block: String(block) }).toString()
 }
 
+// ---------------------------------------------------------------- buscador de barrio
+
+// Sin mayúsculas, sin tildes y con los espacios recortados y colapsados.
+function fold(text) {
+  return String(text).normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('es').replace(/\s+/g, ' ').trim()
+}
+
+// `names` es [{code, name}] con el nombre original. Primero los que empiezan con el texto, después los que tienen una
+// palabra que empieza con él y al final los que lo contienen; alfabético por nombre original dentro de cada grupo.
+// Texto vacío → []. Devuelve hasta `limit` de {code, name: nombre para mostrar}.
+export function searchNeighborhoods(names, text, limit = 6) {
+  const query = fold(text)
+  if (!query) return []
+  const groups = [[], [], []]
+  for (const item of names) {
+    const folded = fold(item.name)
+    if (folded.startsWith(query)) groups[0].push(item)
+    else if (folded.split(' ').some(word => word.startsWith(query))) groups[1].push(item)
+    else if (folded.includes(query)) groups[2].push(item)
+  }
+  return groups
+    .flatMap(group => group.sort((a, b) => a.name.localeCompare(b.name, 'es')))
+    .slice(0, limit)
+    .map(({ code, name }) => ({ code, name: displayName(name) }))
+}
+
+// Cantidad corta para las opciones del buscador: «12 casos», «Menos de 5» o «Sin casos». Nunca un número por debajo
+// del umbral: esos barrios sólo traen la clase.
+export function shortCasesText(item, classes) {
+  if (!item) return ''
+  if (item.class === SIN_CASOS || item.cases === 0) return 'Sin casos'
+  if (Number.isInteger(item.cases)) return item.cases === 1 ? '1 caso' : `${item.cases} casos`
+  return classLabel(classes, item.class)
+}
+
+// ---------------------------------------------------------------- dirección compartible
+
+const PERIOD_PARAM = /^\d{4}-(?:[1-9]|1[0-3])$/
+const NEIGHBORHOOD_PARAM = /^[a-z0-9-]{1,60}$/
+
+// {periodo, barrio} de la dirección; un valor con otra forma vale null. Que el barrio exista lo decide el mapa.
+export function readMapParams(search) {
+  const params = new URLSearchParams(search)
+  const periodo = params.get('periodo')
+  const barrio = params.get('barrio')
+  return { periodo: periodo !== null && PERIOD_PARAM.test(periodo) ? periodo : null, barrio: barrio !== null && NEIGHBORHOOD_PARAM.test(barrio) ? barrio : null }
+}
+
+// Texto de búsqueda («?…» o «») con `periodo` y `barrio` puestos o quitados. Conserva los demás parámetros y nunca
+// agrega los del visor predictivo.
+export function writeMapParams(search, { periodo, barrio }) {
+  const params = new URLSearchParams(search)
+  params.delete('periodo')
+  params.delete('barrio')
+  if (periodo) params.set('periodo', periodo)
+  if (barrio) params.set('barrio', barrio)
+  const text = params.toString()
+  return text ? `?${text}` : ''
+}
+
 // ---------------------------------------------------------------- selector de período (público)
 
 export function periodKey(period) {

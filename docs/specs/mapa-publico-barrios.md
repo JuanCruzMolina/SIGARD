@@ -9,7 +9,7 @@ Aprobado por el responsable el 11/12/2026. Roles y ciclo de trabajo: `.claude/sk
 | D | Diseño en FigCraft | Opus | aprobado (11/12/2026) |
 | 1 | Retirar las dos vistas | Sonnet medio | validada (11/12/2026) |
 | 2 | Diseño nuevo del módulo | Haiku alto | validada (11/12/2026) |
-| 3 | Buscador, ranking conectado y enlace compartible | Sonnet medio | pendiente |
+| 3 | Buscador, ranking conectado y enlace compartible | Sonnet medio | validada (11/12/2026) |
 | 4 | Documentación y regresión | Haiku alto | pendiente |
 
 ## Contexto
@@ -119,11 +119,12 @@ Aprobado por el responsable el 11/12/2026, con el botón «Copiar enlace a este 
   - `NeighborhoodMap` recibe `initialSelected` y `onSelectedChange`, opcionales. Sólo `PublicNeighborhoods` escribe la dirección, con `replace`.
   - `periodo` usa la clave existente `periodKey` («2030-4») y `resolvePeriodChange`. «Ver en el mapa público» abre el bloque elegido en el admin.
 - **Aceptación:**
-  - [ ] Elegir desde el buscador, el ranking o el mapa da el mismo resultado: resalta, acerca, muestra la tarjeta y actualiza la dirección.
-  - [ ] Abrir un enlace copiado restaura período y barrio. Valores inválidos no rompen la página ni activan el visor predictivo.
-  - [ ] Cambiar de período conserva el barrio elegido. Una respuesta tardía no pisa la última elección.
-  - [ ] Todo se puede usar con teclado, sin 296 paradas de Tab.
+  - [x] Elegir desde el buscador, el ranking o el mapa da el mismo resultado: resalta, acerca, muestra la tarjeta y actualiza la dirección.
+  - [x] Abrir un enlace copiado restaura período y barrio. Valores inválidos no rompen la página ni activan el visor predictivo.
+  - [x] Cambiar de período conserva el barrio elegido. Una respuesta tardía no pisa la última elección.
+  - [x] Todo se puede usar con teclado, sin 296 paradas de Tab.
 - **Verificación:** la misma de la tarea 2.
+- **Validación:** sin correcciones. Pruebas, `lint`, `build` y `situation-public.browser` pasan; además, recorrido ficticio propio: buscador con teclado y sin resultados, ranking, copiar enlace, cambio de período, limpiar, historial sin entradas nuevas, enlaces válidos, inválidos y con período despublicado, y celular. `admin-accounts` y `demo-flow` `.browser.mjs` se adaptaron pero no se ejecutaron.
 
 ### 4. Documentación y regresión · Haiku alto
 - **Archivos:** `docs/mvp-funcionalidades.md`, `docs/mvp-functional-status.md`, `docs/manuales/manual-administrador.md`, `manual-instalacion.md`, `docs/tecnica/arquitectura.md`, `limitaciones.md`, y una nota en `docs/specs/publicacion-mapa-barrios.md`. Además, quitar `disclaimer` (sin efecto desde la tarea 1) de `DemoWorkspace.jsx` y `PredictiveLocalViewer.jsx`.

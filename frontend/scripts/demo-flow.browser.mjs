@@ -66,16 +66,22 @@ try {
   await page.setViewport({ width: 1440, height: 1000 })
   await measure('public_map_first_navigation', async () => {
     await page.goto(origin + '/mapa', { waitUntil: 'domcontentloaded' })
-    // /mapa shows only neighborhoods: the boundaries load even without published counts.
-    await page.waitForSelector('.nb-select select option:nth-child(2)')
+    // /mapa shows only neighborhoods: the boundaries and the search load even without published counts.
+    await page.waitForSelector('.nb-search input')
     await page.waitForSelector('.nb-map .leaflet-overlay-pane path')
   })
   assert.ok(await page.$('.demo-notice'))
   assert.equal(await page.$('.research-spatial, .public-radio-control'), null)
-  const publicNeighborhoods = await page.$$eval('.nb-select select option', nodes => nodes.slice(1, 6).map(node => [node.value, node.textContent]))
-  for (const [code, name] of publicNeighborhoods) await measure('public_map_neighborhood_selection', async () => {
-    await page.select('.nb-select select', code)
-    await page.waitForFunction(name => document.querySelector('.nb-detail')?.textContent.includes(name), {}, name)
+  // Five neighborhoods, each by typing in the search and taking its first option.
+  for (const text of ['a', 'e', 'i', 'o', 'u']) await measure('public_map_neighborhood_selection', async () => {
+    await page.click('.nb-search input')
+    await page.keyboard.down('Control'); await page.keyboard.press('KeyA'); await page.keyboard.up('Control')
+    await page.keyboard.press('Backspace')
+    await page.type('.nb-search input', text)
+    await page.waitForSelector('.nb-search [role="option"]')
+    const name = await page.$eval('.nb-search [role="option"] .nb-search-name', node => node.textContent)
+    await page.click('.nb-search [role="option"]')
+    await page.waitForFunction(name => document.querySelector('.nb-card-zone')?.textContent.includes(name), {}, name)
   })
   for (const [route, selector] of [['/', '.public-home']]) {
     await page.click(`.main-nav a[href="${route}"]`); await page.waitForSelector(selector)

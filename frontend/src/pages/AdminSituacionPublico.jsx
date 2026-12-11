@@ -183,7 +183,7 @@ function PublicPreviewScreen({ token, onSessionError }) {
             </div>
           </div>}
 
-          {published && enabled && <UiButton to={PUBLIC_MAP} className="publico-link">Ver en el mapa público</UiButton>}
+          {published && enabled && <UiButton to={`${PUBLIC_MAP}?periodo=${currentKey}`} className="publico-link">Ver en el mapa público</UiButton>}
 
           {failure && <Notice tone="danger" icon={null} role="alert" className="publico-error">
             <p>No se pudo {failure.kind === 'withdraw' ? 'despublicar' : failure.kind === 'update' ? 'actualizar la publicación' : 'publicar'}: {failure.message}</p>

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { MapContainer, TileLayer, ZoomControl, useMap } from 'react-leaflet'
 import L from 'leaflet'
@@ -8,6 +8,7 @@ import {
   BELOW_THRESHOLD_FILL, casesWithCount, classLabel, classStyle, displayName, itemCasesText, legendEntries,
   partialText, periodDates, periodLabel, rankingEntries, tableRows, tooltipHtml, updatedText,
 } from '../services/publicNeighborhoods.mjs'
+import NeighborhoodSearch from './NeighborhoodSearch'
 import './NeighborhoodMap.css'
 
 // Mapa por barrio: delimitación, color por clase («Menos de U» con puntos, «Sin casos» liso), tarjeta del barrio
@@ -23,6 +24,10 @@ const CITY_ZOOM = 13
 const BOUNDS_OPTIONS = { padding: [16, 16] }
 const UNPUBLISHED = { fillColor: '#ffffff', fillOpacity: 0.7, color: '#5f7f7c', weight: 1, opacity: 1 }
 const SELECTED = { color: '#082b2e', weight: 3.5, opacity: 1 }
+const COLUMN_QUERY = '(max-width: 1023.98px)'
+const COPIED_MS = 3000
+
+const reducedMotion = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
 
 // Estilo de un barrio con datos: «Sin casos» tenue y con borde claro; con casos, más opaco y con borde marrón.
 function caseStyle(item, classes, dotsId) {
@@ -52,7 +57,7 @@ function BoundaryLayer({ boundaries, paint, tooltips, selected, onSelect }) {
         byCode.set(code, leaflet)
         leaflet.bindTooltip(tooltips[code], { sticky: true, direction: 'top' })
         leaflet.on('click', () => onSelect(code))
-        // Con 296 polígonos sería una parada de Tab por barrio: el selector «Buscá tu barrio» da el acceso por teclado.
+        // Con 296 polígonos sería una parada de Tab por barrio: el buscador «Buscá tu barrio» da el acceso por teclado.
         leaflet.on('add', () => leaflet.getElement()?.setAttribute('tabindex', '-1'))
       },
     }).addTo(map)
@@ -70,9 +75,76 @@ function BoundaryLayer({ boundaries, paint, tooltips, selected, onSelect }) {
   return null
 }
 
+// Acercamiento: al elegir un barrio, el mapa se ajusta a sus límites (máximo zoom 15); al limpiar, vuelve a la ciudad.
+// Sin animación si el sistema pide movimiento reducido. La primera vista sin barrio la fija el MapContainer.
+function FocusSelected({ boundaries, selected, cityBounds }) {
+  const map = useMap()
+  const hadSelection = useRef(false)
+  const zooming = useRef(false)
+  // Leaflet descarta un setView pedido en medio de una animación de zoom: se espera a que termine.
+  useEffect(() => {
+    const start = () => { zooming.current = true }
+    const end = () => { zooming.current = false }
+    map.on('zoomanim', start)
+    map.on('zoomend', end)
+    return () => { map.off('zoomanim', start); map.off('zoomend', end) }
+  }, [map])
+  useEffect(() => {
+    const animate = !reducedMotion()
+    let fit = null
+    if (selected) {
+      const feature = boundaries.features.find(item => item.properties.code === selected)
+      const target = feature ? L.geoJSON(feature).getBounds() : null
+      if (!target?.isValid()) return undefined
+      hadSelection.current = true
+      fit = () => map.fitBounds(target, { maxZoom: 15, padding: [24, 24], animate })
+    } else if (hadSelection.current) {
+      hadSelection.current = false
+      if (cityBounds?.isValid()) fit = () => map.fitBounds(cityBounds, { ...BOUNDS_OPTIONS, animate })
+    }
+    if (!fit) return undefined
+    if (!zooming.current) { fit(); return undefined }
+    map.once('zoomend', fit)
+    return () => { map.off('zoomend', fit) }
+  }, [map, boundaries, selected, cityBounds])
+  return null
+}
+
+// «Copiar enlace a este barrio»: copia con el portapapeles y lo confirma 3 s; si falla o no hay portapapeles, muestra
+// la dirección en un campo de sólo lectura, ya seleccionada.
+function CopyLink({ url }) {
+  const [state, setState] = useState('idle')
+  const field = useRef(null)
+  useEffect(() => {
+    if (state !== 'copied') return undefined
+    const timer = setTimeout(() => setState('idle'), COPIED_MS)
+    return () => clearTimeout(timer)
+  }, [state])
+  useEffect(() => { if (state === 'manual') field.current?.select() }, [state])
+  async function copy() {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('sin portapapeles')
+      await navigator.clipboard.writeText(url)
+      setState('copied')
+    } catch {
+      setState('manual')
+    }
+  }
+  return <div className="nb-copy-block">
+    <button type="button" className="nb-copy" onClick={copy}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" /></svg>
+      <span>{state === 'copied' ? 'Enlace copiado' : 'Copiar enlace a este barrio'}</span>
+    </button>
+    <span className="nb-sr" role="status">{state === 'copied' ? 'Enlace copiado' : ''}</span>
+    {state === 'manual' && <label className="nb-copy-manual">Copiá este enlace
+      <input ref={field} type="text" readOnly value={url} onFocus={event => event.target.select()} />
+    </label>}
+  </div>
+}
+
 // Tarjeta del barrio elegido: nombre, cantidad (o «Menos de U» / «Sin casos»), período y, si corresponde, la nota de
 // revisión del límite. Sin publicaciones dice que todavía no hay un período publicado.
-function NeighborhoodCard({ name, item, classes, period, published, review }) {
+function NeighborhoodCard({ name, item, classes, period, published, review, shareUrl }) {
   return <div className="nb-card">
     <p className="nb-card-name">{name}</p>
     {!published
@@ -87,21 +159,31 @@ function NeighborhoodCard({ name, item, classes, period, published, review }) {
         <p className="nb-card-meta">{periodLabel(period)}{partialText(period) ? ' · datos parciales' : ''}</p>
         {review && <p className="nb-card-review">{REVIEW_NOTE}</p>}
       </>}
+    {shareUrl && <CopyLink key={shareUrl} url={shareUrl} />}
   </div>
 }
 
-export function NeighborhoodMap({ boundaries, counts, countsLoading = false, preview = false, showRanking = true, fictitious = false, caption }) {
+// `initialSelected` (código) abre con un barrio elegido si existe en la delimitación; `onSelectedChange(código | '')` avisa
+// cada elección o limpieza; `shareUrl(código)` da la dirección del botón «Copiar enlace» (sin ella, no hay botón).
+export function NeighborhoodMap({ boundaries, counts, countsLoading = false, preview = false, showRanking = true, fictitious = false, caption, initialSelected = '', onSelectedChange, shareUrl }) {
   const uid = useId().replace(/[^A-Za-z0-9_-]/g, '')
   const dotsId = `nb-dots-${uid}`
   const tableId = `nb-table-${uid}`
-  const selectId = `nb-select-${uid}`
   const cardId = `nb-card-${uid}`
   const rankingId = `nb-ranking-${uid}`
   const rankingListId = `nb-ranking-list-${uid}`
   const legendId = `nb-legend-${uid}`
   const notesId = `nb-notes-${uid}`
   const emptyId = `nb-empty-${uid}`
-  const [selected, setSelected] = useState('')
+  const [selected, setSelected] = useState(initialSelected || '')
+  const cardRef = useRef(null)
+  const notify = useRef(onSelectedChange)
+  useEffect(() => { notify.current = onSelectedChange })
+  // Elegir desde el buscador, el ranking o el mapa hace siempre lo mismo.
+  const select = useCallback(code => {
+    setSelected(code)
+    notify.current?.(code)
+  }, [])
   const [tableOpen, setTableOpen] = useState(false)
   const [rankingOpen, setRankingOpen] = useState(false)
   const published = Boolean(counts)
@@ -114,6 +196,11 @@ export function NeighborhoodMap({ boundaries, counts, countsLoading = false, pre
   const bounds = useMemo(() => (boundaries ? L.geoJSON(boundaries).getBounds() : null), [boundaries])
   const review = useMemo(() => new Set((boundaries?.features ?? []).filter(feature => feature.properties.review_status === 'dudoso').map(feature => feature.properties.code)), [boundaries])
   const tooltips = useMemo(() => Object.fromEntries(names.map(({ code, name }) => [code, tooltipHtml(name, itemByCode.get(code), classes, period, review.has(code))])), [names, itemByCode, classes, period, review])
+  // Un código que no está en la delimitación (por ejemplo, de un enlace viejo) se descarta.
+  const known = !selected || names.some(({ code }) => code === selected)
+  useEffect(() => {
+    if (boundaries && !known) notify.current?.('')
+  }, [boundaries, known])
   const paint = useMemo(() => Object.fromEntries(names.map(({ code }) => [code, published ? caseStyle(itemByCode.get(code), classes, dotsId) : UNPUBLISHED])), [names, itemByCode, classes, published, dotsId])
 
   if (!boundaries) return <div className={`nb-loading${preview ? ' nb-loading-preview' : ''}`} role="status">Cargando delimitación de barrios…</div>
@@ -133,7 +220,19 @@ export function NeighborhoodMap({ boundaries, counts, countsLoading = false, pre
   // Niveles de título: en /mapa, h2 bajo el h1 de la página; en la vista previa del admin, un nivel más abajo.
   const Title = preview ? 'h3' : 'h2'
   const Sub = preview ? 'h4' : 'h3'
-  const rowProps = code => (code === selected ? { className: 'is-selected', 'aria-current': 'true' } : {})
+  const rowProps = code => (code === selected ? { className: 'nb-rank-row is-selected', 'aria-current': 'true' } : { className: 'nb-rank-row' })
+  // En una columna, la tarjeta queda arriba del mapa: si elegir desde el ranking la deja fuera de vista, se desplaza a ella.
+  function chooseFromRanking(code) {
+    select(code)
+    if (!window.matchMedia?.(COLUMN_QUERY).matches) return
+    requestAnimationFrame(() => {
+      const card = cardRef.current
+      if (!card) return
+      const box = card.getBoundingClientRect()
+      if (box.top < 0 || box.bottom > window.innerHeight) card.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' })
+    })
+  }
+  const share = known && selected && shareUrl ? shareUrl(selected) : null
 
   return <section className={`nb${preview ? ' nb-preview' : ''}${published ? '' : ' nb-unpublished'}`} aria-label={published ? 'Casos registrados por barrio' : 'Delimitación de barrios'}>
     <svg className="nb-patterns" width="0" height="0" aria-hidden="true" focusable="false">
@@ -164,15 +263,10 @@ export function NeighborhoodMap({ boundaries, counts, countsLoading = false, pre
         </section>)}
 
       <div className={`nb-top${joined ? ' nb-top-joined' : ''}${published ? '' : ' nb-top-empty'}`}>
-        <div className="nb-select">
-          <label htmlFor={selectId}>Buscá tu barrio</label>
-          <select id={selectId} value={selected} onChange={event => setSelected(event.target.value)} aria-describedby={cardId}>
-            <option value="">Seleccioná un barrio</option>
-            {names.map(({ code, name }) => <option key={code} value={code}>{displayName(name)}</option>)}
-          </select>
-        </div>
-        <div id={cardId} className="nb-card-zone" aria-live="polite">
-          {selected && <NeighborhoodCard name={selectedName} item={selectedItem} classes={classes} period={period} published={published} review={review.has(selected)} />}
+        <NeighborhoodSearch names={names} itemByCode={itemByCode} classes={classes} published={published} selected={known ? selected : ''}
+          selectedName={selectedName} onSelect={select} onClear={() => select('')} describedBy={cardId} />
+        <div id={cardId} ref={cardRef} className="nb-card-zone" aria-live="polite">
+          {selected && known && <NeighborhoodCard name={selectedName} item={selectedItem} classes={classes} period={period} published={published} review={review.has(selected)} shareUrl={share} />}
         </div>
       </div>
 
@@ -181,7 +275,8 @@ export function NeighborhoodMap({ boundaries, counts, countsLoading = false, pre
           {/* Controles arriba a la derecha: la leyenda va arriba a la izquierda, en escritorio. */}
           <ZoomControl position="topright" />
           {BASEMAP_ENABLED && <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION} referrerPolicy="strict-origin" />}
-          <BoundaryLayer boundaries={boundaries} paint={paint} tooltips={tooltips} selected={selected} onSelect={setSelected} />
+          <FocusSelected boundaries={boundaries} selected={known ? selected : ''} cityBounds={bounds} />
+          <BoundaryLayer boundaries={boundaries} paint={paint} tooltips={tooltips} selected={selected} onSelect={select} />
         </MapContainer>
         {legend.length > 0 && <div className="nb-legend" role="group" aria-labelledby={legendId}>
           <strong id={legendId} className="nb-legend-title">Casos registrados</strong>
@@ -202,17 +297,21 @@ export function NeighborhoodMap({ boundaries, counts, countsLoading = false, pre
           ? <p className="nb-muted">Ningún barrio tiene casos registrados en este período.</p>
           : <div id={rankingListId} className="nb-ranking-list" role="region" aria-label="Barrios con casos registrados" tabIndex={0}>
             {rankedEntries.length > 0 && <ol>
-              {rankedEntries.map(entry => <li key={entry.code} {...rowProps(entry.code)}>
-                <span className="nb-rank-pos">{entry.rank}</span>
-                <span className="nb-rank-name">{entry.name}</span>
-                <span className="nb-rank-num">{entry.cases}<span className="nb-sr">{entry.cases === 1 ? ' caso' : ' casos'}</span></span>
-                <span className="nb-bar" aria-hidden="true"><span style={{ width: `${entry.share}%`, background: entry.fill }} /></span>
+              {rankedEntries.map(entry => <li key={entry.code}>
+                <button type="button" {...rowProps(entry.code)} onClick={() => chooseFromRanking(entry.code)}>
+                  <span className="nb-rank-pos">{entry.rank}</span>
+                  <span className="nb-rank-name">{entry.name}</span>
+                  <span className="nb-rank-num">{entry.cases}<span className="nb-sr">{entry.cases === 1 ? ' caso' : ' casos'}</span></span>
+                  <span className="nb-bar" aria-hidden="true"><span style={{ width: `${entry.share}%`, background: entry.fill }} /></span>
+                </button>
               </li>)}
             </ol>}
             {belowEntries.length > 0 && <ul className="nb-rank-below" aria-label={`Barrios con ${belowLabel.toLowerCase()} casos`}>
-              {belowEntries.map(entry => <li key={entry.code} {...rowProps(entry.code)}>
-                <span className="nb-rank-name">{entry.name}</span>
-                <span className="nb-rank-class">{entry.label}</span>
+              {belowEntries.map(entry => <li key={entry.code}>
+                <button type="button" {...rowProps(entry.code)} onClick={() => chooseFromRanking(entry.code)}>
+                  <span className="nb-rank-name">{entry.name}</span>
+                  <span className="nb-rank-class">{entry.label}</span>
+                </button>
               </li>)}
             </ul>}
           </div>}
