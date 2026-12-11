@@ -8,13 +8,13 @@ SIGARD usa **dos bases separadas**:
 
 | Base | Uso | Migraciones | Origen de este modelo |
 |---|---|---|---|
-| API pública (PostgreSQL/PostGIS; SQLite en demos y pruebas) | Reportes ciudadanos, cuentas, contenido preventivo, alertas internas, publicación, barrios y situación actual | `backend/migrations` (Alembic, 20260819_01…20261201_03) | SQL de `alembic upgrade head --sql` (sin conexión) |
+| API pública (PostgreSQL/PostGIS; SQLite en demos y pruebas) | Reportes ciudadanos, cuentas, contenido preventivo, alertas internas, publicación, barrios y situación actual | `backend/migrations` (Alembic, 20260819_01…20261211_01) | SQL de `alembic upgrade head --sql` (sin conexión) |
 | Investigación (PostgreSQL 16/PostGIS 3, clúster local 55439) | Ingesta SISA, territorio, analítica, consolidación y registro del motor | `backend/epidemiology_migrations` (epi01…epi15) | SQL que aplican esas migraciones, en orden de revisión |
 
 Las dos bases no comparten tablas ni conexiones. Los modelos y la API de investigación leen paquetes
 offline verificados por hash, no estas tablas en línea. Las vistas no se incluyen en los diagramas.
 
-## 1. Base de la API pública (21 tablas)
+## 1. Base de la API pública (23 tablas)
 
 ```mermaid
 erDiagram
@@ -42,6 +42,9 @@ erDiagram
         integer created_by FK
         timestamp created_at
         timestamp finished_at
+        timestamp deleted_at
+        integer deleted_by FK
+        integer deleted_cases
     }
     case_import_rows {
         serial id PK
@@ -171,6 +174,26 @@ erDiagram
         timestamp created_at
         timestamp updated_at
     }
+    neighborhood_publication_audit {
+        serial id PK
+        integer epi_year
+        integer block
+        integer actor_id FK
+        varchar action
+        timestamp created_at
+    }
+    neighborhood_publications {
+        serial id PK
+        integer epi_year
+        integer block
+        date through
+        integer threshold
+        boolean show_ranking
+        boolean fictitious
+        json items_json
+        integer published_by FK
+        timestamp published_at
+    }
     neighborhoods {
         serial id PK
         varchar code
@@ -285,6 +308,7 @@ erDiagram
     usuarios ||--o{ admin_account_audit : "actor_user_id"
     usuarios ||--o{ admin_account_audit : "target_user_id"
     usuarios ||--o{ case_import_batches : "created_by"
+    usuarios ||--o{ case_import_batches : "deleted_by"
     case_import_batches ||--o{ case_import_rows : "batch_id"
     neighborhoods ||--o{ case_import_rows : "neighborhood_id"
     citizen_reports ||--o{ citizen_report_audit : "report_id"
@@ -304,6 +328,8 @@ erDiagram
     usuarios ||--o{ internal_alert_evaluations : "triggered_by_user_id"
     usuarios ||--o{ internal_alert_rules : "created_by_user_id"
     usuarios ||--o{ internal_alert_rules : "updated_by_user_id"
+    usuarios ||--o{ neighborhood_publication_audit : "actor_id"
+    usuarios ||--o{ neighborhood_publications : "published_by"
     prevention_sections ||--o{ prevention_audit : "section_id"
     usuarios ||--o{ prevention_audit : "actor_user_id"
     usuarios ||--o{ prevention_sections : "created_by_user_id"
@@ -318,7 +344,7 @@ erDiagram
 | Tabla | Columnas | Clave primaria | Referencia a |
 |---|---|---|---|
 | `public.admin_account_audit` | 5 | id | `public.usuarios` |
-| `public.case_import_batches` | 16 | id | `public.usuarios` |
+| `public.case_import_batches` | 19 | id | `public.usuarios` |
 | `public.case_import_rows` | 7 | id | `public.case_import_batches`, `public.neighborhoods` |
 | `public.citizen_report_audit` | 6 | id | `public.citizen_reports`, `public.usuarios` |
 | `public.citizen_reports` | 18 | id | `public.citizen_reports` |
@@ -329,6 +355,8 @@ erDiagram
 | `public.internal_alert_candidates` | 15 | id | `public.internal_alert_evaluations`, `public.internal_alert_rules`, `public.usuarios` |
 | `public.internal_alert_evaluations` | 7 | id | `public.usuarios` |
 | `public.internal_alert_rules` | 13 | id | `public.usuarios` |
+| `public.neighborhood_publication_audit` | 6 | id | `public.usuarios` |
+| `public.neighborhood_publications` | 10 | id | `public.usuarios` |
 | `public.neighborhoods` | 10 | id | — |
 | `public.prevention_audit` | 7 | id | `public.prevention_sections`, `public.usuarios` |
 | `public.prevention_sections` | 17 | id | `public.usuarios` |

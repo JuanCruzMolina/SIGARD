@@ -117,7 +117,34 @@ SPEC `docs/specs/situacion-semanas-historicas.md`.
 - **Límites:** la cantidad de una semana cuenta sus casos propios en toda la ciudad; el mapa de esa semana usa la ventana
   de transmisión, así que puede mostrar otro número.
 
+## Publicación del mapa por barrio — 11/12/2026
+
+Estado: **publicación implementada y probada con SQLite y datos ficticios; PostGIS sin verificar**. Sin autorización
+institucional acreditada (ver `docs/tecnica/limitaciones.md`, ítem 27). SPEC `docs/specs/publicacion-mapa-barrios.md`, tareas 1 a 4.
+
+- **Backend:** migración `20261211_01` con `neighborhood_publications` y `neighborhood_publication_audit`. Rutas admin
+  `GET` y `POST /api/v1/admin/situation/publications` y `DELETE /api/v1/admin/situation/publications/{epi_year}/{block}`.
+  La respuesta pública `GET /api/v1/public/neighborhood-counts` sirve la foto guardada, sin consultar casos, con
+  `Cache-Control: no-cache`.
+- **Frontend:** pantalla `/admin/situacion/publico` para elegir el bloque, ver la vista previa, publicar, actualizar y
+  despublicar. En `/mapa`, la capa «Barrios» muestra el bloque publicado con selector de período, mapa, tabla y ranking.
+- **Auditoría:** categoría «Publicación del mapa» en `/admin/auditoria`, con «Bloque publicado», «Publicación actualizada» y
+  «Bloque despublicado». Sólo registra el año y el bloque.
+- **Decisiones del responsable (11/12/2026):** cantidad exacta desde 5 casos y «Menos de 5» por debajo, al final del
+  ranking; el admin ve siempre el número exacto. El público ve la foto publicada y el admin ve «Hay cambios sin publicar»
+  hasta actualizarla. Varios bloques publicados a la vez. El interruptor del ranking se guarda por bloque. No se publica el
+  total de la ciudad. Se retira el modo `fixture`.
+- **Entorno:** `npm run dev` activa la publicación sin configurar nada. En un servidor desplegado, `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS=on`.
+- **Pruebas (11/12/2026):** `test_admin_audit.py` (15), `test:admin` (27), `test:situation` (108), `test:public-map` (23),
+  `test:security` (16), `test:dev` (29), regresión backend aislada (862 pasadas y 6 omitidas) y auditoría estática (200
+  comprobaciones, 0 candidatos sensibles). `test:situation:public:browser` pasa con Edge y casos ficticios: publicar,
+  actualizar y despublicar desde el admin, y verlo en `/mapa`.
+- **Límites:** ver `docs/tecnica/limitaciones.md` ítems 27, 28, 30 y 31, y PostGIS sin verificar (ítem 17). El umbral sigue
+  provisorio; la redacción del ranking no fue revisada por comunicación.
+
 ## Situación actual · Iteración D (mapa público por barrio, D1–D3) — 01/12/2026
+
+> **Reemplazada** en lo que respecta a la publicación por la sección «Publicación del mapa por barrio — 11/12/2026».
 
 Estado: **implementada y probada sólo con datos ficticios; apagada por defecto**. La ciudadanía no ve conteos por barrio
 mientras `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS` valga `off` (el valor por defecto). No hay publicación real: el botón «Publicar»

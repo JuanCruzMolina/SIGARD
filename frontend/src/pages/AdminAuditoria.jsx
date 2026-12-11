@@ -18,6 +18,7 @@ const ICONS = {
   cuentas: 'M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6',
   reportes: 'M4 4h16v12H5.2L4 17.2zM8 9h8M8 12h5',
   contenido: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
+  publicacion: 'M9 3l6 2 6-2v16l-6 2-6-2-6 2V5zM9 3v16M15 5v16',
   alertas: 'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0',
   visor: 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14',
   auditoria: 'M9 4h6l1 3h4v13H4V7h4zM8 13l3 3 5-5',
@@ -25,7 +26,7 @@ const ICONS = {
 }
 // Long addresses break only before the «@» (<wbr> adds no text).
 const emailText = email => { const at = email.indexOf('@'); return at > 0 ? <>{email.slice(0, at)}<wbr/>{email.slice(at)}</> : email }
-const TONES = { cuentas: 'neutral', reportes: 'info', contenido: 'ok', alertas: 'warn', visor: 'alert', auditoria: 'neutral' }
+const TONES = { cuentas: 'neutral', reportes: 'info', contenido: 'ok', publicacion: 'ok', alertas: 'warn', visor: 'alert', auditoria: 'neutral' }
 
 export default function AdminAuditoria() {
   const [token, setToken] = useState(() => { const stored = readSession(); return stored && !sessionExpired(stored) ? stored : '' })

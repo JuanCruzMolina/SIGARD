@@ -87,7 +87,7 @@ function AppContent() {
         </div>
         <div className="footer-privacy">
           <strong>Privacidad</strong>
-          <p>Los registros se muestran sumados para toda la ciudad, nunca por persona ni por domicilio. Los reportes ciudadanos son anónimos y su ubicación no se publica.</p>
+          <p>Los registros se muestran sumados para toda la ciudad o por barrio, nunca por persona ni por domicilio. Los reportes ciudadanos son anónimos y su ubicación no se publica.</p>
         </div>
       </div>
       <div className="footer-legal"><span><strong>SIGARD</strong> · La Rioja Capital</span>{adminRoute || homeRoute ? null : <>{selectedCutoffDate && <span>Último corte epidemiológico disponible: {formatDate(selectedCutoffDate)}</span>}{data && <span>Fuente técnica: {data.dataSource === 'api' ? `API ${data.availableWeeks.publication?.version || 'versionada'}` : 'respaldo estático local'}</span>}</>}<span className="footer-legal-end"><span>Información orientativa · No reemplaza indicaciones sanitarias oficiales</span><Link className="footer-staff-link" to="/admin">Acceso para personal</Link></span></div>

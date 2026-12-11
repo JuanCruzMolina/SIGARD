@@ -46,6 +46,26 @@ test('object and detail come only from known fields; unknown keys and free text 
   assert.equal(detailText({ category: 'reportes', action: 'export_csv', summary: { count: 1 } }), '1 reporte')
 })
 
+test('publicación del mapa: rótulos, objeto «Bloque SE…» y filtros de la URL; sin cantidades ni barrios', () => {
+  assert.equal(CATEGORIES.publicacion, 'Publicación del mapa')
+  assert.deepEqual(ACTIONS.publicacion, { publish: 'Bloque publicado', update: 'Publicación actualizada', withdraw: 'Bloque despublicado' })
+  assert.deepEqual(Object.keys(CATEGORIES).slice(4, 6), ['casos', 'publicacion'], 'va después de «Casos y clima»')
+  const publish = { category: 'publicacion', action: 'publish', actor: { id: 1, email: 'admin@example.test' }, target: { epi_year: 2026, block: 11 }, summary: {} }
+  assert.equal(actionLabel(publish), 'Bloque publicado')
+  assert.equal(objectText(publish), 'Bloque SE 41–44 · 2026')
+  assert.equal(objectText({ ...publish, target: { epi_year: 2026, block: 13 } }), 'Bloque SE 49 al cierre del año · 2026')
+  assert.equal(objectText({ ...publish, target: {} }), 'Mapa por barrio', 'sin año ni bloque')
+  assert.equal(objectText({ ...publish, target: { epi_year: 2026 } }), 'Mapa por barrio', 'falta el bloque')
+  assert.equal(detailText(publish), '', 'el resumen no trae datos')
+  assert.equal(filtersFromSearch(new URLSearchParams('categoria=publicacion&accion=withdraw')).action, 'withdraw')
+  assert.equal(filtersFromSearch(new URLSearchParams('categoria=publicacion&accion=create')).action, '', 'acción fuera de la categoría')
+  assert.equal(searchFromFilters({ category: 'publicacion', action: 'update', actor: '', from: '', to: '', page: 1 }).toString(), 'categoria=publicacion&accion=update')
+  assert.equal(apiQuery({ category: 'publicacion', action: 'publish', actor: '', from: '', to: '', page: 1 }),
+    `category=publicacion&action=publish&page=1&page_size=${AUDIT_PAGE_SIZE}`)
+  const shown = JSON.stringify([actionLabel(publish), objectText(publish), detailText(publish)])
+  assert.doesNotMatch(shown, /Barrio |cases|items|\d+ casos/)
+})
+
 test('casos y clima: etiquetas legibles, objeto «Caso #id» o «Clima SE N/AAAA», sin direcciones ni valores', () => {
   assert.equal(CATEGORIES.casos, 'Casos y clima')
   assert.deepEqual(Object.keys(ACTIONS.casos), ['view_detail', 'create', 'update', 'withdraw', 'import', 'weather_upsert'])

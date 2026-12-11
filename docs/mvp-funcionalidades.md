@@ -110,7 +110,7 @@ semana calculada) y se editan su dirección, barrio o fechas; la ubicación no s
 no se admiten: se pega la URL completa o las coordenadas.
 Desde la Iteración C también se importan casos desde un Excel SISA (`.xlsx`, hasta 10 MB): se elige la hoja, se revisa el mapeo y cada fila con su motivo, se descarga un reporte de errores y reimportar el mismo archivo no duplica casos. La ventana y la SE de los casos importados se cuentan desde el inicio de síntomas. Los datos identificatorios del archivo no se leen.
 
-Desde la Iteración D, la pantalla «Así lo verá el público» (`/admin/situacion/publico`) muestra la vista previa del mapa público por barrio con los casos cargados. No publica nada: el botón de publicación está deshabilitado y la lista de pendientes indica qué falta (autorización, umbral definitivo, población mínima, licencia del plano y revisión del ranking).
+Desde la Iteración D, la pantalla «Así lo verá el público» (`/admin/situacion/publico`) muestra la vista previa del mapa público por barrio con los casos cargados. Desde el 11/12/2026 también publica, actualiza y despublica bloques de 4 semanas en ese mapa, con cantidades desde el umbral y «Menos de N» por debajo. La autorización del Ministerio no está acreditada (ver `docs/tecnica/limitaciones.md`, ítem 27).
 
 ## Datos que consume el frontend
 
@@ -145,8 +145,9 @@ misma semana objetivo.
 6. La situación actual es de uso interno en Administración. Los
    casos confirmados se cargan a mano desde la pantalla o por API, y el Excel SISA llega con la
    Iteración C. La ventana de 8 a 12 días no está validada y el clima por
-   semana no tiene fuente oficial. El mapa público por barrio (Iteración D) está apagado por
-   defecto: sin el flag, la ciudadanía ve sólo la delimitación de barrios; no publica datos reales.
+   semana no tiene fuente oficial. El mapa público por barrio se publica bloque por bloque desde
+   la pantalla admin. En un servidor, apagado por defecto: sin `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS=on`, la ciudadanía ve sólo la
+   delimitación de barrios.
 
 ## Próximo paso para evolucionar el producto
 

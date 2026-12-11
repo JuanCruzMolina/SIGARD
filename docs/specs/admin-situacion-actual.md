@@ -442,6 +442,8 @@ Límites: ver `docs/tecnica/limitaciones.md`, ítems 21–24. Pendiente: PostGIS
 
 ## 9. Iteración D · Mapa público por barrio (D1–D3)
 
+> Reemplazada en lo que respecta a la publicación por docs/specs/publicacion-mapa-barrios.md (11/12/2026).
+
 **Gating.** Sigue el patrón de `backend/app/public_activity.py` y `config.py:21-25`.
 - Variable `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS = off | fixture`, con `off` por defecto.
   - Con `off`, la ruta de conteos responde 404 y el frontend oculta la capa de calor y el ranking.

@@ -3,7 +3,7 @@
 Attached exclusively by `alerts_local` (like the predictive viewer); `app.main`, the demo and any
 deployment never mount it. One GET route lists, newest first, the events already recorded by:
 accounts (`admin_account_audit`), citizen reports (`citizen_report_audit`), situation cases and weather
-(`confirmed_case_audit`), preventive content
+(`confirmed_case_audit`), neighborhood map publications (`neighborhood_publication_audit`), preventive content
 (`prevention_audit`), internal alerts (`internal_alert_audit`), private viewer queries
 (`predictive_view_audit`) and the queries to this trail itself (`admin_audit_view`).
 
@@ -15,6 +15,8 @@ accounts (`admin_account_audit`), citizen reports (`citizen_report_audit`), situ
   an audit table does not reach the response until it is added here. Free text (report notes and
   public messages, alert comments), content bodies, viewer values, passwords, hashes and tokens
   are never returned; for report and content changes only the names of the changed fields are.
+  Map publications return only the block (`epi_year` and `block`): never counts, neighborhoods or
+  the published items.
 - Dates: `date_from`/`date_to` are days in Argentina time; `date_to` includes the whole day. The
   offset is fixed at UTC−3 (Argentina has no daylight saving time since 2009); the standard
   library has no time-zone database on Windows and no dependency is added for it.
@@ -30,7 +32,7 @@ from sqlalchemy.orm import Session
 from .alert_rules import DISCARD_REASONS
 from .database import get_db
 from .models import (AdminAccountAudit, CitizenReport, CitizenReportAudit, ConfirmedCaseAudit, InternalAlertAudit,
-                     PreventionAudit, PreventionSection, User)
+                     NeighborhoodPublicationAudit, PreventionAudit, PreventionSection, User)
 from .schemas import ReportStatus
 from .security import get_current_admin
 
@@ -60,6 +62,7 @@ ACTIONS = {
     "cuentas": ("created", "password_rotated", "deactivated"),
     "reportes": ("view_detail", "export_csv", "update"),
     "casos": ("view_detail", "create", "update", "withdraw", "import", "weather_upsert"),
+    "publicacion": ("publish", "update", "withdraw"),
     "contenido": ("seed_import", "create", "update", "publish", "unpublish"),
     "alertas": ("rule_created", "rule_updated", "evaluation_run", "evaluation_no_data", "candidate_approved",
                 "candidate_discarded", "citizen_publication_blocked", "candidates_exported"),
@@ -115,6 +118,8 @@ def sources(viewer_audit):
         "cuentas": (AdminAccountAudit.id, AdminAccountAudit.actor_user_id, AdminAccountAudit.action, AdminAccountAudit.created_at),
         "reportes": (CitizenReportAudit.id, CitizenReportAudit.actor_user_id, CitizenReportAudit.action, CitizenReportAudit.created_at),
         "casos": (ConfirmedCaseAudit.id, ConfirmedCaseAudit.actor_id, ConfirmedCaseAudit.action, ConfirmedCaseAudit.created_at),
+        "publicacion": (NeighborhoodPublicationAudit.id, NeighborhoodPublicationAudit.actor_id, NeighborhoodPublicationAudit.action,
+                        NeighborhoodPublicationAudit.created_at),
         "contenido": (PreventionAudit.id, PreventionAudit.actor_user_id, PreventionAudit.action, PreventionAudit.created_at),
         "alertas": (InternalAlertAudit.id, InternalAlertAudit.actor_user_id, InternalAlertAudit.action, InternalAlertAudit.created_at),
         **({"visor": (viewer_audit.c.id, viewer_audit.c.actor_user_id, view_audit_action, viewer_audit.c.created_at)} if viewer_audit is not None else {}),
@@ -198,6 +203,13 @@ def details(db: Session, rows, viewer_audit):
                     if status and status.get("from") in CASE_STATUSES and status.get("to") in CASE_STATUSES:
                         summary["status_from"], summary["status_to"] = status["from"], status["to"]
             result[("casos", audit_id)] = (target, summary)
+
+    ids = by_category.get("publicacion")
+    if ids:
+        for audit_id, epi_year, block in db.execute(select(NeighborhoodPublicationAudit.id, NeighborhoodPublicationAudit.epi_year,
+                                                           NeighborhoodPublicationAudit.block)
+                                                    .where(NeighborhoodPublicationAudit.id.in_(ids))).all():
+            result[("publicacion", audit_id)] = ({"epi_year": epi_year, "block": block}, {})
 
     ids = by_category.get("contenido")
     if ids:

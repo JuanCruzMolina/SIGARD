@@ -131,18 +131,18 @@ ni en `dist`. Con la API en Vercel o sin ella, la vista queda desactivada y el s
 ## Relación con el mapa público por barrio
 
 El mapa por barrio de «Situación actual» (`/api/v1/public/neighborhood-counts`, SPEC §9) es un **flujo independiente**:
-usa casos cargados en el admin, no este paquete, y no comparte autorización, archivos ni rutas. Los dos están apagados
-por defecto y ninguno publica datos reales.
+usa casos cargados en el admin, no este paquete, y no comparte autorización, archivos ni rutas. El mapa por barrio está
+apagado por defecto en un servidor (`SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS=off`) y publica sólo lo que el admin publica por bloque.
+La actividad registrada sigue apagada por defecto.
 
 - **Mismo criterio de bloques:** 4 semanas fijas sin solapamiento; la SE 53 se suma al bloque 13 y las fechas salen
   del calendario `ar-snvs-2020-2026-v1`.
 - **Umbral distinto:** el mapa por barrio usa `SIGARD_PUBLIC_MIN_COUNT` (5 por defecto, entre 3 y 50). Este paquete
   usa su propio mínimo de 5 registros y su supresión complementaria. Los dos valores no se relacionan entre sí.
-- **Sin conteos exactos en ninguno de los dos.** El mapa por barrio muestra clases (`Menos de N`, `5–10`, `11–20`,
-  `21+`); la actividad muestra niveles por radio y «Menos de 5».
-- **Alcance del mapa por barrio con el flag `fixture`:** conteos ficticios deterministas sobre los barrios cargados.
-  Nunca lee casos. Su modo real queda sin implementar hasta que haya autorización del Ministerio de Salud, umbral
-  definitivo y población mínima por barrio.
+- **Cantidades distintas.** El mapa por barrio muestra la cantidad exacta de casos desde el umbral y «Menos de N» por
+  debajo; la actividad muestra niveles por radio y «Menos de 5».
+- **Alcance del mapa por barrio:** publica conteos agregados de los casos cargados en el admin, desde el umbral. Nunca lee
+  este paquete. Su autorización del Ministerio de Salud no está acreditada (`docs/tecnica/limitaciones.md`, ítem 27).
 
 ## Pendiente
 

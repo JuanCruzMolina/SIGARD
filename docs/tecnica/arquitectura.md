@@ -52,7 +52,7 @@ flowchart LR
 | Elemento | Despliegue previsto | Estado en el prototipo |
 |---|---|---|
 | Sitio web | Vercel (sólo el frontend estático) | Local con Vite (`npm run dev` unificado en `:5173` + `:8767`; `dev:demo` conservado como legado sin borrar y `dev:alerts` como alias de `dev`) y build de producción probado con `vite preview` |
-| API pública | Servidor institucional con PostgreSQL/PostGIS | Probada en SQLite y con la cadena de migraciones en PostGIS real (11/11) hasta `20261114_06`; `20261201_01` (barrios) y `20261201_02` (casos y clima) pendientes en PostGIS |
+| API pública | Servidor institucional con PostgreSQL/PostGIS | Probada en SQLite y con la cadena de migraciones en PostGIS real (11/11) hasta `20261114_06`; `20261201_01` (barrios), `20261201_02` (casos y clima) y `20261211_01` (publicación del mapa por barrio) pendientes en PostGIS |
 | API predictiva de investigación | **Sólo loopback local**, dentro de la API administrativa local (127.0.0.1:8767, sesión de administrador; F2) | No se despliega: `app.main` no contiene sus rutas. El bundle público no la contiene |
 | API de alertas internas | Local (127.0.0.1:8767) con SQLite privado | Prototipo. En un despliegue sería parte de la API administrativa |
 | Consulta de la auditoría (F6.6) | **Sólo la API administrativa local** (127.0.0.1:8767) | En un despliegue la auditoría **se registra** (tablas de `app.main`) pero **no tiene pantalla**: `app.main` y la demo no exponen `GET /api/v1/admin/audit` |
@@ -119,7 +119,7 @@ flowchart TB
 
 - SPA React 19 + Vite 8 + Leaflet. Rutas públicas: `/`, `/mapa`, `/actividad` y `/prevencion`;
   las retiradas `/validacion` y `/metodologia` redirigen a `/`. Rutas administrativas: `/admin/reportes` y, desde la Iteración A, `/admin/situacion`
-  (mapa de situación actual: casos, barrios, clima por SE) y, desde la Iteración B, `/admin/situacion/cargar` (carga manual) y `/admin/situacion/casos/:id/editar` (edición); desde la Iteración C, `/admin/situacion/excel` (importación de Excel SISA); desde la Iteración D, `/admin/situacion/publico` (vista previa del mapa público por barrio). `/mapa` suma la capa «Barrios» (Iteración D).
+  (mapa de situación actual: casos, barrios, clima por SE) y, desde la Iteración B, `/admin/situacion/cargar` (carga manual) y `/admin/situacion/casos/:id/editar` (edición); desde la Iteración C, `/admin/situacion/excel` (importación de Excel SISA); desde la Iteración D, `/admin/situacion/publico` (publicar, actualizar y despublicar el mapa público por barrio, con vista previa). `/mapa` suma la capa «Barrios», con los bloques publicados.
 - El **visor predictivo** existe sólo con `import.meta.env.DEV` y origen `127.0.0.1:5173`. El
   bundle público muestra el mapa de contexto en su lugar.
 - Las lecturas iniciales se reintentan **una vez** ante falla de red o 5xx
@@ -133,7 +133,7 @@ flowchart TB
 - FastAPI + SQLAlchemy + Alembic. Prefijo `/api/v1`.
 - Público: reportes anónimos y su estado, geocodificación, prevención publicada, actividad
   registrada (404 salvo autorización) y delimitación de barrios (`/api/v1/public/neighborhoods`, 404 si no hay carga).
-- Administrativo: 46 rutas protegidas además del login (`POST /api/v1/admin/session`, 47 rutas bajo `/api/v1/admin` en total): las 27 de los módulos de reportes, cuentas, prevención y alertas, y 19 de situación actual (barrios `GET /situation/neighborhoods` y `GET /situation/neighborhoods/locate`; casos `GET` y `POST /situation/cases`, `GET` y `PATCH /situation/cases/{id}`; `GET /situation/summary`; semanas y años `GET /situation/weeks` y `GET /situation/years/{epi_year}/cases`; clima `GET /situation/weather/{epi_year}/{epi_week}` y `POST /situation/weather`; `GET /situation/public-preview`; y siete de importación, `/situation/imports/*`). Todas con `get_current_admin` (JWT HS256 con `token_version`).
+- Administrativo: 49 rutas protegidas además del login (`POST /api/v1/admin/session`, 50 rutas bajo `/api/v1/admin` en total): las 27 de los módulos de reportes, cuentas, prevención y alertas, y 22 de situación actual (barrios `GET /situation/neighborhoods` y `GET /situation/neighborhoods/locate`; casos `GET` y `POST /situation/cases`, `GET` y `PATCH /situation/cases/{id}`; `GET /situation/summary`; semanas y años `GET /situation/weeks` y `GET /situation/years/{epi_year}/cases`; clima `GET /situation/weather/{epi_year}/{epi_week}` y `POST /situation/weather`; `GET /situation/public-preview`; publicación del mapa por barrio `GET` y `POST /situation/publications`, y `DELETE /situation/publications/{epi_year}/{block}`; y siete de importación, `/situation/imports/*`). Todas con `get_current_admin` (JWT HS256 con `token_version`).
 - Auditoría transaccional de reportes, cuentas, contenido y alertas. Retención de reportes
   fuera del proceso web (`app/retention.py`).
 - Situación actual (Iteración 0): tabla `neighborhoods` (migración `20261201_01`), importador
@@ -153,9 +153,14 @@ flowchart TB
 - Situación actual (Iteración D, sin migración): `app/neighborhood_counts.py` (períodos de bloques de 4 SE, clases según
   el umbral, ranking y agregación; sin HTTP salvo la dependencia de período), `app/public_neighborhood_counts.py`
   (`GET /api/v1/public/neighborhood-counts`, 404 con el flag en `off`, que es el valor por defecto) y
-  `GET /api/v1/admin/situation/public-preview` en `app/situation.py` (vista previa del admin: `published` siempre `false`,
-  `flag`, `pending`, `unassigned_cases` y `fictitious`). Configuración: `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS` y
-  `SIGARD_PUBLIC_MIN_COUNT` (`config.py`). Las respuestas no traen conteos exactos ni coordenadas.
+  `GET /api/v1/admin/situation/public-preview` en `app/situation.py` (vista previa del admin: `total_cases`,
+  `unassigned_cases`, `internal_counts` y `fictitious`). Configuración: `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS` y
+  `SIGARD_PUBLIC_MIN_COUNT` (`config.py`). Las respuestas públicas no traen conteos menores al umbral ni coordenadas.
+  Publicación (SPEC `docs/specs/publicacion-mapa-barrios.md`, migración `20261211_01`): tablas
+  `neighborhood_publications` y `neighborhood_publication_audit`; `GET` y `POST /api/v1/admin/situation/publications`, y
+  `DELETE /api/v1/admin/situation/publications/{epi_year}/{block}`, en `app/situation.py` y `app/neighborhood_counts.py`.
+  `items_json` guarda sólo lo público: nunca una cantidad entre 1 y el umbral menos 1. La auditoría de la publicación la lee
+  `app/admin_audit.py` (categoría «publicacion», sólo año y bloque).
   Frontend: `services/publicNeighborhoods.mjs` (funciones puras y lectura pública con `readRetry`),
   `components/NeighborhoodMap.jsx` (delimitación, calor por clase con trama y puntos, leyenda, ranking, tabla y aviso),
   `components/PublicNeighborhoods.jsx` (capa «Barrios» en `/mapa`, que sin API muestra sólo la delimitación),

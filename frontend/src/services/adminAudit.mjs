@@ -2,6 +2,7 @@
 // Texts are built only from the fields the API returns for each category (the API itself sends a
 // closed list per category); unknown keys are ignored here too. Never free text, values or secrets.
 import { REASON_LABELS, formatWeek } from './internalAlerts.mjs'
+import { periodLabel } from './publicNeighborhoods.mjs'
 
 export const AUDIT_PAGE_SIZE = 25
 export const ARGENTINA_TIME_ZONE = 'America/Argentina/Buenos_Aires'
@@ -9,7 +10,8 @@ export const LOCAL_ONLY_NOTICE = 'La auditoría se consulta en el entorno local 
 export const PRIVACY_NOTICE = 'Sólo se muestran acciones y metadatos: nunca contraseñas, notas, comentarios, descripciones ni valores del visor.'
 
 export const CATEGORIES = {
-  cuentas: 'Cuentas', reportes: 'Reportes', contenido: 'Contenido', alertas: 'Alertas', casos: 'Casos y clima', visor: 'Visor (modo privado)', auditoria: 'Auditoría',
+  cuentas: 'Cuentas', reportes: 'Reportes', contenido: 'Contenido', alertas: 'Alertas', casos: 'Casos y clima', publicacion: 'Publicación del mapa',
+  visor: 'Visor (modo privado)', auditoria: 'Auditoría',
 }
 export const ACTIONS = {
   cuentas: { created: 'Cuenta creada', password_rotated: 'Contraseña rotada', deactivated: 'Cuenta desactivada' },
@@ -24,6 +26,7 @@ export const ACTIONS = {
     view_detail: 'Caso consultado (detalle)', create: 'Caso cargado', update: 'Caso editado', withdraw: 'Caso quitado del mapa',
     import: 'Excel SISA importado', weather_upsert: 'Clima cargado',
   },
+  publicacion: { publish: 'Bloque publicado', update: 'Publicación actualizada', withdraw: 'Bloque despublicado' },
   visor: { private_query: 'Consulta con valores exactos' },
   auditoria: { audit_viewed: 'Auditoría consultada' },
 }
@@ -95,6 +98,8 @@ export function objectText(event) {
       if (target.case_id) return `Caso #${target.case_id}`
       if (target.epi_year && target.epi_week) return `Clima SE ${target.epi_week}/${target.epi_year}`
       return 'Casos'
+    case 'publicacion':
+      return target.epi_year && target.block ? `Bloque ${periodLabel({ epi_year: target.epi_year, block: target.block })}` : 'Mapa por barrio'
     case 'visor': return [target.route && `Consulta «${target.route}»`, target.period, target.radio_id && `radio ${target.radio_id}`].filter(Boolean).join(' · ') || 'Visor'
     default: return '—'
   }

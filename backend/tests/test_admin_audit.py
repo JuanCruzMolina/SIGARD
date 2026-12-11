@@ -6,7 +6,7 @@ unknown field never reaches the response), filters (category, action, actor, Arg
 an event at 23:30 of the last day), order and pagination, the recorded query (fail closed, hidden
 by default) and that neither the deployable `app.main` nor the demo API contain the route.
 """
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -19,10 +19,12 @@ from sqlalchemy import insert, select, text
 
 from app import main
 from app import admin_audit
+from app import neighborhood_counts as nc
 from app.admin_audit import PATH, mount, view_log
 from app.config import get_settings
 from app.database import Base
-from app.models import CitizenReport, InternalAlertAudit, User
+from app.geo_utils import geojson_value
+from app.models import CitizenReport, InternalAlertAudit, Neighborhood, User
 from app import predictive_admin
 from app.predictive_admin import audit as viewer_audit, metadata as viewer_metadata
 from predictive_admin_support import ORIGIN, add_account, bearer, client
@@ -394,3 +396,56 @@ async def test_without_the_viewer_table_the_visor_category_is_empty(tmp_path, mo
         everything = await c.get(PATH, headers={**LOCAL, **bearer(admin)})
         viewer = await c.get(PATH, headers={**LOCAL, **bearer(admin)}, params={'category': 'visor'})
     assert everything.status_code == 200 and viewer.status_code == 200 and viewer.json()['total'] == 0
+
+
+# Publicación del mapa por barrio (SPEC publicacion-mapa-barrios, tarea 4): categoría «publicacion».
+PUBLICATIONS = '/api/v1/admin/situation/publications'
+NEIGHBORHOOD_GEOMETRY = {'type': 'MultiPolygon', 'coordinates': [[[[-66.86, -29.42], [-66.85, -29.42], [-66.85, -29.41],
+                                                                   [-66.86, -29.41], [-66.86, -29.42]]]]}
+
+
+@pytest.fixture
+def publishing_app(tmp_path, monkeypatch):
+    """Local administrative app with the neighborhood map switched on (as in `npm run dev`) and two fictitious barrios."""
+    settings = get_settings().model_copy(update={'cors_origins': ORIGIN, 'sigard_public_neighborhood_counts': 'on'})
+    monkeypatch.setattr(main, 'get_settings', lambda: settings)
+    monkeypatch.setattr(nc, 'argentina_today', lambda: date(2026, 12, 11))
+    app = main.create_app(database_url=f"sqlite:///{(tmp_path / 'publicacion.db').as_posix()}", auto_create_schema=True)
+    Base.metadata.create_all(app.state.engine)
+    viewer_metadata.create_all(app.state.engine)
+    mount(app)
+    admin = add_account(app)
+    with app.state.SessionLocal() as db:
+        for code, name in (('alfa', 'Barrio Alfa'), ('beta', 'Barrio Beta')):
+            db.add(Neighborhood(code=code, name=name, source='Fuente ficticia de prueba', source_version='test-1',
+                                geom=geojson_value(db, NEIGHBORHOOD_GEOMETRY), area_m2=1.0, review_status='ok'))
+        db.commit()
+    return app, {**LOCAL, **bearer(admin)}, admin
+
+
+@pytest.mark.anyio
+async def test_map_publications_are_audited_with_the_block_only(publishing_app):
+    app, headers, admin = publishing_app
+    async with client(app) as c:
+        assert (await c.post(PUBLICATIONS, headers=headers, json={'epi_year': 2026, 'block': 11, 'show_ranking': True})).status_code == 200
+        assert (await c.post(PUBLICATIONS, headers=headers, json={'epi_year': 2026, 'block': 11, 'show_ranking': False})).status_code == 200
+        assert (await c.delete(f'{PUBLICATIONS}/2026/11', headers=headers)).status_code == 200
+        listed = (await c.get(PATH, headers=headers, params={'category': 'publicacion', 'page_size': 100})).json()
+        withdrawn = (await c.get(PATH, headers=headers, params={'category': 'publicacion', 'action': 'withdraw'})).json()
+        default = (await c.get(PATH, headers=headers)).json()
+        unknown = await c.get(PATH, headers=headers, params={'category': 'publicacion', 'action': 'create'})
+        raw = (await c.get(PATH, headers=headers, params={'category': 'publicacion'})).text
+
+    assert listed['total'] == 3
+    assert sorted(i['action'] for i in listed['items']) == ['publish', 'update', 'withdraw']
+    for item in listed['items']:
+        assert item['category'] == 'publicacion'
+        assert item['actor'] == {'id': admin.id, 'email': 'admin@example.test'}
+        assert item['target'] == {'epi_year': 2026, 'block': 11}
+        assert item['summary'] == {}
+    assert withdrawn['total'] == 1 and withdrawn['items'][0]['action'] == 'withdraw'
+    assert {i['action'] for i in default['items'] if i['category'] == 'publicacion'} == {'publish', 'update', 'withdraw'}
+    assert unknown.status_code == 422
+    assert not keys(listed['items']) & {'cases', 'items', 'items_json', 'count', 'counts', 'unassigned_cases', 'name', 'rank',
+                                        'threshold', 'publication', 'latitude', 'longitude'}
+    assert 'Barrio' not in raw and 'Barrio' not in json.dumps(default)

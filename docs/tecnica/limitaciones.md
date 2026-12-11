@@ -29,7 +29,7 @@ un **prototipo académico**: no es un sistema operativo de vigilancia.
 | 14 | Barrios digitalizados: límites aproximados, 49 nombres dudosos y PostGIS sin verificar | Modelo / datos | Medio | Medio |
 | 15 | Situación actual: ventana de transmisión de 8–12 días (por defecto 10) sin validación epidemiológica | Situación actual | Medio | Medio (requiere decisión) |
 | 16 | Situación actual: clima por SE sin fuente oficial definida | Situación actual / datos | Medio | Medio |
-| 17 | Situación actual: PostGIS sin verificar (incluida la migración de lotes de Excel SISA) | Situación actual | Medio | Medio |
+| 17 | Situación actual: PostGIS sin verificar (incluidas la migración de lotes de Excel SISA y las tablas de publicación del mapa por barrio) | Situación actual | Medio | Medio |
 | 18 | Situación actual: calendario epidemiológico validado hasta el 02/01/2027 | Situación actual / datos | Medio | Medio |
 | 19 | Carga manual: enlaces cortos de mapas sin resolver y coordenadas sólo por texto | Situación actual | Bajo | Bajo |
 | 20 | Carga manual sin fecha de síntomas ni de notificación | Situación actual | Medio | Medio |
@@ -39,11 +39,11 @@ un **prototipo académico**: no es un sistema operativo de vigilancia.
 | 24 | Excel SISA: hoja elegida por coordenadas y columna combinada «lat, lng» (coma o punto y coma); sin columna de barrio; hasta 10 MB y 20.000 filas de datos | Situación actual | Bajo | Bajo |
 | 25 | Excel SISA: tras importar, el staging de error y duplicadas de cada lote se conserva para el reporte; los lotes sin importar se purgan a los 7 días | Situación actual | Bajo | Bajo |
 | 26 | Excel SISA: en PostgreSQL, dos lotes distintos confirmados a la vez pueden importar el mismo punto y la misma FIS | Situación actual / datos | Medio | Medio |
-| 27 | Mapa público por barrio: flag apagado por defecto y sin modo real; «fixture» sirve sólo conteos ficticios | Mapa público por barrio | Alto | Alto (requiere autorización) |
-| 28 | Mapa público por barrio: umbral provisorio (5 por defecto) y población mínima por barrio sin definir | Mapa público por barrio | Alto | Medio (requiere decisión) |
+| 27 | Mapa público por barrio: publicado sin el paso de autorización del Ministerio (decisión del responsable del 11/12/2026); un servidor desplegado necesita `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS=on` | Mapa público por barrio | Alto | Alto (requiere autorización) |
+| 28 | Mapa público por barrio: desde el umbral se publica la cantidad exacta y debajo «Menos de N»; el umbral (5 por defecto) y la población mínima por barrio siguen provisorios | Mapa público por barrio | Alto | Medio (requiere decisión) |
 | 29 | Mapa público por barrio: las clases no están normalizadas por población; sin denominador ni tasa | Mapa público por barrio / datos | Medio | Medio |
-| 30 | Mapa público por barrio: sólo bloques de 4 SE cerrados; sin selector de semana ni período abierto | Mapa público por barrio | Bajo | Bajo |
-| 31 | Mapa público por barrio: el ranking puede inducir lecturas estigmatizantes si se publica sin revisión | Mapa público por barrio | Alto | Bajo (revisión con comunicación) |
+| 30 | Mapa público por barrio: se puede publicar un bloque cerrado o el que está en curso («Datos parciales hasta…»); la foto no se actualiza sola | Mapa público por barrio | Bajo | Bajo |
+| 31 | Mapa público por barrio: el ranking se puede publicar u ocultar por bloque; su redacción aún no fue revisada por el área de comunicación | Mapa público por barrio | Alto | Bajo (revisión con comunicación) |
 
 ## Administración y auditoría
 
@@ -235,6 +235,7 @@ puertos libres, no en paralelo con las suites de navegador.
 ### 17. PostGIS sin verificar (Situación actual)
 - **Qué pasa:** la carga manual (Iteración B) y la importación de Excel SISA (Iteración C) están en la pantalla. La migración
   `20261201_02` y la de lotes `20261201_03`, el punto-en-polígono (`ST_Contains`) y la consulta de lotes no se verificaron en PostGIS.
+  Tampoco se probaron en PostGIS la migración `20261211_01` y las tablas de publicación del mapa por barrio.
 - **Impacto:** las pruebas de las Iteraciones A, B y C corren sobre SQLite; la verificación en PostgreSQL/PostGIS está pendiente.
   Resultados en el informe de verificación.
 
@@ -320,19 +321,22 @@ puertos libres, no en paralelo con las suites de navegador.
 - **Posible solución:** serializar las importaciones con un bloqueo de aplicación (bloqueo consultivo de PostgreSQL) o una
   restricción única sobre el punto redondeado y la fecha. Esta última necesita migración y tratar los casos existentes.
 
-## Mapa público por barrio (Situación actual, Iteración D)
+## Mapa público por barrio (Situación actual, publicación desde 11/12/2026)
 
-### 27. Flag apagado y sin modo real
-- **Qué pasa:** `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS` vale `off` por defecto. Con `off`, `/api/v1/public/neighborhood-counts`
-  responde 404 y la interfaz muestra sólo la delimitación. `fixture` sirve conteos ficticios sobre los barrios cargados. No hay
-  ningún valor que sirva casos reales: el modo real no está implementado.
-- **Impacto:** la vista pública por barrio no puede publicar datos reales. Esto es deliberado hasta tener la autorización del
-  Ministerio de Salud de La Rioja, el umbral definitivo y la población mínima por barrio.
-- **Posible solución:** modo real con autorización formal, un paquete con hash y auditoría como el de «Actividad registrada».
-  Requiere decisión institucional, no técnica.
+### 27. Publicación sin autorización del Ministerio
+- **Qué pasa:** el responsable decidió el 11/12/2026 publicar el mapa por barrio sin el paso de autorización del Ministerio de
+  Salud de La Rioja, para poder probar el sistema. Un servidor desplegado necesita `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS=on`; con
+  `off`, que es el valor por defecto fuera de `npm run dev`, `/api/v1/public/neighborhood-counts` responde 404 y la ciudadanía
+  sólo ve la delimitación.
+- **Impacto:** no hay una autorización institucional acreditada para los datos que se publican. La decisión es del responsable
+  del proyecto, no de la institución.
+- **Posible solución:** obtener la autorización formal del Ministerio antes de usar el mapa con datos reales fuera de la
+  prueba, y registrarla en este documento y en el SPEC. Requiere decisión institucional, no técnica.
 
 ### 28. Umbral provisorio y población mínima sin definir
-- **Qué pasa:** el umbral (`SIGARD_PUBLIC_MIN_COUNT`, 5 por defecto, entre 3 y 50) es configurable y no tiene valor final. Con
+- **Qué pasa:** desde el umbral se publica la cantidad exacta y, debajo, «Menos de N». El total de la ciudad no se publica, porque
+  permitiría deducir por resta un barrio con menos de N casos. El umbral (`SIGARD_PUBLIC_MIN_COUNT`, 5 por defecto, entre 3 y 50) es
+  configurable y no tiene valor final. Con
   U=2 «Menos de 2» equivale a exactamente 1 caso, por eso el mínimo es 3. Las bandas se ajustan al umbral: con U=5 son 5–10,
   11–20 y 21+; con U=10, 10–20 y 21+ (la banda de un solo valor se fusiona con la siguiente, sin publicar un conteo exacto);
   con U=20, sólo 20+. Tampoco hay población mínima por barrio: un barrio con pocos
@@ -350,24 +354,28 @@ puertos libres, no en paralelo con las suites de navegador.
 - **Posible solución:** denominador censal por barrio (requiere el censo a esa escala) y, sólo después, tasas con su
   incertidumbre. Sin eso, no se debe presentar como incidencia.
 
-### 30. Sólo bloques cerrados
-- **Qué pasa:** la vista pública usa bloques fijos de 4 SE ya cerrados. Un período que todavía no cerró responde 422 y no se
-  publica parcial. No hay selector de semana ni de «últimas 4 semanas».
-- **Impacto:** la información tiene hasta 4 semanas de demora respecto de la carga, y no hay vista de la semana en curso.
-- **Posible solución:** decisión de producto sobre un período móvil; con él se necesitaría su propio criterio de supresión.
+### 30. Bloques de 4 SE: cerrados y en curso
+- **Qué pasa:** se puede publicar cualquier bloque con casos y también el que está en curso. En ese caso el público ve «Datos
+  parciales hasta DD/MM/AAAA», y la foto no se actualiza sola: hay que actualizarla desde el admin. Un bloque que todavía no
+  empezó responde 422. No hay selector de semana ni de «últimas 4 semanas».
+- **Impacto:** lo que ve el público puede estar atrasado respecto de los casos cargados hasta que alguien actualiza la
+  publicación.
+- **Posible solución:** decisión de producto sobre actualizar los bloques en curso automáticamente o sobre un período móvil; con
+  él se necesitaría su propio criterio de supresión.
 
 ### 31. Ranking y lecturas estigmatizantes
-- **Qué pasa:** el ranking «Barrios con más casos registrados» ordena por clase y nombra barrios. Puede leerse como una lista de
+- **Qué pasa:** el ranking «Barrios con más casos registrados» ordena por cantidad de casos y nombra barrios. Puede leerse como una lista de
   barrios «peligrosos». El texto de la interfaz habla de casos registrados y aclara que un número alto indica dónde reforzar la
   prevención, no la responsabilidad de los vecinos. Esa redacción aún no fue revisada con el área de comunicación.
-- **Impacto:** si se publica sin esa revisión, el ranking puede estigmatizar barrios. Por eso el ranking sólo se ve en la
-  vista previa del admin y en la vista de prueba local.
-- **Posible solución:** revisión de la redacción con comunicación antes de cualquier publicación, o publicar sólo la clase sin
-  ranking.
+  El admin publica u oculta el ranking por bloque, con el interruptor «Mostrar ranking de barrios».
+- **Impacto:** si se publica el ranking sin esa revisión, puede estigmatizar barrios.
+- **Posible solución:** revisión de la redacción con comunicación antes de publicar el ranking; mientras tanto, dejar el
+  interruptor apagado en los bloques publicados.
 
 ## Pendientes institucionales relacionados
 
 - Sesiones de aceptación con dos referentes del Ministerio (kit en `docs/aceptacion/`).
 - Autorización institucional para publicar «Actividad registrada» con datos reales.
+- Autorización del Ministerio para el mapa público por barrio: no acreditada (ver el ítem 27).
 - Tarea programada de retención en un despliegue institucional.
 - Licencia y condiciones de uso del plano DGEyC 2025, a confirmar con la DGEyC.

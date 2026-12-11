@@ -100,7 +100,7 @@ python -m venv ml/venv
   | `ADMIN_BOOTSTRAP_EMAIL` / `ADMIN_BOOTSTRAP_PASSWORD` | Crean la **primera** cuenta si la tabla está vacía. Retirarlas después |
   | `REPORT_RETENTION_DAYS` | Retención de reportes (180 por defecto) |
   | `SIGARD_PUBLIC_ACTIVITY` | Sólo el valor `fixture` cambia algo: sirve el paquete **ficticio** |
-  | `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS` | Mapa público por barrio. `off` por defecto (404 y sin calor). Sólo `fixture` sirve conteos **ficticios**; cualquier otro valor queda apagado |
+  | `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS` | Mapa público por barrio: habilita publicar bloques y mostrar lo publicado. `on` lo activa; con `off`, por defecto en un servidor, responde 404 y no hay calor. Cualquier otro valor queda apagado. En `npm run dev` viene `on` sin configurar nada |
   | `SIGARD_PUBLIC_MIN_COUNT` | Umbral de publicación por barrio: 5 por defecto, entero de 3 a 50 (con 2, «Menos de 2» equivale a exactamente 1 caso). Por debajo, la clase es «Menos de N». Valor provisorio, sin definir por el responsable |
 
 - Para generar una clave aleatoria sin escribirla en ningún archivo:
@@ -176,11 +176,15 @@ administrativa: no lee `.env`, `DATABASE_URL` ni secretos.
 
 ### 5.2 Mapa por barrio ficticio (opcional)
 
-La capa «Barrios» de `/mapa` sin API muestra sólo la delimitación y el texto «La capa de casos por barrio no está publicada».
-**`npm.cmd --prefix frontend run dev` no activa el flag de conteos:** la API local que lanza `dev`
-(`backend/app/alerts_local.py`) sólo toma `SIGARD_PUBLIC_ACTIVITY` del entorno. Por eso, con `dev`, la capa queda en `off`.
-Los conteos ficticios se comprueban con la fixture del navegador (`npm.cmd --prefix frontend run test:situation:public:browser`,
-que arranca su propia API con `--public-counts fixture`). Ningún valor de estas variables habilita datos reales.
+En `npm.cmd --prefix frontend run dev` la publicación del mapa por barrio ya viene encendida (`alerts_local.py` fija
+`SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS=on`), sin configurar nada. Para publicar un bloque, usar **Situación actual → Así lo verá el
+público** (manual del administrador, §8). Los casos publicados son los que tiene la base local; si son ficticios, el mapa lo
+indica. Sin publicaciones, o sin API, la capa «Barrios» de `/mapa` muestra sólo la delimitación y el texto «La capa de casos
+por barrio no está publicada.»
+
+Las pruebas del navegador (`npm.cmd --prefix frontend run test:situation:public:browser`) arrancan su propia API con
+`--public-counts on` y publican casos ficticios por el camino real. Un servidor desplegado necesita
+`SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS=on` para mostrar y publicar barrios.
 
 ## 6. Cuenta de administrador
 

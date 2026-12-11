@@ -367,7 +367,9 @@ En **Auditoría** (`/admin/auditoria`) se consulta, sólo para leer, quién hizo
 - borradores y publicaciones de contenido;
 - reglas, evaluaciones y decisiones de alertas;
 - consultas del visor con valores exactos;
-- casos de Situación actual: consultas de detalle, cambios y «Quitar del mapa»; cargas de clima.
+- casos de Situación actual: consultas de detalle, cambios y «Quitar del mapa»; cargas de clima;
+- publicaciones del mapa por barrio: publicar, actualizar y despublicar un bloque. Sólo se registran el año y el bloque,
+  nunca cantidades ni barrios.
 
 Se puede filtrar por categoría, acción, usuario y rango de fechas (en hora de Argentina; «Hasta»
 incluye el día completo). Los filtros y la página quedan en la dirección, así que se puede
@@ -551,32 +553,42 @@ cuántos se editaron a mano.
 - Ver el detalle de un caso queda registrado en la auditoría (categoría «Casos y clima»).
 - Ninguna ruta pública devuelve casos ni coordenadas.
 
-### Así lo verá el público (vista previa del mapa por barrio)
+### Así lo verá el público (publicar el mapa por barrio)
 
 Se abre desde el botón **Así lo verá el público** del encabezado de la pantalla de situación actual, en
-`/admin/situacion/publico`. Muestra el mapa público por barrio tal como lo vería la ciudadanía, con los casos cargados en
-este módulo. Es sólo una vista previa: **esta pantalla no publica nada**.
+`/admin/situacion/publico`. Desde aquí se publica un bloque de 4 semanas epidemiológicas en el mapa público por barrio,
+se actualiza o se despublica.
 
-- **Mapa:** la delimitación de barrios y el calor por clase. Cada barrio se colorea según su clase. «Sin casos» tiene trama
-  diagonal y «Menos de N» tiene puntos; la forma distingue las clases además del color. Nunca aparecen puntos ni conteos exactos.
-- **Bloque a publicar:** elija uno de los últimos seis bloques de 4 semanas ya cerrados. Sin elección, aparece el último bloque
-  cerrado.
-- **Mostrar ranking de barrios:** sólo cambia esta vista previa. El ranking ordena los barrios por clase.
-- **Estado:** aparece **No publicado**. El botón **Publicar en el mapa público** está deshabilitado. Esta versión no implementa
-  la publicación.
-- **Pendiente antes de publicar:** la lista de pendientes que faltan para una publicación real (autorización del Ministerio,
-  umbral definitivo, población mínima por barrio, licencia del plano DGEyC y PostGIS sin verificar, y la revisión de la
-  redacción del ranking con comunicación).
-- **Casos del período:** se indica cuántos casos sin barrio no se incluyen en el mapa.
-- **Datos ficticios:** si entre los casos contados hay ficticios, aparece la etiqueta **Datos ficticios de demostración**.
-- **Límites en revisión:** los barrios con límite aproximado en revisión llevan la nota «Límite aproximado en revisión» en la
-  tabla y en el tooltip. En esta pantalla se cuenta cuántos son.
+1. **Elegir el bloque.** El selector **Bloque a publicar** muestra los bloques con casos, los publicados y el actual, del más
+   reciente al más antiguo, por ejemplo «SE 45–48 · 2026 · en curso · 12 casos · publicado». Al abrir, aparece el más reciente
+   con casos; si no hay ninguno, el actual.
+2. **Revisar la vista previa.** Es el mismo mapa, ranking y tabla que verá la ciudadanía: cantidades desde 5 casos y
+   «Menos de 5» por debajo. Sin puntos ni domicilios. Cada barrio se colorea según su clase: «Sin casos» tiene trama
+   diagonal y «Menos de N» tiene puntos.
+3. **Mostrar ranking de barrios.** Cambia la vista previa al instante. En el mapa público se aplica al publicar o actualizar.
+4. **Publicar.** El botón **Publicar en el mapa público** guarda la foto del bloque. Mientras se envía, los botones quedan
+   deshabilitados. Si el bloque todavía está en curso, el público ve «Datos parciales hasta DD/MM/AAAA» y la foto no se
+   actualiza sola.
+5. **Estado.** Puede decir **No publicado**, **Publicado el DD/MM/AAAA** o **Hay cambios sin publicar**. Este último aparece
+   cuando cambiaron los casos del bloque o el ranking: el público sigue viendo la foto anterior.
+6. **Actualizar.** En un bloque publicado, el botón dice **Actualizar publicación** y se destaca cuando hay cambios. Reemplaza
+   la foto con los casos de hoy y la elección del ranking.
+7. **Despublicar.** El botón **Despublicar** pide confirmación: **Sí, despublicar** o **Cancelar**. El bloque deja de verse
+   en el mapa público.
+8. **Ver en el mapa público.** Aparece después de publicar y abre el mapa con el bloque publicado.
+9. **Sólo para el equipo.** Tarjeta con la cantidad exacta de cada barrio con casos, el total del bloque y los casos sin
+   barrio, que no se incluyen en el mapa. Esos números no se publican.
+10. **Si la publicación está desactivada.** En este entorno aparece el aviso «La publicación está desactivada en este
+    entorno» y el botón de publicar queda deshabilitado. La vista previa funciona igual y **Despublicar** sigue disponible.
+    En un servidor desplegado se activa con `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS=on` (ver el manual de instalación).
 
-**Qué todavía no está**
+Si una acción falla, aparece **Reintentar** y el estado mostrado no cambia.
 
-- Publicar. El flag `SIGARD_PUBLIC_NEIGHBORHOOD_COUNTS` sólo admite `off` (por defecto, la ciudadanía no ve la capa) o
-  `fixture` (datos ficticios en un entorno local).
-- Selector de semana o de «últimas 4 semanas». Sólo hay bloques cerrados.
+Otros avisos de la pantalla: **Datos ficticios de demostración** si entre los casos contados hay ficticios, y la nota
+«Límite aproximado en revisión» en los barrios con ese límite. En esta pantalla se cuenta cuántos son.
+
+Cada publicación, actualización y despublicación queda en la auditoría (categoría «Publicación del mapa»), con el bloque y
+el usuario, sin cantidades.
 
 ## 9. Buenas prácticas de privacidad
 
